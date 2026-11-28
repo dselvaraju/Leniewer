@@ -22,11 +22,13 @@ type State = {
   modality: string | null;
   hydrated: boolean;
   segmentationId: string | null;
+  repType: string | null;
+  visible: boolean;
   segments: { index: number; label: string }[];
   activeSegment: number | null;
 };
 
-const EMPTY: State = { ds: null, modality: null, hydrated: false, segmentationId: null, segments: [], activeSegment: null };
+const EMPTY: State = { ds: null, modality: null, hydrated: false, segmentationId: null, repType: null, visible: true, segments: [], activeSegment: null };
 
 function readState(servicesManager, viewportId: string): State {
   const { viewportGridService, displaySetService, segmentationService } = servicesManager.services;
@@ -38,11 +40,15 @@ function readState(servicesManager, viewportId: string): State {
   let segmentationId: string | null = null;
   let segments: State['segments'] = [];
   let activeSegment: number | null = null;
+  let repType: string | null = null;
+  let visible = true;
   try {
     const reps = (segmentationService.getSegmentationRepresentations?.(viewportId) ?? []).filter(r => r?.type !== 'Surface');
     const rep = reps.find(r => r.active) ?? reps[0];
     if (rep) {
       segmentationId = rep.segmentationId;
+      repType = rep.type ?? null;
+      visible = rep.visible !== false;
       const seg = segmentationService.getSegmentation(rep.segmentationId);
       segments = Object.values(seg?.segments ?? {})
         .filter(Boolean)
@@ -59,6 +65,8 @@ function readState(servicesManager, viewportId: string): State {
     modality: ds?.Modality ?? 'SEG',
     hydrated: !ds || !!ds.isHydrated,
     segmentationId,
+    repType,
+    visible,
     segments,
     activeSegment,
   };
@@ -92,7 +100,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     return () => subs.forEach(s => s.unsubscribe());
   }, [servicesManager, viewportId]);
 
-  const { ds, modality, hydrated, segmentationId, segments, activeSegment } = state;
+  const { ds, modality, hydrated, segmentationId, repType, visible, segments, activeSegment } = state;
   if (!modality) return null;
 
   const load = () => commandsManager.runCommand('hydrateSecondaryDisplaySet', { displaySet: ds, viewportId });
@@ -108,6 +116,15 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     segmentationService.setActiveSegment(segmentationId, next.index);
     segmentationService.jumpToSegmentNext?.(segmentationId, next.index, undefined, dir);
     setState(s => ({ ...s, activeSegment: next.index }));
+  };
+
+  const toggleVisible = () => {
+    if (!segmentationId || !repType) return;
+    servicesManager.services.segmentationService.toggleSegmentationRepresentationVisibility(viewportId, {
+      segmentationId,
+      type: repType,
+    });
+    setState(s => ({ ...s, visible: !s.visible }));
   };
 
   const srMeasurements: any[] = modality === 'SR' ? (ds?.measurements ?? []) : [];
@@ -169,6 +186,20 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
             <Icon name="chevron-right" size={14} />
           </button>
         </>
+      )}
+      {segNav && (
+        <Tip content={visible ? `Hide the ${name.toLowerCase()}` : `Show the ${name.toLowerCase()}`}>
+          <button
+            type="button"
+            className="lw-dsb-btn"
+            aria-label={visible ? 'Hide overlay' : 'Show overlay'}
+            aria-pressed={!visible}
+            onClick={toggleVisible}
+            data-cy="lw-derived-visibility"
+          >
+            <Icon name={visible ? 'eye' : 'eye-off'} size={14} />
+          </button>
+        </Tip>
       )}
     </div>
   );

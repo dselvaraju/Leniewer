@@ -35,7 +35,7 @@ export const leniewerToolbarButtons = [
     // SEG / RT / SR corner chip: load, then step through segments or findings.
     id: 'leniewer.derivedBadge',
     uiType: 'leniewer.derivedBadge',
-    props: { label: 'Derived series', evaluate: { name: 'evaluate.modalityLoadBadge', hideWhenDisabled: true } },
+    props: { label: 'Derived series', evaluate: { name: 'evaluate.leniewer.derivedBadge', hideWhenDisabled: true } },
   },
   {
     id: 'leniewer.wlPresets',

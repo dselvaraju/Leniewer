@@ -3,6 +3,8 @@ import { utils } from '@ohif/core';
 
 const { formatPN, formatDate } = utils;
 
+const DERIVED_MODALITIES = new Set(['SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'SR', 'KO', 'PR', 'DOC']);
+
 export type StudyBanner = {
   patientName: string;
   patientId: string;
@@ -66,7 +68,8 @@ export function useStudyBanner(servicesManager): StudyBanner {
           displaySets
             .filter(ds => (ds?.instances?.[0] || ds?.instance)?.StudyInstanceUID === primary.StudyInstanceUID)
             .map(ds => ds.Modality)
-            .filter(Boolean)
+            // Derived objects (segmentations, reports, key images) are not how the study was acquired.
+            .filter(m => m && !DERIVED_MODALITIES.has(m))
         ),
       ];
 
