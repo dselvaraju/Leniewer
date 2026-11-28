@@ -83,9 +83,11 @@ jobs:
           LENIEWER_EXPECTED_IMAGES: '400'
           # On PRs: fail if >20 % slower than main on this runner (PERF_BASELINE_URL).
           # On main: record only. The absolute budgets apply to local runs.
-          PERF_SAMPLES: '3'
+          PERF_SAMPLES: '5'
           PERF_MAX_REGRESSION: '0.2'
           PERF_MIN_REGRESSION_MS: '150'
+          PERF_MAX_FULL_REGRESSION: '0.25'
+          PERF_MIN_FULL_REGRESSION_MS: '1500'
         run: pnpm test:perf
       - name: End-to-end flows
         run: pnpm test:e2e

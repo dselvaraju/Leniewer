@@ -19,9 +19,10 @@ const SAMPLES = Number(process.env.PERF_SAMPLES ?? 3);
  *  - default (local): median against the absolute budgets in budgets.ts.
  *  - PERF_BASELINE_URL set (CI on a PR): the same study is opened alternately on
  *    the baseline build (main) and on this build, so runner drift hits both
- *    equally; fails if this build's median is more than PERF_MAX_REGRESSION
- *    (default 20 %) and more than PERF_MIN_REGRESSION_MS (default 150 ms)
- *    above the baseline's.
+ *    equally. Fails if this build's median first image is more than
+ *    PERF_MAX_REGRESSION (20 %) and PERF_MIN_REGRESSION_MS (150 ms) above the
+ *    baseline's, or its median full load more than PERF_MAX_FULL_REGRESSION
+ *    (25 %) and PERF_MIN_FULL_REGRESSION_MS (1500 ms) above.
  *  - PERF_RECORD_ONLY=1 (CI on main): log the numbers, assert nothing.
  */
 const baselineURL = process.env.PERF_BASELINE_URL;
@@ -29,6 +30,9 @@ const recordOnly = process.env.PERF_RECORD_ONLY === '1';
 const maxRegression = Number(process.env.PERF_MAX_REGRESSION ?? 0.2);
 /** Differences smaller than this never fail: 20 % of a 450 ms load is timer noise. */
 const minRegressionMs = Number(process.env.PERF_MIN_REGRESSION_MS ?? 150);
+/** Full load is network- and decode-bound and noisier on shared runners (±15 % with 3 samples). */
+const maxFullRegression = Number(process.env.PERF_MAX_FULL_REGRESSION ?? 0.25);
+const minFullRegressionMs = Number(process.env.PERF_MIN_FULL_REGRESSION_MS ?? 1500);
 
 test.skip(!current || !prior, 'Set LENIEWER_CURRENT_STUDY and LENIEWER_PRIOR_STUDY');
 
@@ -99,14 +103,16 @@ test('CT current vs prior opens within budget (median of cold loads)', async ({ 
 
   if (baselineURL) {
     const ref = summarise('baseline (main)', base);
-    const limit = (x: number) => Math.round(Math.max(x * (1 + maxRegression), x + minRegressionMs));
+    const firstLimit = Math.round(Math.max(ref.first * (1 + maxRegression), ref.first + minRegressionMs));
+    const fullLimit = Math.round(Math.max(ref.full * (1 + maxFullRegression), ref.full + minFullRegressionMs));
     console.log(
-      `baseline firstImageMs=${ref.first} lastImageLoadedMs=${ref.full}; ` +
-        `limits ${limit(ref.first)} / ${limit(ref.full)} ms (+${maxRegression * 100}%, at least +${minRegressionMs} ms)`
+      `baseline firstImageMs=${ref.first} lastImageLoadedMs=${ref.full}; limits: first image ${firstLimit} ms ` +
+        `(+${maxRegression * 100}%, at least +${minRegressionMs} ms), full load ${fullLimit} ms ` +
+        `(+${maxFullRegression * 100}%, at least +${minFullRegressionMs} ms)`
     );
-    expect(mine.first, 'median first image vs main on the same runner').toBeLessThanOrEqual(limit(ref.first));
+    expect(mine.first, 'median first image vs main on the same runner').toBeLessThanOrEqual(firstLimit);
     if (expectedImages > 0) {
-      expect(mine.full, 'median full load vs main on the same runner').toBeLessThanOrEqual(limit(ref.full));
+      expect(mine.full, 'median full load vs main on the same runner').toBeLessThanOrEqual(fullLimit);
     }
     return;
   }
