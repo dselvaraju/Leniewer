@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useSystem } from '@ohif/core';
+import { segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { Icon, Tip } from '../ui';
 
 /**
@@ -48,7 +49,12 @@ function readState(servicesManager, viewportId: string): State {
     if (rep) {
       segmentationId = rep.segmentationId;
       repType = rep.type ?? null;
-      visible = rep.visible !== false;
+      // Same rule as the engine's toggle: visible while no segment is hidden.
+      try {
+        visible = cstSegmentation.config.visibility.getHiddenSegmentIndices(viewportId, { segmentationId: rep.segmentationId, type: rep.type }).size === 0;
+      } catch {
+        visible = rep.visible !== false;
+      }
       const seg = segmentationService.getSegmentation(rep.segmentationId);
       segments = Object.values(seg?.segments ?? {})
         .filter(Boolean)
@@ -124,7 +130,8 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
       segmentationId,
       type: repType,
     });
-    setState(s => ({ ...s, visible: !s.visible }));
+    // Re-read rather than flip: the toggle's own event may already have updated the state.
+    setState(readState(servicesManager, viewportId));
   };
 
   const srMeasurements: any[] = modality === 'SR' ? (ds?.measurements ?? []) : [];
