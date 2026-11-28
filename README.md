@@ -62,6 +62,10 @@ LENIEWER_CURRENT_STUDY=<uid> LENIEWER_PRIOR_STUDY=<uid> LENIEWER_EXPECTED_IMAGES
 CHROME_PATH=/usr/bin/google-chrome pnpm test:perf
 ```
 
+Measure against the production build, as CI does: `pnpm build && pnpm serve` serves
+`ohif/platform/app/dist` on port 3000 and proxies `/pacs/*` to Orthanc. Numbers from `pnpm dev` include
+on-demand compilation and are not comparable.
+
 Budgets are in `tests/perf/budgets.ts` (first image 1.5 s, full CT load 6 s) and can be
 overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceilings.
 
