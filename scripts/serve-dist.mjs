@@ -78,9 +78,17 @@ function serveFile(res, file) {
 http
   .createServer((req, res) => {
     if (req.url.startsWith('/pacs/')) return proxy(req, res);
-    const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let urlPath;
+    try {
+      urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    } catch {
+      // Malformed percent-encoding must not take the server down.
+      res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad request');
+      return;
+    }
     const file = path.normalize(path.join(root, urlPath));
-    if (!file.startsWith(root)) {
+    // Stay inside dist/ (a bare prefix check would also allow e.g. dist-old/).
+    if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403).end();
       return;
     }
