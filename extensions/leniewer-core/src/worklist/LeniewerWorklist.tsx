@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
-import { Button, Icons } from '@ohif/ui-next';
+import { Button, RoomLightMenu, ScanLine, Tip } from '../ui';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -37,9 +37,10 @@ const Chip = ({ active, onClick, children }) => (
   <button
     type="button"
     onClick={onClick}
-    className={`h-7 rounded-sm border px-2.5 text-[12px] transition-colors ${
+    aria-pressed={active}
+    className={`h-7 rounded-full border px-3 text-[12px] transition-colors ${
       active
-        ? 'border-primary bg-primary/15 text-foreground'
+        ? 'border-[var(--lw-iris)] bg-[var(--lw-iris-soft)] text-foreground'
         : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent'
     }`}
   >
@@ -172,23 +173,26 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
         <LeniewerLogo />
         <span className="bg-border h-6 w-px" />
         <h1 className="text-[15px] font-semibold">Worklist</h1>
-        <div className="relative ml-4 w-[420px]">
+        <div className="relative ml-4 w-[440px]">
           <input
             ref={searchRef}
             value={text}
             onChange={e => setText(e.target.value)}
-            placeholder="Search patient name, MRN or accession   ( / )"
-            className="bg-background border-input focus:border-primary h-8 w-full rounded-sm border px-3 text-[13px] outline-none"
+            placeholder="Search name, MRN or accession"
+            className="bg-accent border-border focus:border-primary h-9 w-full rounded-lg border px-3 pr-10 text-[13px] outline-none"
             data-cy="leniewer-worklist-search"
           />
+          <kbd className="lw-kbd pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">/</kbd>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <LocalImportControls />
-          <Button variant="ghost" size="icon" aria-label="Refresh" onClick={refresh}>
-            <Icons.Refresh />
-          </Button>
+          <Tip content="Refresh the worklist">
+            <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
+          </Tip>
+          <RoomLightMenu />
         </div>
       </header>
+      {loading ? <ScanLine label="Searching the archive" /> : <div className="h-[2px]" />}
 
       <div className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3">
         {RANGES.map(r => (
@@ -210,7 +214,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
       <div className="flex min-h-0 flex-1">
         <div className="min-w-0 flex-1 overflow-auto">
           <table className="w-full border-collapse text-[13px]">
-            <thead className="bg-card text-muted-foreground sticky top-0 z-10 text-left text-[11px] uppercase tracking-wider">
+            <thead className="bg-card text-muted-foreground sticky top-0 z-10 text-left text-[12px]">
               <tr>
                 {['Patient', 'MRN', 'DOB', 'Study date', 'Mod', 'Description', 'Accession', 'Referring', 'Images'].map(h => (
                   <th key={h} className="border-border border-b px-3 py-2 font-medium">
@@ -236,7 +240,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                     <td className={`px-3 py-1.5 ${isSel ? 'border-primary border-l-2' : 'border-l-2 border-transparent'} font-medium`}>
                       {s.patientName || '—'}
                     </td>
-                    <td className="px-3 py-1.5">{s.mrn}</td>
+                    <td className="lw-mono px-3 py-1.5 text-[12px]">{s.mrn}</td>
                     <td className="text-muted-foreground px-3 py-1.5 whitespace-nowrap">
                       {s.patientBirthDate ? `${formatDate(s.patientBirthDate)} (${ageAt(s.patientBirthDate, s.date)})` : ''}
                     </td>
@@ -278,7 +282,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </div>
 
               <div className="min-h-0 flex-1 overflow-auto p-4">
-                <div className="text-muted-foreground mb-2 text-[11px] uppercase tracking-wider">
+                <div className="text-muted-foreground mb-2 text-[12px]">
                   Series ({series.length})
                 </div>
                 <ul className="mb-5 space-y-1">
@@ -292,7 +296,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   ))}
                 </ul>
 
-                <div className="text-muted-foreground mb-2 text-[11px] uppercase tracking-wider">
+                <div className="text-muted-foreground mb-2 text-[12px]">
                   Priors to compare ({priors.length})
                 </div>
                 {priors.length ? (
@@ -320,7 +324,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                           <span className="flex-1 truncate">{p.description}</span>
                         </label>
                         {!verified && (
-                          <div className="ml-7 text-[11px] text-amber-300">
+                          <div className="ml-7 text-[11px] text-[var(--lw-warning)]">
                             Same MRN, different name or birth date ({p.patientName || 'no name'}
                             {p.patientBirthDate ? `, ${formatDate(p.patientBirthDate)}` : ''}). Check before comparing.
                           </div>
@@ -335,8 +339,15 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </div>
 
               <div className="border-border border-t p-3">
-                <Button className="w-full" onClick={() => open(selected)} data-cy="leniewer-worklist-open">
-                  Open{priorUids.length ? ` with ${priorUids.length} prior${priorUids.length > 1 ? 's' : ''}` : ''}  (Enter)
+                <Button
+                  variant="primary"
+                  size="lg"
+                  className="w-full"
+                  shortcut="Enter"
+                  onClick={() => open(selected)}
+                  data-cy="leniewer-worklist-open"
+                >
+                  Open{priorUids.length ? ` with ${priorUids.length} prior${priorUids.length > 1 ? 's' : ''}` : ''}
                 </Button>
               </div>
             </>
@@ -348,11 +359,11 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
 
       <div className="bg-card border-border text-muted-foreground flex h-6 shrink-0 items-center gap-4 border-t px-3 text-[11px]">
         <span>
-          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" />
+          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--lw-ok)] align-middle" />
           {dataSourceName}
         </span>
         <span>/ search · ↑↓ select · Enter open · Esc clear</span>
-        <span className="ml-auto text-amber-300/80">
+        <span className="ml-auto text-[var(--lw-warning)]">
           {appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}
         </span>
       </div>

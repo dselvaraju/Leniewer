@@ -1,6 +1,6 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
-import { Button } from '@ohif/ui-next';
+import { Button, Icon, Kbd, Tip } from '../ui';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
 import { keyImageSync } from './keyImageSync';
@@ -36,59 +36,54 @@ export function KeyImagesPanel() {
   };
 
   return (
-    <div className="flex h-full flex-col p-3 text-[13px]" data-cy="leniewer-key-images-panel">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-muted-foreground text-[11px] uppercase tracking-[0.12em]">
+    <div className="lw-keys" data-cy="leniewer-key-images-panel">
+      <div className="lw-keys-head">
+        <span className="lw-keys-title">
           Key images ({items.length})
         </span>
-        {items.length > 0 && (
-          <Button variant="ghost" size="sm" onClick={() => keyImageStore.clear(studyUids)}>
-            Clear
-          </Button>
-        )}
+        {items.length > 0 && <Button onClick={() => keyImageStore.clear(studyUids)}>Clear</Button>}
       </div>
       {items.length === 0 ? (
-        <p className="text-muted-foreground leading-relaxed">
-          Press <kbd className="border-border rounded border px-1">K</kbd> or use Key image in the ribbon to
-          flag the image you are looking at.
+        <p className="lw-set-hint">
+          Press <Kbd>K</Kbd> or use Key image in the ribbon to flag the image you are looking at.
         </p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul className="lw-keys-list">
           {items.map(k => (
-            <li key={k.imageId} className="group flex items-center gap-2">
+            <li key={k.imageId} className="lw-finding">
               <button
                 type="button"
                 data-cy="leniewer-key-image-entry"
                 onClick={() => commandsManager.run('leniewerShowKeyImage', { imageId: k.imageId })}
-                className="hover:bg-accent text-foreground flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left"
+                className="lw-finding-main"
               >
-                <span style={{ color: KEY_COLOR }}>★</span>
-                <span className="min-w-0 flex-1 truncate">
-                  {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · Im{' '}
-                  {k.instanceNumber ?? k.imageIndex + 1}
-                  <span className="text-muted-foreground block truncate text-[11px]" data-cy="leniewer-key-image-meta">
+                <span style={{ color: KEY_COLOR, display: 'inline-flex' }}>
+                  <Icon name="star" size={16} />
+                </span>
+                <span className="lw-finding-text">
+                  <span className="lw-finding-label lw-mono">
+                    {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · Im {k.instanceNumber ?? k.imageIndex + 1}
+                  </span>
+                  <span className="lw-finding-where" data-cy="leniewer-key-image-meta">
                     {[formatDate(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </button>
-              <button
-                type="button"
-                aria-label="Remove key image"
-                onClick={() => keyImageStore.remove(k.imageId)}
-                className="text-muted-foreground hover:text-foreground px-1 opacity-0 group-hover:opacity-100"
-              >
-                ×
-              </button>
+              <Tip content="Remove key image">
+                <button type="button" aria-label="Remove key image" onClick={() => keyImageStore.remove(k.imageId)} className="lw-btn lw-btn--icon lw-finding-act">
+                  <Icon name="close" size={16} />
+                </button>
+              </Tip>
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-auto flex items-center justify-between gap-2 pt-3" data-cy="leniewer-key-images-archive">
-        <span className="text-muted-foreground text-[11px] leading-snug" data-cy="leniewer-key-images-status">
+      <div className="lw-keys-foot" data-cy="leniewer-key-images-archive">
+        <span className="lw-set-hint" data-cy="leniewer-key-images-status">
           {statusText({ count: items.length, unsaved, canSave, archiveOnly })}
         </span>
         {unsaved && canSave && (
-          <Button size="sm" onClick={save} disabled={saving} data-cy="leniewer-key-images-save">
+          <Button variant="secondary" onClick={save} disabled={saving} data-cy="leniewer-key-images-save">
             {saving ? 'Saving…' : 'Save to archive'}
           </Button>
         )}
