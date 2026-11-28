@@ -21,7 +21,8 @@ export function getReportActions({ servicesManager, extensionManager }) {
       if (!studyUid) return;
       try {
         await saveReport({ servicesManager, extensionManager }, studyUid, final);
-        notify(final ? 'Report saved as final.' : 'Report saved as preliminary.', 'success');
+        // No success toast: the panel's status line says it, and a toast would
+        // cover the panel's own buttons.
       } catch (e) {
         notify(`Could not save the report: ${(e as Error)?.message ?? 'the archive refused it'}.`, 'error');
       }
