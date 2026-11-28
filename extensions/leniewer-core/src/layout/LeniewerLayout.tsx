@@ -132,8 +132,14 @@ function LeniewerLayout({
 
   const LoadingIndicator = customizationService.getCustomization('ui.loadingIndicatorProgress');
   const dataSource = extensionManager.getActiveDataSource()?.[0];
+  // Some sources (local files) have no getConfig(); fall back to the active
+  // source's configured name, never to the default archive's.
+  const activeSourceName = extensionManager.activeDataSourceName;
   const dataSourceName =
-    dataSource?.getConfig?.()?.friendlyName ?? appConfig.defaultDataSourceName ?? 'Archive';
+    dataSource?.getConfig?.()?.friendlyName ??
+    appConfig.dataSources?.find(ds => ds.sourceName === activeSourceName)?.configuration?.friendlyName ??
+    activeSourceName ??
+    'Archive';
 
   return (
     <div className="bg-background flex h-screen flex-col" data-cy="leniewer-layout">

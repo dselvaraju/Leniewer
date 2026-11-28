@@ -35,9 +35,9 @@
         thumbnailRendering: 'wadors',
         enableStudyLazyLoad: true,
         dicomUploadEnabled: false,
-        // Draw each image once its frame has fully arrived. Streaming partial
-        // frames breaks uncompressed X-ray, mammography and ultrasound images
-        // larger than one network chunk (blank or white viewport).
+        // A static host returns each frame as one raw octet-stream body, and
+        // drawing it while it is still streaming leaves large uncompressed
+        // X-ray images blank or white. Orthanc's multipart frames do not need this.
         stackRetrieveOptions: { retrieveOptions: { single: { streaming: false } } },
         omitQuotationForMultipartRequest: true,
       },
