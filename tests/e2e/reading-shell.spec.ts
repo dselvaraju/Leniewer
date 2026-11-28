@@ -43,6 +43,12 @@ test('series tray lists current and prior; a click shows the series in the activ
   await tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb]').first().click();
   await expect(tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb][data-active=true]')).toHaveCount(1);
 
+  // Opened from the prior alone, the newer study is listed as newer, not older.
+  await page.goto(`/reading?StudyInstanceUIDs=${prior}`);
+  await expect(page.locator('[data-cy=lw-tray-newer] [data-cy=lw-tray-older-study]').first()).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
+  await expect(tray.locator('[data-cy=lw-series-thumb]').first()).toBeVisible({ timeout: 30_000 });
+
   // Compact mode keeps thumbnails and survives a reload.
   await page.locator('[data-cy=lw-tray-toggle]').click();
   await expect(tray).toHaveAttribute('data-compact', 'true');
