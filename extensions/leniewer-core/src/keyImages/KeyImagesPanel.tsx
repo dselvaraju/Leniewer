@@ -1,8 +1,9 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Icon, Kbd, Tip } from '../ui';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
+import { keyImageSync } from './keyImageSync';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** DICOM DA (YYYYMMDD) → 28-Nov-2026, matching the banner and overlays. */
@@ -11,13 +12,28 @@ const formatDate = (d?: string) =>
 
 /** Right panel: the key images of the open studies, in flagging order. */
 export function KeyImagesPanel() {
-  const { servicesManager, commandsManager } = useSystem();
+  const { servicesManager, commandsManager, extensionManager } = useSystem();
   const { displaySetService } = servicesManager.services;
-  useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
+  useSyncExternalStore(keyImageSync.subscribe, keyImageSync.getVersion);
+  const [saving, setSaving] = useState(false);
   const studyUids = Array.from(
     new Set(displaySetService.getActiveDisplaySets().map(d => d.StudyInstanceUID))
   ) as string[];
   const items = keyImageStore.list(studyUids);
+  const states = studyUids.map(uid => keyImageSync.state(uid));
+  const unsaved = states.includes('unsaved');
+  const canSave = keyImageSync.canSave(extensionManager);
+  const archiveOnly = studyUids
+    .filter((uid, i) => states[i] === 'archiveOnly')
+    .reduce((n, uid) => n + keyImageSync.archivedCount(uid), 0);
+  const save = async () => {
+    setSaving(true);
+    try {
+      await commandsManager.run('leniewerSaveKeyImages');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="lw-keys" data-cy="leniewer-key-images-panel">
@@ -62,9 +78,26 @@ export function KeyImagesPanel() {
           ))}
         </ul>
       )}
-      <p className="lw-set-hint lw-keys-foot">
-        Saved on this workstation. Saving key images to the archive comes in a later release.
-      </p>
+      <div className="lw-keys-foot" data-cy="leniewer-key-images-archive">
+        <span className="lw-set-hint" data-cy="leniewer-key-images-status">
+          {statusText({ count: items.length, unsaved, canSave, archiveOnly })}
+        </span>
+        {unsaved && canSave && (
+          <Button variant="secondary" onClick={save} disabled={saving} data-cy="leniewer-key-images-save">
+            {saving ? 'Saving…' : 'Save to archive'}
+          </Button>
+        )}
+      </div>
     </div>
   );
+}
+
+function statusText({ count, unsaved, canSave, archiveOnly }) {
+  if (!canSave) return count ? 'Kept on this workstation. This archive does not accept key images.' : '';
+  if (archiveOnly && !count) {
+    // A KOS cannot be emptied over DICOMweb, so say plainly what other workstations will see.
+    return `Removed here. The archive still has ${archiveOnly} key image${archiveOnly === 1 ? '' : 's'}.`;
+  }
+  if (!count) return '';
+  return unsaved ? 'Not saved to the archive yet.' : 'Saved to the archive.';
 }

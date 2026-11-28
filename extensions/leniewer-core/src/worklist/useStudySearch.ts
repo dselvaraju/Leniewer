@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { withoutKeyObjectModality } from '../keyImages/hideKeyObjects';
 
 export type WorklistStudy = {
   studyInstanceUid: string;
@@ -80,7 +81,7 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
       const results = await Promise.all(queries.map(q => dataSource.query.studies.search(q)));
       if (id !== requestId.current) return;
       const byUid = new Map<string, WorklistStudy>();
-      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, s));
+      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, { ...s, modalities: withoutKeyObjectModality(s.modalities) }));
       const sorted = [...byUid.values()].sort((a, b) =>
         `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)
       );

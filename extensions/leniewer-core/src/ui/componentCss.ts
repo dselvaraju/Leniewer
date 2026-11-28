@@ -181,7 +181,7 @@ ${B} .lw-keys { display: flex; flex-direction: column; height: 100%; padding: 12
 ${B} .lw-keys-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 ${B} .lw-keys-title { font: 600 12px/16px var(--lw-font-ui); color: var(--lw-text-mid); }
 ${B} .lw-keys-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-${B} .lw-keys-foot { margin-top: auto; padding-top: 12px; font-size: 11px; }
+${B} .lw-keys-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; }
 ${B} .lw-key-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 4px; font: 500 11px/16px var(--lw-font-ui); }
 
 /* Findings rows (inspector, key images) */
