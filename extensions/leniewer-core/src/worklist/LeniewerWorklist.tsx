@@ -1,6 +1,6 @@
-import { prefs } from '../settings/prefs';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
 import { Button, Icons } from '@ohif/ui-next';
 import { useAppConfig } from '@state';

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useSystem, hotkeys as hotkeysModule } from '@ohif/core';
 import {
   Button,
@@ -8,8 +8,8 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  UserPreferencesModal,
 } from '@ohif/ui-next';
+import { ShortcutField } from './ShortcutField';
 import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -23,6 +23,18 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: 'shortcuts', label: 'Keyboard shortcuts' },
   { id: 'about', label: 'About Leniewer' },
 ];
+
+/** Inherited segmentation shortcuts that Leniewer does not expose yet. */
+const HIDDEN_COMMANDS = new Set([
+  'nextStage',
+  'previousStage',
+  'acceptPreview',
+  'interpolateScrollForMarkerLabelmap',
+  'increaseBrushSize',
+  'decreaseBrushSize',
+  'addNewSegment',
+]);
+const HIDDEN_LABELS = new Set(['Brush', 'Eraser']);
 
 const RANGES: { id: DateRangePref | 'site'; label: string }[] = [
   { id: 'site', label: 'Site default' },
@@ -71,12 +83,24 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   const dataSource = extensionManager.getActiveDataSource?.()?.[0]?.getConfig?.();
 
   const sortedHotkeys = useMemo(
-    () => Object.entries(hotkeys).sort(([, a], [, b]) => String(a.label).localeCompare(String(b.label))),
+    () =>
+      Object.entries(hotkeys)
+        .filter(([, d]: [string, any]) => !HIDDEN_COMMANDS.has(d.commandName) && !HIDDEN_LABELS.has(d.label))
+        .sort(([, a], [, b]) => String(a.label).localeCompare(String(b.label))),
     [hotkeys]
   );
 
+  // However the window closes (Save, Cancel, Escape, ×), never leave key recording on.
+  useEffect(
+    () => () => {
+      hotkeysModule.stopRecord?.();
+      hotkeysModule.unpause?.();
+    },
+    []
+  );
+
   const save = () => {
-    prefs.set(draft);
+    prefs.replace(draft);
     hotkeysManager.setHotkeys(hotkeys);
     hotkeysModule.stopRecord?.();
     hotkeysModule.unpause?.();
@@ -92,11 +116,14 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
     hotkeysModule.unpause?.();
     hide();
   };
+  // Reset only the draft; nothing changes until Save.
   const reset = () => {
-    prefs.reset();
-    setDraft(prefs.get());
-    hotkeysManager.restoreDefaultBindings();
-    setHotkeys({ ...hotkeysManager.hotkeyDefinitions });
+    setDraft(prefs.defaults());
+    const defaults = {};
+    (hotkeysManager.hotkeyDefaults ?? []).forEach(def => {
+      defaults[hotkeysManager.generateHash(def)] = def;
+    });
+    if (Object.keys(defaults).length) setHotkeys(defaults);
   };
 
   return (
@@ -112,7 +139,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               autoFocus={tab === t.id}
               onClick={() => setTab(t.id)}
               className={[
-                'rounded px-3 py-2 text-left text-[13px] outline-none focus-visible:ring-1 focus-visible:ring-primary',
+                'rounded border-0 px-3 py-2 text-left text-[13px] outline-none ring-0 focus:outline-none focus-visible:bg-accent',
                 tab === t.id ? 'bg-primary/15 text-primary' : 'text-foreground hover:bg-accent',
               ].join(' ')}
             >
@@ -186,13 +213,12 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               <p className="text-muted-foreground mb-3 text-[12px]">
                 Click a shortcut and press the new key combination.
               </p>
-              <div className="grid grid-cols-2 gap-x-10 gap-y-2" data-cy="settings-shortcuts">
+              <div className="grid grid-cols-2 gap-x-8" data-cy="settings-shortcuts">
                 {sortedHotkeys.map(([id, def]) => (
-                  <UserPreferencesModal.Hotkey
+                  <ShortcutField
                     key={id}
                     label={def.label}
                     value={def.keys}
-                    placeholder={def.keys}
                     hotkeys={hotkeysModule}
                     onChange={keys => setHotkeys(h => ({ ...h, [id]: { ...h[id], keys } }))}
                   />
@@ -208,7 +234,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                 <span className="text-muted-foreground text-[13px]">Version {pkg.version}</span>
               </div>
               <div className="border-primary/40 bg-primary/10 text-foreground mb-5 rounded border px-3 py-2 text-[13px]">
-                {regulatory}. Leniewer is not a medical device and has no FDA clearance or CE marking.
+                {regulatory}. Leniewer has not received FDA clearance or CE marking.
               </div>
               <Section title="This workstation">
                 <Row label="Image archive">
@@ -222,8 +248,16 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               </Section>
               <Section title="Open-source components">
                 <p className="text-muted-foreground text-[12px] leading-relaxed">
-                  Leniewer is built on Cornerstone3D and the OHIF viewer framework (MIT licence), dicom-parser
-                  and dcmjs. Their licence texts are listed in the project repository.
+                  Leniewer uses open-source imaging components. Their licence texts are in{' '}
+                  <a
+                    className="text-primary underline-offset-2 hover:underline"
+                    href={`${(window as any).PUBLIC_URL ?? '/'}THIRD_PARTY_NOTICES.txt`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    THIRD_PARTY_NOTICES
+                  </a>
+                  .
                 </p>
               </Section>
             </div>

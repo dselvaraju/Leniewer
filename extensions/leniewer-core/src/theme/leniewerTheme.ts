@@ -48,6 +48,11 @@ ${Object.entries(vars)
 body.${LENIEWER_BODY_CLASS} ::selection { background: hsl(190 80% 55% / 0.35); }
 /* Preferences (settings/prefs.ts) */
 body.leniewer-no-corner-text [data-cy^='viewport-overlay-'] { visibility: hidden; }
+body.leniewer-no-corner-text [data-cy='viewport-pane'] { position: relative; }
+body.leniewer-no-corner-text [data-cy='viewport-pane']::after {
+  content: 'Corner text off'; position: absolute; left: 8px; bottom: 6px; z-index: 5;
+  font-size: 10px; letter-spacing: 0.06em; color: hsl(var(--muted-foreground)); pointer-events: none;
+}
 body.leniewer-compact-ribbon [data-cy='leniewer-tool-palette'] button > span { display: none; }
 `;
 

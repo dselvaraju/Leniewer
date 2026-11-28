@@ -35,6 +35,18 @@ export function applyPrefsToDocument(p: LeniewerPrefs = current) {
 
 export const prefs = {
   get: () => current,
+  defaults: (): LeniewerPrefs => ({ ...DEFAULTS }),
+  /** Replace all preferences (Save in Settings), so cleared fields stay cleared. */
+  replace(next: LeniewerPrefs) {
+    current = { ...DEFAULTS, ...next };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(current));
+    } catch {
+      /* private mode: keep in memory */
+    }
+    applyPrefsToDocument(current);
+    listeners.forEach(l => l(current));
+  },
   set(patch: Partial<LeniewerPrefs>) {
     current = { ...current, ...patch };
     try {
