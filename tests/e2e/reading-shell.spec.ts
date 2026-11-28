@@ -73,6 +73,12 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
   // No engine tracking prompt over the image: findings are simply listed.
   await expect(page.getByText('Track measurements for this series?')).toHaveCount(0);
 
+  // A Length with no extent (both clicks on one point) is dropped, never listed as 0 mm.
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.3);
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.3);
+  await page.waitForTimeout(500);
+  await expect(finding).toHaveCount(1);
+
   await finding.hover();
   await finding.locator('[data-cy=lw-finding-delete]').click();
   await expect(inspector.locator('[data-cy=lw-findings-empty]')).toBeVisible();
