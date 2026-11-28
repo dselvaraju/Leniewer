@@ -41,10 +41,10 @@ export interface KosStudy {
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-const dicomDate = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
-const dicomTime = (d: Date) => `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+export const dicomDate = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+export const dicomTime = (d: Date) => `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 /** Local offset as DICOM wants it, e.g. +0530 or -0800. */
-const tzOffset = (d: Date) => {
+export const tzOffset = (d: Date) => {
   const m = -d.getTimezoneOffset();
   return `${m >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(m) / 60))}${pad(Math.abs(m) % 60)}`;
 };
@@ -118,8 +118,8 @@ export function buildKeyObjectSelection(
   };
 }
 
-/** Part 10 bytes for STOW-RS, with Leniewer's file meta. */
-export function toPart10(dataset: ReturnType<typeof buildKeyObjectSelection>): ArrayBuffer {
+/** Part 10 bytes for STOW-RS, with Leniewer's file meta (any object Leniewer writes). */
+export function toPart10(dataset: { _meta: any; SOPClassUID: string; SOPInstanceUID: string } & Record<string, any>): ArrayBuffer {
   const { DicomMetaDictionary, DicomDict } = dcmjs.data;
   const { _meta, ...body } = dataset;
   const meta = DicomMetaDictionary.denaturalizeDataset({

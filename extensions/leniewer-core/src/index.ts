@@ -21,10 +21,14 @@ import WindowLevelPresets from './toolbar/WindowLevelPresets';
 import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
+import { ReportPanel } from './report/ReportPanel';
+import { getReportActions } from './report/commands';
+import { startReportImport } from './report/reportSync';
 import { startKeyImageImport } from './keyImages/keyImageSync';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
+let stopReportImport: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
 
 /**
@@ -54,6 +58,9 @@ const leniewerCoreExtension = {
     hideKeyObjectsFromStudySearch(extensionManager.getActiveDataSource?.()?.[0]);
     stopKeyImageImport?.();
     stopKeyImageImport = startKeyImageImport({ servicesManager });
+    // Reports saved to the archive (SR) by any workstation.
+    stopReportImport?.();
+    stopReportImport = startReportImport();
     // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
     stopMammoOrientation?.();
     stopMammoOrientation = installMammoOrientation({ servicesManager });
@@ -62,6 +69,8 @@ const leniewerCoreExtension = {
   onModeExit: () => {
     stopKeyImageImport?.();
     stopKeyImageImport = undefined;
+    stopReportImport?.();
+    stopReportImport = undefined;
     stopMammoOrientation?.();
     stopMammoOrientation = undefined;
   },
@@ -75,6 +84,13 @@ const leniewerCoreExtension = {
       iconLabel: 'Key images',
       label: 'Key images',
       component: KeyImagesPanel,
+    },
+    {
+      name: 'report',
+      iconName: 'leniewer-report',
+      iconLabel: 'Report',
+      label: 'Report',
+      component: ReportPanel,
     },
   ],
 
@@ -170,6 +186,7 @@ const leniewerCoreExtension = {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, extensionManager }),
+      ...getReportActions({ servicesManager, extensionManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
