@@ -5,7 +5,7 @@ import { eventTarget, Enums } from '@cornerstonejs/core';
  *
  * Records, per study open:
  *  - firstImageMs: mode enter -> first CORNERSTONE_IMAGE_RENDERED on any viewport
- *  - imagesLoaded: number of images decoded into the cache since mode enter
+ *  - imagesLoaded: number of distinct images decoded into the cache since mode enter
  *  - lastImageLoadedMs: time of the most recent image load (approximates "fully loaded")
  *
  * Results are exposed on `window.__LENIEWER_PERF__` so Playwright perf tests and
@@ -27,6 +27,9 @@ const state: PerfSnapshot = {
 };
 
 let installed = false;
+// IMAGE_LOADED can fire more than once per image (e.g. thumbnails, re-decodes);
+// count each imageId once so imagesLoaded matches the slice count.
+const seenImageIds = new Set<string>();
 
 function publish() {
   (window as any).__LENIEWER_PERF__ = { ...state };
@@ -41,9 +44,16 @@ function onImageRendered() {
   publish();
 }
 
-function onImageLoaded() {
+function onImageLoaded(evt: Event) {
   if (state.modeEnteredAt === null) {
     return;
+  }
+  const imageId = (evt as CustomEvent)?.detail?.image?.imageId;
+  if (imageId) {
+    if (seenImageIds.has(imageId)) {
+      return;
+    }
+    seenImageIds.add(imageId);
   }
   state.imagesLoaded += 1;
   state.lastImageLoadedMs = Math.round(performance.now() - state.modeEnteredAt);
@@ -69,6 +79,7 @@ export function markStudyOpen() {
   state.firstImageMs = null;
   state.imagesLoaded = 0;
   state.lastImageLoadedMs = null;
+  seenImageIds.clear();
   performance.mark('leniewer:study-open');
   publish();
 }

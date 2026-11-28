@@ -2,7 +2,7 @@
   "name": "leniewer",
   "version": "0.1.0",
   "private": true,
-  "description": "Leniewer: a diagnostic-grade web DICOM viewer built on OHIF v3 and Cornerstone3D",
+  "description": "Leniewer: a web DICOM viewer built on OHIF v3 and Cornerstone3D, being developed toward diagnostic use. Not cleared for diagnostic use.",
   "license": "UNLICENSED",
   "packageManager": "pnpm@12.23.0",
   "engines": {

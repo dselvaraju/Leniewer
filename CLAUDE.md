@@ -6,3 +6,17 @@
 - Verify changes with `pnpm build` and, when rendering or loading changes, `pnpm test:perf`
   against the synthetic fixtures (see README).
 - Never commit real patient data. Use `tests/fixtures/generate_ct.py`.
+
+## Product rule: Leniewer must never look like OHIF
+
+Leniewer is a professional clinical viewer competing with MedDream, Agfa and Fujifilm. OHIF is an
+engine underneath, never the product the user sees.
+
+- No OHIF names, logos, colours, dialogs or default layouts in any user-facing screen.
+- Every screen uses the Leniewer layout (`extensions/leniewer-core/src/layout`) and theme
+  (`theme/leniewerTheme.ts`). New screens follow the same patterns: identity banner always
+  visible, neutral graphite surfaces, one accent colour, keyboard-first.
+- Features, workflows, intuitiveness and access are benchmarked against cleared commercial
+  viewers, not against OHIF's defaults.
+- Never claim FDA clearance or CE marking until it is granted. The status bar's regulatory label
+  stays until then.
