@@ -1,4 +1,5 @@
 import React from 'react';
+import { installDarkroomAnnotationStyle } from './rendering/annotationStyle';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
@@ -48,6 +49,7 @@ const leniewerCoreExtension = {
   // (SIGMOID mammograms) on DICOMweb images.
   onModeEnter: ({ servicesManager, extensionManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
+    installDarkroomAnnotationStyle(extensionManager);
     // Key images saved to the archive (KOS) by any workstation: read into the
     // Key images panel, never shown as a series.
     hideKeyObjectsFromDisplaySets(servicesManager.services.displaySetService);

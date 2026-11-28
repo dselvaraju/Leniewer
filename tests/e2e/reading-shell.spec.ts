@@ -64,6 +64,8 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
   const finding = inspector.locator('[data-cy=lw-finding]');
   await expect(finding).toHaveCount(1, { timeout: 10_000 });
   await expect(finding).toContainText(/\d+(\.\d+)? mm/);
+  // No engine tracking prompt over the image: findings are simply listed.
+  await expect(page.getByText('Track measurements for this series?')).toHaveCount(0);
 
   await finding.hover();
   await finding.locator('[data-cy=lw-finding-delete]').click();

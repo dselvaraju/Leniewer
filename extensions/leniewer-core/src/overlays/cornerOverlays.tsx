@@ -1,6 +1,6 @@
 import { fusionBadgeItem } from './fusionBadge';
 import { keyImageBadgeItem } from '../keyImages/KeyImageBadge';
-import { studyTagItem } from './studyTag';
+import { studyTagItem, studyTagLeftItem } from './studyTag';
 
 /**
  * Four-corner viewport annotation in the style of diagnostic workstations:
@@ -31,6 +31,7 @@ const fmtTime = (t?: string) => (t && t.length >= 4 ? `${t.slice(0, 2)}:${t.slic
 export const leniewerOverlayCustomizations = {
   'viewportOverlay.topLeft': {
     $set: [
+      studyTagLeftItem,
       item('lnw-patient', 'Patient name', p => {
         const pn = ri(p).PatientName;
         const s = typeof pn === 'string' ? pn : pn?.Alphabetic ?? pn?.[0]?.Alphabetic;

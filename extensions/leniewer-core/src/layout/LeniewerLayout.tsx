@@ -14,6 +14,7 @@ import { Button, Icon, LoadingScreen, RoomLightMenu, Tip } from '../ui';
 import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
+import { EmptySlots } from './EmptySlots';
 import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
@@ -268,6 +269,7 @@ function LeniewerLayout({
             viewportComponents={viewportComponents}
             commandsManager={commandsManager}
           />
+          <EmptySlots servicesManager={servicesManager} />
         </div>
         {sides.inspectorOpen ? (
           <div className="lw-side lw-side--right" style={{ width: sides.inspectorW }}>
