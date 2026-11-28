@@ -1,3 +1,5 @@
+import React from 'react';
+import { SettingsWindow } from './settings/SettingsWindow';
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import { LocalImportPage } from './localImport/LocalImport';
@@ -7,8 +9,6 @@ import hpXray from './hangingProtocols/hpXray';
 import hpMr from './hangingProtocols/hpMr';
 import { registerLeniewerHpAttributes } from './hangingProtocols/attributes';
 import { installMammoOrientation } from './hangingProtocols/mammoOrientation';
-
-let stopMammoOrientation: (() => void) | undefined;
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
@@ -21,6 +21,11 @@ import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { keyImageIcon } from './keyImages/icon';
+import { startKeyImageImport } from './keyImages/keyImageSync';
+import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
+
+let stopKeyImageImport: (() => void) | undefined;
+let stopMammoOrientation: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -41,14 +46,22 @@ const leniewerCoreExtension = {
 
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
-  onModeEnter: ({ servicesManager }) => {
+  onModeEnter: ({ servicesManager, extensionManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
+    // Key images saved to the archive (KOS) by any workstation: read into the
+    // Key images panel, never shown as a series.
+    hideKeyObjectsFromDisplaySets(servicesManager.services.displaySetService);
+    hideKeyObjectsFromStudySearch(extensionManager.getActiveDataSource?.()?.[0]);
+    stopKeyImageImport?.();
+    stopKeyImageImport = startKeyImageImport({ servicesManager });
     // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
     stopMammoOrientation?.();
     stopMammoOrientation = installMammoOrientation({ servicesManager });
   },
 
   onModeExit: () => {
+    stopKeyImageImport?.();
+    stopKeyImageImport = undefined;
     stopMammoOrientation?.();
     stopMammoOrientation = undefined;
   },
@@ -74,6 +87,9 @@ const leniewerCoreExtension = {
     {
       name: 'worklist',
       value: {
+        // Any path that asks for the stock preferences or about dialog gets Leniewer's.
+        'ohif.userPreferencesModal': ({ hide }) => React.createElement(SettingsWindow, { hide, initialTab: 'general' }),
+        'ohif.aboutModal': ({ hide }) => React.createElement(SettingsWindow, { hide, initialTab: 'about' }),
         'routes.customRoutes': {
           routes: {
             $push: [
@@ -141,10 +157,10 @@ const leniewerCoreExtension = {
     },
   ],
 
-  getCommandsModule: ({ servicesManager, commandsManager }) => {
+  getCommandsModule: ({ servicesManager, commandsManager, extensionManager }) => {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
-      ...getKeyImageActions({ servicesManager }),
+      ...getKeyImageActions({ servicesManager, extensionManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
