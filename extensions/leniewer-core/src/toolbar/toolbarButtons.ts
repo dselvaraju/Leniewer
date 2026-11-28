@@ -26,6 +26,18 @@ const protocolButton = (id: string, protocolId: string, icon: string, label: str
 
 export const leniewerToolbarButtons = [
   {
+    // Fused views: overlay blend and colour map.
+    id: 'leniewer.fusionControl',
+    uiType: 'leniewer.fusionControl',
+    props: { label: 'Fusion' },
+  },
+  {
+    // SEG / RT / SR corner chip: load, then step through segments or findings.
+    id: 'leniewer.derivedBadge',
+    uiType: 'leniewer.derivedBadge',
+    props: { label: 'Derived series', evaluate: { name: 'evaluate.modalityLoadBadge', hideWhenDisabled: true } },
+  },
+  {
     id: 'leniewer.wlPresets',
     uiType: 'leniewer.wlPresets',
     props: { icon: 'tool-window-level', label: 'Presets', tooltip: 'Window/level presets (keys 1–4)' },
@@ -71,11 +83,10 @@ export const leniewerToolbarSections = {
   // OHIF's own primary section stays empty; the palette renders the groups.
   primary: [],
   // Engine viewport corners: Leniewer's ribbon, right-click menu and overlays
-  // cover orientation, W/L, data overlays and tracking. Kept: the load badge
-  // for SEG/RT/SR series and the navigation arrows they need, and the
-  // rendering controls (colour bar, opacity) that only appear on fused views.
+  // cover orientation, W/L, data overlays and tracking. SEG/RT/SR series get
+  // Leniewer's own corner chip (overlays/DerivedSeriesBadge).
   'viewportActionMenu.topLeft': [],
-  'viewportActionMenu.topRight': ['modalityLoadBadge', 'navigationComponent'],
+  'viewportActionMenu.topRight': ['leniewer.fusionControl', 'leniewer.derivedBadge'],
   'viewportActionMenu.bottomLeft': [],
   'leniewer.navigate': ['WindowLevel', 'leniewer.wlPresets', 'Zoom', 'Pan', 'StackScroll', 'Magnify', 'Reset'],
   // 3D rotate is the default left-click tool inside 3D views, so it needs no button.
