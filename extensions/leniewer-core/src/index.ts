@@ -3,6 +3,7 @@ import { id } from './id';
 import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
+import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
 import { installLeniewerTheme } from './theme/leniewerTheme';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
@@ -21,6 +22,13 @@ const leniewerCoreExtension = {
   preRegistration: () => {
     installLeniewerTheme();
     installPerfTelemetry();
+    installVoiLutFunctionFix();
+  },
+
+  // After the engine has registered its loaders: honour VOI LUT Function
+  // (SIGMOID mammograms) on DICOMweb images.
+  onModeEnter: () => {
+    wrapDicomwebLoaderForVoiLutFunction();
   },
 
   getLayoutTemplateModule,
