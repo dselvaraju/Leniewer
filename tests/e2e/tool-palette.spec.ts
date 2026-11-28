@@ -30,8 +30,11 @@ test('tool palette: labelled groups, fusion, MPR, MIP and 3D in one click each',
   // Fusion overlays PET on the CT and toggles off again
   await tool(page, 'leniewer.fusion').click();
   await expect(tool(page, 'leniewer.fusion')).toHaveAttribute('data-active', 'true', { timeout: 15_000 });
+  // The fused view names its layers, so the PET W/L is never read as CT
+  await expect(page.locator('[data-cy=leniewer-fusion-badge]')).toContainText('PT on CT', { timeout: 15_000 });
   await tool(page, 'leniewer.fusion').click();
   await expect(tool(page, 'leniewer.fusion')).toHaveAttribute('data-active', 'false', { timeout: 15_000 });
+  await expect(page.locator('[data-cy=leniewer-fusion-badge]')).toHaveCount(0);
 
   // MPR opens three reformats; MIP then works on the active volume view
   await tool(page, 'leniewer.mpr').click();
@@ -46,3 +49,23 @@ test('tool palette: labelled groups, fusion, MPR, MIP and 3D in one click each',
   await expect(tool(page, 'leniewer.3d')).toHaveAttribute('data-active', 'true', { timeout: 30_000 });
   await expect(page.locator('[data-viewportid]')).toHaveCount(4, { timeout: 30_000 });
 });
+
+for (const width of [1600, 1366]) {
+  test(`tool palette fits at ${width}px, with less-used tools under More`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+    const palette = page.locator('[data-cy=leniewer-tool-palette]');
+    await expect(palette).toBeVisible({ timeout: 30_000 });
+
+    const fit = await palette.evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+    expect(fit.sw).toBeLessThanOrEqual(fit.cw);
+    const compare = await page.locator('[data-cy="group-leniewer.compare"]').boundingBox();
+    expect(compare!.x + compare!.width).toBeLessThanOrEqual(width);
+
+    // A folded tool is still one menu away and shows as active on the More button
+    await tool(page, 'leniewer.measure.more').click();
+    await page.locator('[data-cy="more-Probe"]').click();
+    await expect(tool(page, 'leniewer.measure.more')).toHaveAttribute('data-active', 'true');
+    await expect(tool(page, 'leniewer.measure.more')).toContainText('Probe');
+  });
+}
