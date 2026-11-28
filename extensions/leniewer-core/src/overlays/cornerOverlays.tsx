@@ -1,4 +1,5 @@
 import { fusionBadgeItem } from './fusionBadge';
+import { keyImageBadgeItem } from '../keyImages/KeyImageBadge';
 
 /**
  * Four-corner viewport annotation in the style of diagnostic workstations:
@@ -50,6 +51,7 @@ export const leniewerOverlayCustomizations = {
   },
   'viewportOverlay.topRight': {
     $set: [
+      keyImageBadgeItem,
       fusionBadgeItem,
       item('lnw-series', 'Series', p => {
         const r = ri(p);

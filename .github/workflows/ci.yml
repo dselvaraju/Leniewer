@@ -78,6 +78,17 @@ jobs:
             npx wait-on -t 60000 http://localhost:3001
           fi
           npx wait-on -t 60000 http://localhost:3000
+      # Orthanc and the static server start cold; warm them so the perf numbers
+      # measure the viewer, not the runner's first disk reads.
+      - name: Warm up archive and server
+        run: |
+          curl -sf "http://localhost:3000/" > /dev/null
+          curl -sf "http://localhost:3000/pacs/dicom-web/studies?StudyInstanceUID=$LENIEWER_CURRENT_STUDY" > /dev/null
+          SERIES=$(curl -sf "http://localhost:8042/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["0020000E"]["Value"][0])')
+          INSTANCE=$(curl -sf "http://localhost:8042/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["00080018"]["Value"][0])')
+          curl -sf -H 'Accept: multipart/related; type=application/octet-stream' \
+            "http://localhost:3000/pacs/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances/$INSTANCE/frames/1" > /dev/null
+          echo "warm-up done"
       - name: Performance smoke test
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
