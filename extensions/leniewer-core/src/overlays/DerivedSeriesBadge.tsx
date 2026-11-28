@@ -130,7 +130,8 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
       segmentationId,
       type: repType,
     });
-    setState(s => ({ ...s, visible: !s.visible }));
+    // Re-read rather than flip: the toggle's own event may already have updated the state.
+    setState(readState(servicesManager, viewportId));
   };
 
   const srMeasurements: any[] = modality === 'SR' ? (ds?.measurements ?? []) : [];
