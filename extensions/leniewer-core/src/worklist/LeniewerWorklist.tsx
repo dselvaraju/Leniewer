@@ -7,6 +7,7 @@ import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { DateRange, WorklistStudy, useStudyDetails, useStudySearch } from './useStudySearch';
+import { LocalImportControls } from '../localImport/LocalImport';
 
 const { formatDate } = utils;
 
@@ -182,6 +183,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
+          <LocalImportControls />
           <Button variant="ghost" size="icon" aria-label="Refresh" onClick={refresh}>
             <Icons.Refresh />
           </Button>

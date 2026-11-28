@@ -1,0 +1,241 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Icons } from '@ohif/ui-next';
+import { useAppConfig } from '@state';
+
+import { LeniewerLogo } from '../branding/LeniewerLogo';
+import { filesFromDrop, loadLocalFiles } from './loadLocalFiles';
+
+/**
+ * Open DICOM files from this computer without uploading them anywhere.
+ * Files are read in the browser into the `dicomlocal` data source and opened
+ * in the Reading view. Used by the worklist (button + drop anywhere) and by
+ * the `/local` page.
+ */
+
+type ImportState =
+  | { kind: 'idle' }
+  | { kind: 'reading'; done: number; total: number }
+  | { kind: 'error'; message: string };
+
+export function useLocalImport() {
+  const navigate = useNavigate();
+  const [state, setState] = useState<ImportState>({ kind: 'idle' });
+
+  const importFiles = async (files: File[]) => {
+    if (!files.length) return;
+    setState({ kind: 'reading', done: 0, total: files.length });
+    const result = await loadLocalFiles(files, (done, total) =>
+      setState({ kind: 'reading', done, total })
+    );
+    if (!result.studyInstanceUIDs.length) {
+      setState({
+        kind: 'error',
+        message: `No DICOM images found in ${files.length} file${files.length > 1 ? 's' : ''}.`,
+      });
+      return;
+    }
+    setState({ kind: 'idle' });
+    navigate(`/reading/dicomlocal?StudyInstanceUIDs=${result.studyInstanceUIDs.join(',')}`);
+  };
+
+  return { state, importFiles, clearError: () => setState({ kind: 'idle' }) };
+}
+
+/** Hidden pickers for files and folders, opened by the buttons. */
+function Pickers({ fileRef, folderRef, onFiles }) {
+  const take = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files || [])];
+    e.target.value = '';
+    onFiles(files);
+  };
+  return (
+    <>
+      <input ref={fileRef} type="file" multiple hidden onChange={take} data-cy="leniewer-local-files-input" />
+      <input
+        ref={folderRef}
+        type="file"
+        hidden
+        onChange={take}
+        // Non-standard but supported by every current browser.
+        {...({ webkitdirectory: '', directory: '' } as any)}
+      />
+    </>
+  );
+}
+
+function useWindowDrop(onFiles: (files: File[]) => void) {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types || [])].includes('Files');
+    const enter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth += 1;
+      setOver(true);
+    };
+    const leave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (!depth) setOver(false);
+    };
+    const overFn = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = 'copy';
+    };
+    const drop = async (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setOver(false);
+      onFiles(await filesFromDrop(e.dataTransfer!));
+    };
+    window.addEventListener('dragenter', enter);
+    window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', overFn);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter);
+      window.removeEventListener('dragleave', leave);
+      window.removeEventListener('dragover', overFn);
+      window.removeEventListener('drop', drop);
+    };
+    // onFiles changes every render; the listener only needs the latest one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return over;
+}
+
+const PRIVACY = 'Files stay on this computer. Nothing is uploaded.';
+
+function StatusLine({ state, onDismiss }: { state: ImportState; onDismiss: () => void }) {
+  if (state.kind === 'reading') {
+    return (
+      <span className="text-muted-foreground text-[12px]" data-cy="leniewer-local-progress">
+        Reading {state.done} / {state.total} files…
+      </span>
+    );
+  }
+  if (state.kind === 'error') {
+    return (
+      <button type="button" className="text-[12px] text-amber-300" onClick={onDismiss} data-cy="leniewer-local-error">
+        {state.message}
+      </button>
+    );
+  }
+  return null;
+}
+
+function DropOverlay() {
+  return (
+    <div
+      className="bg-background/85 pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
+      data-cy="leniewer-local-drop-overlay"
+    >
+      <div className="border-primary bg-card rounded-md border-2 border-dashed px-14 py-10 text-center">
+        <Icons.Upload className="text-primary mx-auto mb-3 h-8 w-8" />
+        <div className="text-[15px] font-semibold">Drop DICOM files or folders to open them</div>
+        <div className="text-muted-foreground mt-1 text-[12px]">{PRIVACY}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Worklist header control: "Open local" button, folder button, progress, and
+ * drop-anywhere on the worklist window.
+ */
+export function LocalImportControls() {
+  const { state, importFiles, clearError } = useLocalImport();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const over = useWindowDrop(importFiles);
+  const busy = state.kind === 'reading';
+  return (
+    <div className="flex items-center gap-2" data-cy="leniewer-local-import">
+      <StatusLine state={state} onDismiss={clearError} />
+      <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        title={`Open DICOM files from this computer. ${PRIVACY} You can also drop files or folders anywhere here.`}
+        onClick={() => fileRef.current?.click()}
+        data-cy="leniewer-local-open-files"
+      >
+        <Icons.Upload className="mr-1 h-4 w-4" />
+        Open local files
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={busy}
+        title={`Open a folder of DICOM files from this computer. ${PRIVACY}`}
+        onClick={() => folderRef.current?.click()}
+      >
+        Folder…
+      </Button>
+      {over && <DropOverlay />}
+    </div>
+  );
+}
+
+/** `/local`: a Leniewer page for opening local files (replaces the engine's stock page). */
+export function LocalImportPage() {
+  const [appConfig] = useAppConfig();
+  const navigate = useNavigate();
+  const { state, importFiles, clearError } = useLocalImport();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
+  const over = useWindowDrop(importFiles);
+  const busy = state.kind === 'reading';
+
+  useEffect(() => {
+    document.body.classList.add('bg-background');
+    return () => document.body.classList.remove('bg-background');
+  }, []);
+
+  return (
+    <div className="bg-background text-foreground flex h-screen flex-col" data-cy="leniewer-local-page">
+      <header className="bg-card border-border flex h-12 shrink-0 items-center gap-4 border-b px-3">
+        <LeniewerLogo />
+        <span className="bg-border h-6 w-px" />
+        <h1 className="text-[15px] font-semibold">Open local files</h1>
+        <div className="ml-auto">
+          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+            Worklist
+          </Button>
+        </div>
+      </header>
+      <div className="flex flex-1 items-center justify-center">
+        <div className="border-border bg-card w-[520px] rounded-md border border-dashed p-10 text-center">
+          <Icons.Upload className="text-primary mx-auto mb-4 h-10 w-10" />
+          <div className="text-[16px] font-semibold">Drop DICOM files or folders here</div>
+          <div className="text-muted-foreground mt-2 text-[13px]">
+            They open in the Reading view. {PRIVACY}
+          </div>
+          <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
+          <div className="mt-6 flex justify-center gap-2">
+            <Button disabled={busy} onClick={() => fileRef.current?.click()}>
+              Choose files
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => folderRef.current?.click()}>
+              Choose folder
+            </Button>
+          </div>
+          <div className="mt-4 h-5">
+            <StatusLine state={state} onDismiss={clearError} />
+          </div>
+        </div>
+      </div>
+      <div className="bg-card border-border text-muted-foreground flex h-6 shrink-0 items-center border-t px-3 text-[11px]">
+        <span className="ml-auto text-amber-300/80">
+          {appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}
+        </span>
+      </div>
+      {over && <DropOverlay />}
+    </div>
+  );
+}

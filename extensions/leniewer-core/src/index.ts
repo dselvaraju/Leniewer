@@ -2,8 +2,10 @@ import React from 'react';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
+import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
+import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
 import { installLeniewerTheme } from './theme/leniewerTheme';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
@@ -22,6 +24,13 @@ const leniewerCoreExtension = {
   preRegistration: () => {
     installLeniewerTheme();
     installPerfTelemetry();
+    installVoiLutFunctionFix();
+  },
+
+  // After the engine has registered its loaders: honour VOI LUT Function
+  // (SIGMOID mammograms) on DICOMweb images.
+  onModeEnter: () => {
+    wrapDicomwebLoaderForVoiLutFunction();
   },
 
   getLayoutTemplateModule,
@@ -40,7 +49,11 @@ const leniewerCoreExtension = {
         'ohif.aboutModal': ({ hide }) => React.createElement(SettingsWindow, { hide, initialTab: 'about' }),
         'routes.customRoutes': {
           routes: {
-            $push: [{ path: '/', private: true, children: LeniewerWorklist }],
+            $push: [
+              { path: '/', private: true, children: LeniewerWorklist },
+              // Leniewer's own page for opening local files, ahead of the engine's stock /local.
+              { path: '/local', children: LocalImportPage },
+            ],
           },
         },
       },

@@ -14,9 +14,11 @@
   ],
   "peerDependencies": {
     "@cornerstonejs/core": "*",
+    "@cornerstonejs/dicom-image-loader": "*",
     "@ohif/core": "workspace:*",
     "@ohif/extension-cornerstone": "workspace:*",
-    "@ohif/extension-default": "workspace:*"
+    "@ohif/extension-default": "workspace:*",
+    "dcmjs": "*"
   },
   "dependencies": {
     "@babel/runtime": "7.29.7"
