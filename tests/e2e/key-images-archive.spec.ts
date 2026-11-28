@@ -64,6 +64,10 @@ test('key images are saved to the archive as a KOS and read back on another work
   panel = await openStudy(page);
   await expect(panel).toContainText('Key images (2)', { timeout: 15_000 });
   await expect(panel.locator('[data-cy=leniewer-key-images-status]')).toHaveText('Saved to the archive.');
+  // The KOS is a note about images, not a series: no series card, no failed image load
+  await expect(page.getByText('Key images (Leniewer)')).toHaveCount(0);
+  await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toHaveCount(0);
   // The read-back entries still jump to their image
   await panel.locator('[data-cy=leniewer-key-image-entry]').last().click();
   await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toBeVisible({ timeout: 15_000 });
@@ -76,4 +80,14 @@ test('key images are saved to the archive as a KOS and read back on another work
   await expect(panel.locator('[data-cy=leniewer-key-images-status]')).toHaveText('Not saved to the archive yet.');
   panel = await openStudy(page);
   await expect(panel).toContainText('Key images (1)');
+
+  // Removing the last flag cannot empty the archive copy, and the panel says so
+  await panel.locator('[data-cy=leniewer-key-image-entry]').hover();
+  await panel.getByRole('button', { name: 'Remove key image' }).click();
+  await expect(panel).toContainText('Key images (0)');
+  await expect(panel.locator('[data-cy=leniewer-key-images-status]')).toHaveText(
+    'Removed here. The archive still has 2 key images.'
+  );
+  await expect(panel.locator('[data-cy=leniewer-key-images-save]')).toHaveCount(0);
+  await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
 });

@@ -3,7 +3,7 @@ import { KeyImage, keyImageStore } from './keyImageStore';
 import {
   buildKeyObjectSelection,
   isKeyImageKos,
-  kosTimestamp,
+  kosTime,
   KosReference,
   readKeyObjectSelection,
   toPart10,
@@ -19,7 +19,8 @@ import {
  * undone on the next open) and the panel can tell whether there are unsaved changes.
  */
 const SYNC_KEY = 'leniewer.keyImages.synced.v1';
-type SyncState = Record<string, { kosUid: string; signature: string; at: string }>;
+/** time: when that KOS was written (ms since epoch, UTC). count: images it holds. */
+type SyncState = Record<string, { kosUid: string; signature: string; time: number; count: number }>;
 
 const listeners = new Set<() => void>();
 let synced: SyncState = loadSynced();
@@ -33,8 +34,9 @@ function loadSynced(): SyncState {
   }
 }
 
-function setSynced(studyUid: string, kosUid: string) {
-  synced = { ...synced, [studyUid]: { kosUid, signature: signature(studyUid), at: new Date().toISOString() } };
+function setSynced(studyUid: string, kosUid: string, time: number, refs: KosReference[]) {
+  const sig = refs.map(r => imageKey(r.sopInstanceUid, r.frameNumber)).sort().join('|');
+  synced = { ...synced, [studyUid]: { kosUid, signature: sig, time, count: refs.length } };
   try {
     localStorage.setItem(SYNC_KEY, JSON.stringify(synced));
   } catch {
@@ -46,23 +48,41 @@ function setSynced(studyUid: string, kosUid: string) {
 
 const frameOf = (imageId: string) => Number(/\/frames\/(\d+)/.exec(imageId)?.[1] ?? 0) || undefined;
 
+/** One image: the instance, plus the frame when it is not the first (multi-frame). */
+const imageKey = (sopInstanceUid: string, frame?: number) => `${sopInstanceUid}#${frame && frame > 1 ? frame : ''}`;
+
 /** Order-independent identity of a study's key images. */
 function signature(studyUid: string) {
   return keyImageStore
     .list([studyUid])
-    .map(k => `${k.sopInstanceUid}#${frameOf(k.imageId) ?? ''}`)
+    .map(k => imageKey(k.sopInstanceUid, frameOf(k.imageId)))
     .sort()
     .join('|');
 }
 
-export type ArchiveState = 'saved' | 'unsaved' | 'empty';
+/**
+ * Per study:
+ * - saved: the archive holds exactly these key images;
+ * - unsaved: local changes not yet saved;
+ * - archiveOnly: every flag was removed here, but the archive still holds a
+ *   KOS (a KOS cannot be empty, and DICOMweb cannot delete it);
+ * - empty: nothing flagged here or in the archive.
+ */
+export type ArchiveState = 'saved' | 'unsaved' | 'archiveOnly' | 'empty';
 
 export const keyImageSync = {
-  /** Per study: saved (archive matches), unsaved (local changes), empty (nothing flagged). */
   state(studyUid: string): ArchiveState {
     const sig = signature(studyUid);
-    if (!sig) return 'empty';
-    return synced[studyUid]?.signature === sig ? 'saved' : 'unsaved';
+    const s = synced[studyUid];
+    if (!sig) return s?.signature ? 'archiveOnly' : 'empty';
+    return s?.signature === sig ? 'saved' : 'unsaved';
+  },
+  /** Images in the archive's KOS for the study (as last read or saved here). */
+  archivedCount: (studyUid: string) => synced[studyUid]?.count ?? 0,
+  /** Whether the active data source accepts stored objects (STOW-RS). */
+  canSave(extensionManager): boolean {
+    const [ds] = extensionManager.getActiveDataSource?.() ?? [];
+    return typeof ds?.store?.dicom === 'function' && ds?.getConfig?.()?.dicomUploadEnabled !== false;
   },
   subscribe(l: () => void) {
     listeners.add(l);
@@ -82,7 +102,7 @@ function getInstance(k: KeyImage) {
 /** Saves the key images of each given study to the archive. Returns the studies saved. */
 export async function saveKeyImagesToArchive({ extensionManager }, studyUids: string[]) {
   const [dataSource] = extensionManager.getActiveDataSource();
-  if (typeof dataSource?.store?.dicom !== 'function') {
+  if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept saved objects.');
   }
   const saved: string[] = [];
@@ -106,7 +126,7 @@ export async function saveKeyImagesToArchive({ extensionManager }, studyUids: st
     if (!refs.length) continue;
     const dataset = buildKeyObjectSelection({ ...study, StudyInstanceUID: studyUid }, refs);
     await dataSource.store.dicom(toPart10(dataset));
-    setSynced(studyUid, dataset.SOPInstanceUID);
+    setSynced(studyUid, dataset.SOPInstanceUID, kosTime(dataset), refs);
     saved.push(studyUid);
   }
   return saved;
@@ -119,18 +139,19 @@ export async function saveKeyImagesToArchive({ extensionManager }, studyUids: st
 export function startKeyImageImport({ servicesManager }) {
   const { displaySetService } = servicesManager.services;
   // Newest unread KOS per study, waiting for its image series to be loaded.
-  const pending = new Map<string, { kosUid: string; at: string; refs: KosReference[] }>();
+  const pending = new Map<string, { kosUid: string; time: number; refs: KosReference[] }>();
 
   const consider = (StudyInstanceUID: string, SeriesInstanceUID: string) => {
     const series = DicomMetadataStore.getSeries(StudyInstanceUID, SeriesInstanceUID);
     const kos = (series?.instances ?? []).filter(isKeyImageKos);
     for (const inst of kos) {
-      const at = kosTimestamp(inst);
+      const time = kosTime(inst);
       const current = pending.get(StudyInstanceUID);
-      if (synced[StudyInstanceUID]?.kosUid === inst.SOPInstanceUID) continue;
-      if (synced[StudyInstanceUID] && at <= isoToDicom(synced[StudyInstanceUID].at)) continue;
-      if (current && current.at >= at) continue;
-      pending.set(StudyInstanceUID, { kosUid: inst.SOPInstanceUID, at, refs: readKeyObjectSelection(inst) });
+      const last = synced[StudyInstanceUID];
+      if (last?.kosUid === inst.SOPInstanceUID) continue;
+      if (last && time <= last.time) continue;
+      if (current && current.time >= time) continue;
+      pending.set(StudyInstanceUID, { kosUid: inst.SOPInstanceUID, time, refs: readKeyObjectSelection(inst) });
     }
   };
 
@@ -170,7 +191,7 @@ export function startKeyImageImport({ servicesManager }) {
       if (missing) continue;
       pending.delete(studyUid);
       keyImageStore.add(entries);
-      setSynced(studyUid, p.kosUid);
+      setSynced(studyUid, p.kosUid, p.time, p.refs);
     }
   };
 
@@ -187,11 +208,4 @@ export function startKeyImageImport({ servicesManager }) {
   );
   resolve();
   return () => subs.forEach(s => s.unsubscribe());
-}
-
-/** 2026-11-28T13:59:22.000Z → 20261128135922 in local time, like kosTimestamp. */
-function isoToDicom(iso: string) {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }

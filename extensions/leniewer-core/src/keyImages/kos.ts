@@ -43,6 +43,11 @@ export interface KosStudy {
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 const dicomDate = (d: Date) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 const dicomTime = (d: Date) => `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+/** Local offset as DICOM wants it, e.g. +0530 or -0800. */
+const tzOffset = (d: Date) => {
+  const m = -d.getTimezoneOffset();
+  return `${m >= 0 ? '+' : '-'}${pad(Math.floor(Math.abs(m) / 60))}${pad(Math.abs(m) % 60)}`;
+};
 
 export function buildKeyObjectSelection(
   study: KosStudy,
@@ -69,6 +74,7 @@ export function buildKeyObjectSelection(
     SOPInstanceUID,
     InstanceCreationDate: dicomDate(now),
     InstanceCreationTime: dicomTime(now),
+    TimezoneOffsetFromUTC: tzOffset(now),
     // Patient and study: same as the images, so the archive files it in the same study.
     PatientName: study.PatientName ?? '',
     PatientID: study.PatientID ?? '',
@@ -164,8 +170,19 @@ export function readKeyObjectSelection(instance: any): KosReference[] {
   return out;
 }
 
-/** Sort key for "which KOS is newest": content date and time. */
-export const kosTimestamp = (instance: any) =>
-  `${instance.ContentDate ?? instance.InstanceCreationDate ?? ''}${String(
-    instance.ContentTime ?? instance.InstanceCreationTime ?? ''
-  ).padEnd(6, '0')}`;
+/**
+ * When a KOS was written, in milliseconds since the epoch (UTC), so documents
+ * from workstations in different time zones order correctly. Without
+ * TimezoneOffsetFromUTC the time is read as this workstation's local time.
+ */
+export function kosTime(instance: any): number {
+  const date = String(instance.ContentDate ?? instance.InstanceCreationDate ?? '');
+  if (!/^\d{8}$/.test(date)) return 0;
+  const time = String(instance.ContentTime ?? instance.InstanceCreationTime ?? '').padEnd(6, '0');
+  const [y, mo, d] = [date.slice(0, 4), date.slice(4, 6), date.slice(6, 8)].map(Number);
+  const [h, mi, se] = [time.slice(0, 2), time.slice(2, 4), time.slice(4, 6)].map(Number);
+  const tz = /^([+-])(\d{2})(\d{2})$/.exec(String(instance.TimezoneOffsetFromUTC ?? ''));
+  if (!tz) return new Date(y, mo - 1, d, h, mi, se).getTime();
+  const offsetMin = (tz[1] === '-' ? -1 : 1) * (Number(tz[2]) * 60 + Number(tz[3]));
+  return Date.UTC(y, mo - 1, d, h, mi, se) - offsetMin * 60_000;
+}

@@ -15,6 +15,7 @@ import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { keyImageIcon } from './keyImages/icon';
 import { startKeyImageImport } from './keyImages/keyImageSync';
+import { hideKeyObjectsFromDisplaySets } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
 
@@ -38,7 +39,9 @@ const leniewerCoreExtension = {
   // (SIGMOID mammograms) on DICOMweb images.
   onModeEnter: ({ servicesManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
-    // Key images saved to the archive (KOS) by any workstation.
+    // Key images saved to the archive (KOS) by any workstation: read into the
+    // Key images panel, never shown as a series.
+    hideKeyObjectsFromDisplaySets(servicesManager.services.displaySetService);
     stopKeyImageImport?.();
     stopKeyImageImport = startKeyImageImport({ servicesManager });
   },

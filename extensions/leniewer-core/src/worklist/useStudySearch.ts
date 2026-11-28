@@ -80,7 +80,7 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
       const results = await Promise.all(queries.map(q => dataSource.query.studies.search(q)));
       if (id !== requestId.current) return;
       const byUid = new Map<string, WorklistStudy>();
-      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, s));
+      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, withoutKeyObjects(s)));
       const sorted = [...byUid.values()].sort((a, b) =>
         `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)
       );
@@ -133,4 +133,13 @@ export function useStudyDetails(dataSource, study: WorklistStudy | null) {
   }, [dataSource, study]);
 
   return { series, priors };
+}
+
+/** Key-image notes (KO) are not something the reader scans for; keep the modality column to images. */
+function withoutKeyObjects(s: WorklistStudy): WorklistStudy {
+  const modalities = (s.modalities ?? '')
+    .split(/[\\/,]/)
+    .filter(m => m && m !== 'KO')
+    .join('\\');
+  return { ...s, modalities: modalities || s.modalities };
 }
