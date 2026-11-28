@@ -47,6 +47,8 @@ function onModeEnter(this: any, args: withAppTypes) {
     // left-click anywhere closes it.
     cornerstoneViewportClickCommands: {
       button1: { $set: ['closeContextMenu', 'leniewerCloseViewportMenu'] },
+      // requireNearbyToolData only makes OHIF look up annotations under the
+      // pointer; the command handles both cases (annotation menu or tool menu).
       button3: {
         $set: [{ commandName: 'leniewerViewportRightClick', commandOptions: { requireNearbyToolData: true } }],
       },

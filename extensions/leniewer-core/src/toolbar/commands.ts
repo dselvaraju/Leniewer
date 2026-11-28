@@ -1,5 +1,5 @@
 import { Enums } from '@cornerstonejs/core';
-import { viewportMenuStore } from '../contextMenu/viewportMenuStore';
+import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
 /**
  * Leniewer viewing commands that OHIF does not expose as one-click actions.
@@ -32,11 +32,14 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
       const mouse = event?.detail?.event;
       const viewportId = event?.detail?.viewportId;
       if (!mouse || !viewportId) return;
-      const { viewportGridService } = servicesManager.services;
-      if (viewportGridService.getActiveViewportId() !== viewportId) {
-        viewportGridService.setActiveViewportId(viewportId);
-      }
-      viewportMenuStore.open({ x: mouse.clientX, y: mouse.clientY, viewportId });
+      // Right-drag is zoom: open only for a press and release without movement.
+      whenRightClickReleased(() => {
+        const { viewportGridService } = servicesManager.services;
+        if (viewportGridService.getActiveViewportId() !== viewportId) {
+          viewportGridService.setActiveViewportId(viewportId);
+        }
+        viewportMenuStore.open({ x: mouse.clientX, y: mouse.clientY, viewportId });
+      });
     },
 
     leniewerCloseViewportMenu: () => viewportMenuStore.close(),

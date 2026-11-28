@@ -86,6 +86,13 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   for (const text of ['W/L', 'Soft tissue', 'Length', 'Invert', 'MPR', 'Fusion']) {
     await expect(menu.getByText(text, { exact: true })).toBeVisible();
   }
+  // Enabled items read at full strength; only disabled ones (MIP on a stack) are dimmed
+  const opacity = (id: string) =>
+    page.locator(`[data-cy="menu-${id}"]`).evaluate(el => Number(getComputedStyle(el).opacity));
+  expect(await opacity('Zoom')).toBe(1);
+  expect(await opacity('leniewer.mip')).toBeLessThan(0.6);
+  const color = (id: string) => page.locator(`[data-cy="menu-${id}"]`).evaluate(el => getComputedStyle(el).color);
+  expect(await color('Pan')).not.toBe(await color('leniewer.mip'));
   await page.locator('[data-cy="menu-Length"]').click();
   await expect(menu).toHaveCount(0);
   await expect(tool(page, 'Length')).toHaveAttribute('data-active', 'true');
@@ -101,5 +108,7 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(cx, cy - 60, { steps: 6 });
   await page.mouse.up({ button: 'right' });
+  // Give any late contextmenu/click handler time to (wrongly) open the menu
+  await page.waitForTimeout(600);
   await expect(menu).toHaveCount(0);
 });

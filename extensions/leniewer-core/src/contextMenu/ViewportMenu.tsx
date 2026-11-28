@@ -140,10 +140,11 @@ export function ViewportMenu() {
   React.useLayoutEffect(() => {
     if (!state || !ref.current) return;
     const h = ref.current.offsetHeight;
-    setPos({
-      left: Math.max(4, Math.min(state.x, window.innerWidth - MENU_W - 4)),
-      top: Math.max(4, Math.min(state.y, window.innerHeight - h - 4)),
-    });
+    // Open downward when it fits, else upward from the pointer, else clamp.
+    const below = state.y + h <= window.innerHeight - 4;
+    const above = state.y - h >= 4;
+    const top = below ? state.y : above ? state.y - h : Math.max(4, window.innerHeight - h - 4);
+    setPos({ left: Math.max(4, Math.min(state.x, window.innerWidth - MENU_W - 4)), top });
   }, [state, entries.length]);
 
   if (!state) return null;
@@ -181,8 +182,9 @@ export function ViewportMenu() {
                 onClick={() => run(e)}
                 className={[
                   'flex h-7 w-full items-center gap-2 px-3 text-left',
-                  disabled ? 'opacity-35' : '',
-                  focused && !disabled ? 'bg-accent text-foreground' : 'text-foreground/85',
+                  // Enabled items use full text colour; only disabled ones are dimmed.
+                  disabled ? 'text-muted-foreground cursor-not-allowed opacity-40' : 'text-foreground',
+                  focused && !disabled ? 'bg-accent' : '',
                 ].join(' ')}
               >
                 <span className="flex w-4 justify-center">
