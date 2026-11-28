@@ -66,6 +66,9 @@ test('key images are saved to the archive as a KOS and read back on another work
   await expect(panel.locator('[data-cy=leniewer-key-images-status]')).toHaveText('Saved to the archive.');
   // The KOS is a note about images, not a series: no series card, no failed image load
   await expect(page.getByText('Key images (Leniewer)')).toHaveCount(0);
+  // The study header lists image modalities only
+  await expect(page.getByText(/\\KO\b/)).toHaveCount(0);
+  await expect(page.getByText(/\\KO\b/)).toHaveCount(0); // study header lists image modalities only
   await expect(page.getByText(/something went wrong/i)).toHaveCount(0);
   await expect(page.locator('[data-sonner-toast][data-type=error]')).toHaveCount(0);
   // The read-back entries still jump to their image

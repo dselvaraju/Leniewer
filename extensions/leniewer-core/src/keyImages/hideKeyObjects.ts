@@ -24,3 +24,27 @@ export function hideKeyObjectsFromDisplaySets(displaySetService: any) {
   wrapped[WRAPPED] = true;
   displaySetService.makeDisplaySets = wrapped;
 }
+
+/** "CT\\KO" → "CT": key-image notes are not a modality the reader looks for. */
+export function withoutKeyObjectModality(modalities?: string): string {
+  const kept = (modalities ?? '')
+    .split(/[\\/,]/)
+    .filter(m => m && m !== 'KO')
+    .join('\\');
+  return kept || modalities || '';
+}
+
+/** Study search results (study browser header, priors) list modalities without KO. */
+export function hideKeyObjectsFromStudySearch(dataSource: any) {
+  const studies = dataSource?.query?.studies;
+  const original = studies?.search;
+  if (!original || original[WRAPPED]) return;
+  const wrapped = async (...args: any[]) => {
+    const results = await original.apply(studies, args);
+    return Array.isArray(results)
+      ? results.map(r => (r?.modalities ? { ...r, modalities: withoutKeyObjectModality(r.modalities) } : r))
+      : results;
+  };
+  wrapped[WRAPPED] = true;
+  studies.search = wrapped;
+}

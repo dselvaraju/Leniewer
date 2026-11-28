@@ -15,7 +15,7 @@ import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { keyImageIcon } from './keyImages/icon';
 import { startKeyImageImport } from './keyImages/keyImageSync';
-import { hideKeyObjectsFromDisplaySets } from './keyImages/hideKeyObjects';
+import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
 
@@ -37,11 +37,12 @@ const leniewerCoreExtension = {
 
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
-  onModeEnter: ({ servicesManager }) => {
+  onModeEnter: ({ servicesManager, extensionManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
     // Key images saved to the archive (KOS) by any workstation: read into the
     // Key images panel, never shown as a series.
     hideKeyObjectsFromDisplaySets(servicesManager.services.displaySetService);
+    hideKeyObjectsFromStudySearch(extensionManager.getActiveDataSource?.()?.[0]);
     stopKeyImageImport?.();
     stopKeyImageImport = startKeyImageImport({ servicesManager });
   },
