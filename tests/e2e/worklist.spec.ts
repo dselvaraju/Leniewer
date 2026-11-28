@@ -14,6 +14,13 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   const rows = page.locator('[data-cy=leniewer-worklist-row]');
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });
 
+  // Select another patient's study first (when the archive has one), so the
+  // search below has to move the selection onto this patient's newest study.
+  const otherPatient = rows.filter({ hasNotText: 'LENIEWER-SYN-001' }).first();
+  if (await otherPatient.count()) {
+    await otherPatient.click();
+  }
+
   // Search by MRN narrows to this patient's studies
   await page.keyboard.press('/');
   await page.keyboard.type('LENIEWER-SYN-001');
