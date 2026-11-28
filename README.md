@@ -24,6 +24,7 @@ docker/                    Orthanc with DICOMweb for development
 scripts/link-ohif.mjs      links our packages into the OHIF workspace and pluginConfig
 tests/perf/                Playwright performance smoke tests with budgets
 tests/fixtures/            synthetic CT generator (no real patient data)
+samples/                   manifest, sources and licences of public de-identified sample studies
 ```
 
 All Leniewer code lives outside `ohif/`. `scripts/link-ohif.mjs` symlinks our packages into
@@ -47,6 +48,24 @@ pnpm data:load fixtures-out
 
 pnpm dev                # http://localhost:3000
 ```
+
+### Real sample studies
+
+Besides the synthetic fixtures, you can load real, publicly released and de-identified studies
+from The Cancer Imaging Archive: a lung cancer patient with a chest X-ray, a contrast chest CT and two PET/CTs
+(current and prior), a chest DX, a brain MR, a mammogram and a chest ultrasound. All are CC BY licensed;
+sources, licences and required citations are in [`samples/README.md`](samples/README.md). They are
+downloaded on demand (about 400 MB, cached in `samples-cache/`), never committed:
+
+```bash
+pnpm samples:load       # fetch from the NCI Imaging Data Commons bucket, then load into Orthanc
+```
+
+### Opening your own files
+
+**Open local files** in the worklist header (or dropping files or folders anywhere on the
+worklist, or the `/local` page) reads DICOM files in the browser and opens them in the Reading
+view. Nothing is uploaded, and the files are gone when the tab closes.
 
 Open a study from the study list and pick **Leniewer Reading**, or go straight to
 `http://localhost:3000/reading?StudyInstanceUIDs=<current>,<prior>` to get current and prior side
@@ -74,7 +93,9 @@ overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceili
 Every push to `main` publishes a demo to GitHub Pages at
 **https://dselvaraju.github.io/Leniewer/** (workflow `.github/workflows/demo.yml`, branch
 `gh-pages`). It is the production viewer with a static, read-only DICOMweb export of freshly
-generated synthetic studies, so it needs no server. Synthetic data only; never real patient data.
+generated synthetic studies plus the public de-identified samples (PET/CTs trimmed to a chest
+slab), so it needs no server. Visitors can also open their own files locally. Never publish any
+other patient data.
 
 One-time setup: in the repo's Settings → Pages, set the source to "Deploy from a branch",
 branch `gh-pages`, folder `/ (root)`. Share the root link; GitHub Pages answers deep links such

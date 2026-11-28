@@ -1,5 +1,6 @@
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
+import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
@@ -35,7 +36,11 @@ const leniewerCoreExtension = {
       value: {
         'routes.customRoutes': {
           routes: {
-            $push: [{ path: '/', private: true, children: LeniewerWorklist }],
+            $push: [
+              { path: '/', private: true, children: LeniewerWorklist },
+              // Leniewer's own page for opening local files, ahead of the engine's stock /local.
+              { path: '/local', children: LocalImportPage },
+            ],
           },
         },
       },

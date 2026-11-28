@@ -60,8 +60,19 @@ window.config = {
         imageRendering: 'wadors',
         thumbnailRendering: 'wadors',
         dicomUploadEnabled: true,
+        // Draw each image once its frame has fully arrived. Streaming partial
+        // frames breaks uncompressed X-ray, mammography and ultrasound images
+        // larger than one network chunk (blank or white viewport).
+        stackRetrieveOptions: { retrieveOptions: { single: { streaming: false } } },
         omitQuotationForMultipartRequest: true,
       },
+    },
+    // Files the user opens from their own computer ("Open local files", drag and
+    // drop, /local). Read in the browser only; never uploaded.
+    {
+      namespace: '@ohif/extension-default.dataSourcesModule.dicomlocal',
+      sourceName: 'dicomlocal',
+      configuration: { friendlyName: 'Local files', name: 'dicomlocal' },
     },
   ],
 };

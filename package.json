@@ -15,6 +15,8 @@
     "orthanc:up": "docker compose -f docker/docker-compose.yml up -d",
     "orthanc:down": "docker compose -f docker/docker-compose.yml down",
     "data:load": "scripts/load-dicom.sh",
+    "samples:fetch": "python3 scripts/fetch-samples.py",
+    "samples:load": "python3 scripts/fetch-samples.py > /dev/null && scripts/load-dicom.sh samples-cache",
     "dev": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=development APP_CONFIG=config/leniewer.js PROXY_TARGET=/pacs/ PROXY_DOMAIN=http://localhost:8042 PROXY_PATH_REWRITE_FROM=/pacs/ PROXY_PATH_REWRITE_TO=/ rspack serve --config .webpack/webpack.pwa.js",
     "serve": "node scripts/serve-dist.mjs",
     "build": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=production APP_CONFIG=config/leniewer.js pnpm run build",

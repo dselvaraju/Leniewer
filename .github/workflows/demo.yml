@@ -1,6 +1,7 @@
 name: Demo site
 
-# Publishes the hosted demo (viewer + synthetic studies only) to the gh-pages
+# Publishes the hosted demo (viewer + synthetic studies + public de-identified
+# samples from samples/manifest.json) to the gh-pages
 # branch, served by GitHub Pages at https://<owner>.github.io/<repo>/.
 on:
   push:
@@ -12,6 +13,8 @@ on:
       - 'scripts/build-demo.sh'
       - 'scripts/export-static-dicomweb.py'
       - 'config/demo/**'
+      - 'samples/**'
+      - 'scripts/fetch-samples.py'
 
 concurrency:
   group: demo-site
@@ -35,6 +38,12 @@ jobs:
       - name: Link Leniewer packages into OHIF and install
         run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
       - run: pip install pydicom numpy
+      # Public sample studies (~400 MB from the NCI Imaging Data Commons bucket);
+      # only re-downloaded when the manifest changes.
+      - uses: actions/cache@v4
+        with:
+          path: samples-cache
+          key: samples-${{ hashFiles('samples/manifest.json') }}
       - name: Build demo site
         env:
           LENIEWER_DEMO_BASE: /${{ github.event.repository.name }}/

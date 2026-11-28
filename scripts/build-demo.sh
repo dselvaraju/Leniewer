@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Builds the hosted demo: the Leniewer viewer as a static site plus a static
-# DICOMweb export of freshly generated synthetic studies. Output: demo-dist/
+# DICOMweb export of freshly generated synthetic studies and the public,
+# de-identified sample studies in samples/manifest.json. Output: demo-dist/
 #
 #   LENIEWER_DEMO_BASE=/Leniewer/ scripts/build-demo.sh
+#   LENIEWER_DEMO_SAMPLES=0 scripts/build-demo.sh     # synthetic studies only
 #
-# Synthetic data only (tests/fixtures/generate_ct.py). Never point this at real
-# patient data: everything in demo-dist/ is published.
+# Only synthetic data (tests/fixtures/generate_ct.py) and the manifest's
+# public CC BY samples (scripts/fetch-samples.py, which checks every file is
+# marked de-identified). Never point this at other patient data: everything in
+# demo-dist/ is published.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -44,10 +48,22 @@ touch "$OUT/.nojekyll"
 python3 tests/fixtures/generate_ct.py "$WORK/fixtures" \
   --slices "${LENIEWER_DEMO_SLICES:-120}" --size "${LENIEWER_DEMO_SIZE:-256}" --mismatch-study \
   | tee "$WORK/uids.txt"
-python3 scripts/export-static-dicomweb.py "$WORK/fixtures" --out "$OUT/dicom-web"
+
+# Real images: public de-identified TCIA studies (CT, PET/CT with a prior, CR,
+# DX, MR, MG, US), trimmed to a chest slab for the PET/CTs to keep the site
+# light. Cached in samples-cache/ between runs.
+INPUTS=("$WORK/fixtures")
+if [ "${LENIEWER_DEMO_SAMPLES:-1}" != 0 ]; then
+  python3 scripts/fetch-samples.py --demo "$WORK/samples" > "$WORK/samples.txt"
+  INPUTS+=("$WORK/samples")
+fi
+python3 scripts/export-static-dicomweb.py "${INPUTS[@]}" --out "$OUT/dicom-web"
 
 CURRENT=$(grep current= "$WORK/uids.txt" | cut -d= -f2)
 PRIOR=$(grep prior= "$WORK/uids.txt" | cut -d= -f2)
-echo "{\"current\":\"$CURRENT\",\"prior\":\"$PRIOR\"}" > "$OUT/demo-studies.json"
+SAMPLES=$( [ -f "$WORK/samples.txt" ] && sed 's/^\(.*\)=\(.*\)$/"\1":"\2"/' "$WORK/samples.txt" | paste -sd, - || true )
+echo "{\"current\":\"$CURRENT\",\"prior\":\"$PRIOR\",\"samples\":{${SAMPLES}}}" > "$OUT/demo-studies.json"
+# Sample sources, licenses and citations travel with the published data.
+cp samples/README.md "$OUT/dicom-web/SAMPLES.md"
 echo "Demo built in $OUT (base $BASE)"
 echo "Reading view: ${BASE}reading?StudyInstanceUIDs=$CURRENT,$PRIOR"
