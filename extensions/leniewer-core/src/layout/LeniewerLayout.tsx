@@ -1,14 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HangingProtocolService } from '@ohif/core';
-import {
-  Button,
-  Icons,
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-  useModal,
-} from '@ohif/ui-next';
+// Engine layout plumbing only (resizable panels, modal host); Phase 2 of the
+// Darkroom plan replaces these with Leniewer's own series tray and inspector.
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup, useModal } from '@ohif/ui-next';
 import { preserveQueryParameters } from '@ohif/app';
 // Not part of extension-default's public index; pinned via the OHIF submodule.
 import SidePanelWithServices from '@ohif/extension-default/src/Components/SidePanelWithServices';
@@ -21,6 +16,7 @@ import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
+import { Button, LoadingScreen, RoomLightMenu, Tip } from '../ui';
 
 const HEADER_H = 48;
 const TOOLBAR_H = 66;
@@ -130,7 +126,6 @@ function LeniewerLayout({
     show({ content: Prefs, title: 'Preferences', containerClassName: 'flex max-w-4xl p-6 flex-col' });
   };
 
-  const LoadingIndicator = customizationService.getCustomization('ui.loadingIndicatorProgress');
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   // Some sources (local files) have no getConfig(); fall back to the active
   // source's configured name, never to the default archive's.
@@ -150,23 +145,26 @@ function LeniewerLayout({
       >
         <LeniewerLogo />
         {(appConfig.showStudyList || appConfig.leniewer?.worklist) && (
-          <Button variant="ghost" size="sm" className="text-muted-foreground gap-1" onClick={goToWorklist}>
-            <Icons.ChevronLeft className="h-4 w-4" /> Worklist
-          </Button>
+          <Tip content={<>Back to the worklist</>}>
+            <Button icon="chevron-left" onClick={goToWorklist} data-cy="leniewer-back-to-worklist">
+              Worklist
+            </Button>
+          </Tip>
         )}
         <span className="bg-border h-6 w-px" />
         <div className="min-w-0 flex-1">
           <PatientBanner banner={banner} />
         </div>
-        <Button variant="ghost" size="icon" aria-label="Undo" onClick={() => commandsManager.run('undo')}>
-          <Icons.Undo />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Redo" onClick={() => commandsManager.run('redo')}>
-          <Icons.Redo />
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Preferences" onClick={openPreferences}>
-          <Icons.Settings />
-        </Button>
+        <Tip content={<>Undo<kbd className="lw-kbd">Ctrl Z</kbd></>}>
+          <Button size="icon" icon="undo" aria-label="Undo" onClick={() => commandsManager.run('undo')} />
+        </Tip>
+        <Tip content={<>Redo<kbd className="lw-kbd">Ctrl Y</kbd></>}>
+          <Button size="icon" icon="redo" aria-label="Redo" onClick={() => commandsManager.run('redo')} />
+        </Tip>
+        <RoomLightMenu />
+        <Tip content="Preferences">
+          <Button size="icon" icon="settings" aria-label="Preferences" onClick={openPreferences} />
+        </Tip>
       </header>
 
       {/* Tool ribbon: every tool labelled, grouped by task */}
@@ -183,7 +181,7 @@ function LeniewerLayout({
         className="relative flex w-full flex-row overflow-hidden"
         style={{ height: `calc(100vh - ${HEADER_H + TOOLBAR_H + STATUS_H}px)` }}
       >
-        {loading && LoadingIndicator && <LoadingIndicator className="bg-background h-full w-full" />}
+        {loading && <LoadingScreen />}
         <ResizablePanelGroup {...resizablePanelGroupProps}>
           {hasLeftPanels && (
             <>

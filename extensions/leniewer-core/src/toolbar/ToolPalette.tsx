@@ -1,15 +1,6 @@
 import React from 'react';
 import { useSystem, useToolbar } from '@ohif/core';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Icons,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@ohif/ui-next';
+import { Icon, Menu, MenuContent, MenuItem, MenuTrigger, Tip } from '../ui';
 import { LENIEWER_GROUPS } from './toolbarButtons';
 import { SHORT_LABELS, SHORTCUTS } from './labels';
 
@@ -20,37 +11,32 @@ function LabelledButton({ id, icon, label, tooltip, isActive, disabled, disabled
   const toggled = typeof className === 'string' && className.includes('!text-primary');
   const shortcut = SHORTCUTS[id];
   const base = disabled && disabledText ? disabledText : tooltip || label;
-  const tip = shortcut ? `${base}  (${shortcut})` : base;
   const shown = SHORT_LABELS[id] ?? label;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-cy={id}
-          data-tool={id}
-          data-active={!!isActive}
-          aria-pressed={!!isActive || toggled}
-          aria-label={shown}
-          disabled={disabled}
-          onClick={onPress}
-          className={[
-            'flex h-[46px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded px-1 transition-colors',
-            disabled
-              ? 'cursor-not-allowed opacity-35'
-              : isActive
-                ? 'bg-primary text-primary-foreground'
-                : toggled
-                  ? 'bg-primary/15 text-primary'
-                  : 'text-foreground/80 hover:bg-accent hover:text-foreground',
-          ].join(' ')}
-        >
-          <Icons.ByName name={icon} className="h-5 w-5" />
-          <span className="max-w-[60px] truncate text-[10px] leading-none">{shown}</span>
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{tip}</TooltipContent>
-    </Tooltip>
+    <Tip
+      content={
+        <span className="flex items-center">
+          {base}
+          {shortcut && <kbd className="lw-kbd">{shortcut}</kbd>}
+        </span>
+      }
+    >
+      <button
+        type="button"
+        data-cy={id}
+        data-tool={id}
+        data-active={!!isActive}
+        data-toggled={toggled}
+        aria-pressed={!!isActive || toggled}
+        aria-label={shown}
+        disabled={disabled}
+        onClick={onPress}
+        className="lw-tool"
+      >
+        <Icon name={icon} />
+        <span className="lw-tool-label">{shown}</span>
+      </button>
+    </Tip>
   );
 }
 
@@ -79,39 +65,34 @@ function MoreMenu({ groupId, items, onPick }) {
   const active = items.find(it => it.componentProps.isActive);
   const shown = active ? (SHORT_LABELS[active.id] ?? active.componentProps.label) : 'More';
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Menu>
+      <MenuTrigger asChild>
         <button
           type="button"
           data-cy={`${groupId}.more`}
           data-active={!!active}
           aria-label={`More ${groupId.replace('leniewer.', '')} tools`}
-          className={[
-            'flex h-[46px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded px-1 transition-colors',
-            active ? 'bg-primary text-primary-foreground' : 'text-foreground/80 hover:bg-accent hover:text-foreground',
-          ].join(' ')}
+          className="lw-tool"
         >
-          <Icons.ByName name={active?.componentProps.icon ?? 'tool-more-menu'} className="h-5 w-5" />
-          <span className="max-w-[60px] truncate text-[10px] leading-none">{shown} ▾</span>
+          <Icon name={active?.componentProps.icon ?? 'more'} />
+          <span className="lw-tool-label">{shown}</span>
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
+      </MenuTrigger>
+      <MenuContent>
         {items.map(it => (
-          <DropdownMenuItem
+          <MenuItem
             key={it.id}
             data-cy={`more-${it.id}`}
             disabled={it.componentProps.disabled}
             onSelect={() => onPick(it)}
+            icon={it.componentProps.icon}
+            hint={SHORTCUTS[it.id]}
           >
-            <Icons.ByName name={it.componentProps.icon} className="mr-2 h-4 w-4" />
-            <span>{SHORT_LABELS[it.id] ?? it.componentProps.label}</span>
-            {SHORTCUTS[it.id] && (
-              <span className="text-muted-foreground ml-auto pl-4 text-[11px]">{SHORTCUTS[it.id]}</span>
-            )}
-          </DropdownMenuItem>
+            {SHORT_LABELS[it.id] ?? it.componentProps.label}
+          </MenuItem>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -171,7 +152,7 @@ function Group({ id, label, fold = 0 }) {
           />
         )}
       </div>
-      <div className="text-muted-foreground pt-0.5 text-center text-[9px] uppercase tracking-[0.12em]">{label}</div>
+      <div className="lw-group-label">{label}</div>
     </div>
   );
 }

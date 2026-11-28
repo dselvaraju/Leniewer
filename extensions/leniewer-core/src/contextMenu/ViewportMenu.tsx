@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSystem, useToolbar } from '@ohif/core';
-import { Icons } from '@ohif/ui-next';
+import { Icon } from '../ui';
 import { SHORT_LABELS, SHORTCUTS } from '../toolbar/labels';
 import { viewportMenuStore, ViewportMenuState } from './viewportMenuStore';
 
@@ -157,12 +157,12 @@ export function ViewportMenu() {
       aria-label="Viewport tools"
       data-cy="leniewer-viewport-menu"
       onContextMenu={e => e.preventDefault()}
-      className="bg-popover border-border fixed z-[1000] overflow-hidden rounded-md border py-1 text-[13px] shadow-xl"
+      className="lw-menu fixed z-[1000] overflow-hidden"
       style={{ left: pos.left, top: pos.top, width: MENU_W }}
     >
       {entries.map((sec, si) => (
         <div key={sec.label} className={si ? 'border-border mt-1 border-t pt-1' : ''}>
-          <div className="text-muted-foreground px-3 pb-0.5 pt-1 text-[10px] uppercase tracking-[0.12em]">
+          <div className="lw-menu-label">
             {sec.label}
           </div>
           {sec.items.map(e => {
@@ -181,7 +181,7 @@ export function ViewportMenu() {
                 onMouseEnter={() => setFocus(idx)}
                 onClick={() => run(e)}
                 className={[
-                  'flex h-7 w-full items-center gap-2 px-3 text-left',
+                  'flex h-[30px] w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px]',
                   // Enabled items use full text colour; only disabled ones are dimmed.
                   disabled ? 'text-muted-foreground cursor-not-allowed opacity-40' : 'text-foreground',
                   focused && !disabled ? 'bg-accent' : '',
@@ -189,13 +189,13 @@ export function ViewportMenu() {
               >
                 <span className="flex w-4 justify-center">
                   {e.kind === 'tool' ? (
-                    <Icons.ByName name={e.icon} className={`h-4 w-4 ${active ? 'text-primary' : ''}`} />
+                    <Icon name={e.icon} size={16} className={active ? 'text-primary' : ''} />
                   ) : (
-                    <span className="text-muted-foreground text-[10px]">{e.index + 1}</span>
+                    <span className="lw-mono text-muted-foreground text-[11px]">{e.index + 1}</span>
                   )}
                 </span>
                 <span className={`flex-1 truncate ${active ? 'text-primary' : ''}`}>{e.label}</span>
-                <span className="text-muted-foreground text-[11px]">
+                <span className="lw-mono text-muted-foreground text-[11px]">
                   {e.kind === 'tool' ? e.shortcut ?? '' : e.detail}
                 </span>
               </button>

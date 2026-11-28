@@ -5,7 +5,9 @@ import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
-import { installLeniewerTheme } from './theme/leniewerTheme';
+import { installLeniewerTheme, setLeniewerTheme } from './ui/theme';
+import { LoadingCount, LoadingScreen } from './ui/ScanLine';
+import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
@@ -19,8 +21,9 @@ import WindowLevelPresets from './toolbar/WindowLevelPresets';
 const leniewerCoreExtension = {
   id,
 
-  preRegistration: () => {
-    installLeniewerTheme();
+  preRegistration: ({ appConfig }: any = {}) => {
+    installLeniewerTheme(appConfig?.leniewer?.theme);
+    installLeniewerAppShell();
     installPerfTelemetry();
     installVoiLutFunctionFix();
   },
@@ -39,6 +42,15 @@ const leniewerCoreExtension = {
    * together with showStudyList: false (which removes OHIF's own `/` route).
    */
   getCustomizationModule: () => [
+    {
+      // Applied everywhere, ahead of the engine's defaults: Darkroom's
+      // scan-line loading states replace the engine's spinner on every screen.
+      name: 'global',
+      value: {
+        'ui.loadingIndicatorProgress': LoadingScreen,
+        'ui.loadingIndicatorTotalPercent': LoadingCount,
+      },
+    },
     {
       name: 'worklist',
       value: {
@@ -105,6 +117,8 @@ const leniewerCoreExtension = {
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
+      /** Room theme: 'reading' | 'clinic' | 'daylight'. */
+      leniewerSetTheme: ({ theme }: { theme: 'reading' | 'clinic' | 'daylight' }) => setLeniewerTheme(theme),
       ...viewing,
     };
     return {

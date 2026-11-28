@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Icons } from '@ohif/ui-next';
+import { Button, Icon, ScanLine } from '../ui';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -113,14 +113,18 @@ const PRIVACY = 'Files stay on this computer. Nothing is uploaded.';
 function StatusLine({ state, onDismiss }: { state: ImportState; onDismiss: () => void }) {
   if (state.kind === 'reading') {
     return (
-      <span className="text-muted-foreground text-[12px]" data-cy="leniewer-local-progress">
-        Reading {state.done} / {state.total} files…
+      <span className="text-muted-foreground flex items-center gap-2 text-[12px]" data-cy="leniewer-local-progress">
+        <ScanLine className="w-16" progress={state.total ? (100 * state.done) / state.total : null} label="Reading files" />
+        <span className="lw-mono">
+          {state.done} / {state.total}
+        </span>{' '}
+        files
       </span>
     );
   }
   if (state.kind === 'error') {
     return (
-      <button type="button" className="text-[12px] text-amber-300" onClick={onDismiss} data-cy="leniewer-local-error">
+      <button type="button" className="text-[12px] text-[var(--lw-warning)]" onClick={onDismiss} data-cy="leniewer-local-error">
         {state.message}
       </button>
     );
@@ -135,7 +139,7 @@ function DropOverlay() {
       data-cy="leniewer-local-drop-overlay"
     >
       <div className="border-primary bg-card rounded-md border-2 border-dashed px-14 py-10 text-center">
-        <Icons.Upload className="text-primary mx-auto mb-3 h-8 w-8" />
+        <Icon name="upload" size={32} className="text-primary mx-auto mb-3" />
         <div className="text-[15px] font-semibold">Drop DICOM files or folders to open them</div>
         <div className="text-muted-foreground mt-1 text-[12px]">{PRIVACY}</div>
       </div>
@@ -158,19 +162,16 @@ export function LocalImportControls() {
       <StatusLine state={state} onDismiss={clearError} />
       <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
       <Button
-        variant="ghost"
-        size="sm"
+        icon="upload"
         disabled={busy}
         title={`Open DICOM files from this computer. ${PRIVACY} You can also drop files or folders anywhere here.`}
         onClick={() => fileRef.current?.click()}
         data-cy="leniewer-local-open-files"
       >
-        <Icons.Upload className="mr-1 h-4 w-4" />
         Open local files
       </Button>
       <Button
-        variant="ghost"
-        size="sm"
+        icon="folder"
         disabled={busy}
         title={`Open a folder of DICOM files from this computer. ${PRIVACY}`}
         onClick={() => folderRef.current?.click()}
@@ -204,24 +205,24 @@ export function LocalImportPage() {
         <span className="bg-border h-6 w-px" />
         <h1 className="text-[15px] font-semibold">Open local files</h1>
         <div className="ml-auto">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
+          <Button icon="chevron-left" onClick={() => navigate('/')}>
             Worklist
           </Button>
         </div>
       </header>
       <div className="flex flex-1 items-center justify-center">
         <div className="border-border bg-card w-[520px] rounded-md border border-dashed p-10 text-center">
-          <Icons.Upload className="text-primary mx-auto mb-4 h-10 w-10" />
+          <Icon name="upload" size={40} className="text-primary mx-auto mb-4" />
           <div className="text-[16px] font-semibold">Drop DICOM files or folders here</div>
           <div className="text-muted-foreground mt-2 text-[13px]">
             They open in the Reading view. {PRIVACY}
           </div>
           <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
           <div className="mt-6 flex justify-center gap-2">
-            <Button disabled={busy} onClick={() => fileRef.current?.click()}>
+            <Button variant="primary" size="lg" disabled={busy} onClick={() => fileRef.current?.click()}>
               Choose files
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => folderRef.current?.click()}>
+            <Button variant="secondary" size="lg" disabled={busy} onClick={() => folderRef.current?.click()}>
               Choose folder
             </Button>
           </div>
@@ -231,7 +232,7 @@ export function LocalImportPage() {
         </div>
       </div>
       <div className="bg-card border-border text-muted-foreground flex h-6 shrink-0 items-center border-t px-3 text-[11px]">
-        <span className="ml-auto text-amber-300/80">
+        <span className="ml-auto text-[var(--lw-warning)]">
           {appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}
         </span>
       </div>
