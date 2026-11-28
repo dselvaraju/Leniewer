@@ -1,3 +1,74 @@
 # Leniewer
 
-Web DICOM viewer built on OHIF v3 and Cornerstone3D.
+A diagnostic-grade web DICOM viewer built on [OHIF v3](https://github.com/OHIF/Viewers) and
+[Cornerstone3D](https://github.com/cornerstonejs/cornerstone3D), aiming at feature parity with
+MedDream, Agfa XERO and Fujifilm Synapse, then pulling ahead on speed, 3D, AI and collaboration.
+
+The product plan (competitor matrix, architecture, performance targets, roadmap) lives in the
+project doc: *Cornerstone3D DICOM Viewer: Competitive Plan*.
+
+![Current vs prior hanging protocol](docs/images/reading-current-vs-prior.png)
+
+## How the repo is laid out
+
+```
+ohif/                      OHIF Viewers, git submodule pinned to v3.13.16 (do not edit)
+extensions/leniewer-core/  our extension: hanging protocols, perf telemetry, commands
+modes/leniewer-reading/    our reading mode (route /reading), extends OHIF longitudinal
+config/leniewer.js         app config: local Orthanc through the dev proxy at /pacs
+docker/                    Orthanc with DICOMweb for development
+scripts/link-ohif.mjs      links our packages into the OHIF workspace and pluginConfig
+tests/perf/                Playwright performance smoke tests with budgets
+tests/fixtures/            synthetic CT generator (no real patient data)
+```
+
+All Leniewer code lives outside `ohif/`. `scripts/link-ohif.mjs` symlinks our packages into
+the OHIF pnpm workspace, registers them in `pluginConfig.json` and copies our configs. Those
+changes stay local to the submodule checkout and are never committed upstream, so upgrading
+OHIF is a submodule bump plus re-running the link script.
+
+## Getting started
+
+Requires Node 24+, pnpm 12+, Docker and Python 3 (for fixtures).
+
+```bash
+git clone --recurse-submodules https://github.com/dselvaraju/Leniewer.git
+cd Leniewer
+pnpm run setup          # init submodule, link our packages, install OHIF deps
+pnpm orthanc:up         # Orthanc on :8042 with DICOMweb at /dicom-web
+
+pip install pydicom numpy
+python3 tests/fixtures/generate_ct.py fixtures-out     # prints current/prior StudyInstanceUIDs
+pnpm data:load fixtures-out
+
+pnpm dev                # http://localhost:3000
+```
+
+Open a study from the study list and pick **Leniewer Reading**, or go straight to
+`http://localhost:3000/reading?StudyInstanceUIDs=<current>,<prior>` to get current and prior side
+by side.
+
+## Performance tests
+
+The core extension records timings on `window.__LENIEWER_PERF__` (`firstImageMs`, `imagesLoaded`,
+`lastImageLoadedMs`) and as `performance.mark`s visible in DevTools.
+
+```bash
+LENIEWER_CURRENT_STUDY=<uid> LENIEWER_PRIOR_STUDY=<uid> LENIEWER_EXPECTED_IMAGES=400 \
+CHROME_PATH=/usr/bin/google-chrome pnpm test:perf
+```
+
+Budgets are in `tests/perf/budgets.ts` (first image 1.5 s, full CT load 6 s) and can be
+overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceilings.
+
+## Upgrading OHIF
+
+```bash
+cd ohif && git fetch --depth 1 origin tag vX.Y.Z && git checkout vX.Y.Z && cd ..
+node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile
+pnpm build && pnpm test:perf
+```
+
+## Status
+
+Phase 1 scaffold. Not a medical device; not for diagnostic use.

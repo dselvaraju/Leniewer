@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      orthanc:
+        image: orthancteam/orthanc:25.12.3
+        ports:
+          - 8042:8042
+        env:
+          ORTHANC__AUTHENTICATION_ENABLED: 'false'
+          ORTHANC__DICOM_WEB__ENABLE: 'true'
+          ORTHANC__DICOM_WEB__ROOT: /dicom-web/
+          ORTHANC__DICOM_WEB__STUDIES_METADATA: Full
+          ORTHANC__DICOM_WEB__SERIES_METADATA: Full
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g pnpm@12.23.0
+      - name: Link Leniewer packages into OHIF and install
+        run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
+      - name: Production build
+        run: pnpm build
+      - name: Generate and load synthetic CT fixtures
+        run: |
+          pip install pydicom numpy
+          python3 tests/fixtures/generate_ct.py fixtures-out --slices 200 | tee fixtures.txt
+          scripts/load-dicom.sh fixtures-out
+          echo "LENIEWER_CURRENT_STUDY=$(grep current= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_PRIOR_STUDY=$(grep prior= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+      - name: Start dev server
+        run: |
+          pnpm dev > dev.log 2>&1 &
+          npx wait-on -t 180000 http://localhost:3000
+      - name: Performance smoke test
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          LENIEWER_EXPECTED_IMAGES: '400'
+          # Hosted runners have no GPU; these are regression ceilings, not product targets.
+          BUDGET_CT_FIRST_IMAGE_MS: '3000'
+          BUDGET_CT_FULL_LOAD_MS: '20000'
+        run: pnpm test:perf
+      - if: failure()
+        run: tail -100 dev.log

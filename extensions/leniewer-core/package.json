@@ -1,0 +1,24 @@
+{
+  "name": "@leniewer/extension-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Leniewer core extension: hanging protocols, performance telemetry and shared commands",
+  "license": "UNLICENSED",
+  "main": "src/index.ts",
+  "module": "src/index.ts",
+  "engines": {
+    "node": ">=24"
+  },
+  "keywords": [
+    "ohif-extension"
+  ],
+  "peerDependencies": {
+    "@cornerstonejs/core": "*",
+    "@ohif/core": "workspace:*",
+    "@ohif/extension-cornerstone": "workspace:*",
+    "@ohif/extension-default": "workspace:*"
+  },
+  "dependencies": {
+    "@babel/runtime": "7.29.7"
+  }
+}
