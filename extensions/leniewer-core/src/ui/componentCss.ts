@@ -133,6 +133,18 @@ ${B} .lw-flex-1 { flex: 1; }
 ${B} .lw-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ${B} .lw-link { color: var(--lw-iris); text-underline-offset: 2px; }
 
+/* Text fields */
+${B} .lw-input, ${B} .lw-textarea {
+  width: 100%; padding: 6px 10px; border-radius: var(--lw-radius); outline: none;
+  background: var(--lw-surface-1); color: var(--lw-text-high); border: 1px solid var(--lw-line);
+  font: 400 13px/18px var(--lw-font-ui); transition: border-color var(--lw-motion);
+}
+${B} .lw-input { height: 32px; }
+${B} .lw-textarea { min-height: 96px; resize: vertical; line-height: 19px; }
+${B} .lw-input:hover, ${B} .lw-textarea:hover { border-color: var(--lw-text-low); }
+${B} .lw-input:focus-visible, ${B} .lw-textarea:focus-visible { border-color: var(--lw-iris); outline: none; box-shadow: 0 0 0 1px var(--lw-iris); }
+${B} .lw-input:disabled, ${B} .lw-textarea:disabled { opacity: .5; }
+
 /* Switch and select */
 ${B} .lw-switch {
   position: relative; width: 34px; height: 20px; border-radius: 10px; padding: 0; cursor: pointer;

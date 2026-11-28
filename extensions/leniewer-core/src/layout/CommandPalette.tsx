@@ -89,6 +89,23 @@ function useActions({ servicesManager, commandsManager, extras }): Action[] {
       { id: 'about', group: 'Workstation', label: 'About Leniewer', icon: 'info', keywords: 'version regulatory', run: () => openSettings('about') },
       ...extras
     );
+    // Report actions, when the report extension has registered them.
+    const has = (name: string) => {
+      try {
+        return !!commandsManager.getCommand?.(name);
+      } catch {
+        return false;
+      }
+    };
+    if (has('leniewerSaveReport')) {
+      list.push(
+        { id: 'report-save', group: 'Report', label: 'Save report draft', icon: 'check', keywords: 'report save draft', run: () => commandsManager.run('leniewerSaveReport') },
+        { id: 'report-final', group: 'Report', label: 'Mark report final', icon: 'check', keywords: 'report sign final', run: () => commandsManager.run('leniewerSaveReport', { final: true }) }
+      );
+    }
+    if (has('leniewerPrintReport')) {
+      list.push({ id: 'report-print', group: 'Report', label: 'Print report', icon: 'capture', keywords: 'report print pdf export', run: () => commandsManager.run('leniewerPrintReport') });
+    }
     return list;
   }, [toolbarService, viewportGridService, commandsManager, servicesManager, extras]);
 }
