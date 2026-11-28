@@ -1,0 +1,19 @@
+# Local DICOMweb archive for development. Not for production: auth is off.
+services:
+  orthanc:
+    image: orthancteam/orthanc:25.12.3
+    container_name: leniewer-orthanc
+    ports:
+      - '8042:8042' # REST + DICOMweb (/dicom-web)
+      - '4242:4242' # DICOM C-STORE
+    environment:
+      ORTHANC__NAME: leniewer-dev
+      ORTHANC__AUTHENTICATION_ENABLED: 'false'
+      ORTHANC__DICOM_WEB__ENABLE: 'true'
+      ORTHANC__DICOM_WEB__ROOT: /dicom-web/
+      ORTHANC__DICOM_WEB__STUDIES_METADATA: Full
+      ORTHANC__DICOM_WEB__SERIES_METADATA: Full
+    volumes:
+      - orthanc-db:/var/lib/orthanc/db
+volumes:
+  orthanc-db:

@@ -1,0 +1,4 @@
+[submodule "ohif"]
+	path = ohif
+	url = https://github.com/OHIF/Viewers
+	shallow = true

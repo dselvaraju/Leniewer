@@ -1,0 +1,25 @@
+{
+  "name": "leniewer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Leniewer: a diagnostic-grade web DICOM viewer built on OHIF v3 and Cornerstone3D",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24",
+    "pnpm": ">=12"
+  },
+  "scripts": {
+    "setup": "git submodule update --init --depth 1 ohif && node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile",
+    "link": "node scripts/link-ohif.mjs",
+    "orthanc:up": "docker compose -f docker/docker-compose.yml up -d",
+    "orthanc:down": "docker compose -f docker/docker-compose.yml down",
+    "data:load": "scripts/load-dicom.sh",
+    "dev": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=development APP_CONFIG=config/leniewer.js PROXY_TARGET=/pacs/ PROXY_DOMAIN=http://localhost:8042 PROXY_PATH_REWRITE_FROM=/pacs/ PROXY_PATH_REWRITE_TO=/ rspack serve --config .webpack/webpack.pwa.js",
+    "build": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=production APP_CONFIG=config/leniewer.js pnpm run build",
+    "test:perf": "playwright test --config tests/perf/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
