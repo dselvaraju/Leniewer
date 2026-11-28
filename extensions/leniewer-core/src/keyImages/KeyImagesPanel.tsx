@@ -39,7 +39,7 @@ export function KeyImagesPanel() {
     <div className="lw-keys" data-cy="leniewer-key-images-panel">
       <div className="lw-keys-head">
         <span className="lw-keys-title">
-          Key images <span className="lw-mono">{items.length}</span>
+          Key images ({items.length})
         </span>
         {items.length > 0 && <Button onClick={() => keyImageStore.clear(studyUids)}>Clear</Button>}
       </div>

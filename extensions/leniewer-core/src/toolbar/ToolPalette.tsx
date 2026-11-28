@@ -46,9 +46,11 @@ function LabelledButton({ id, icon, label, tooltip, isActive, disabled, disabled
  * most-used tools visible and fold the rest, so no group is ever cut off.
  */
 export function foldCounts(width: number): Record<string, number> {
-  if (width >= 1800) return {};
-  if (width >= 1500) return { 'leniewer.measure': 4 };
-  return { 'leniewer.measure': 6, 'leniewer.image': 2, 'leniewer.annotate': 2 };
+  // Measured with every group present (key image included): the full ribbon
+  // needs about 1790 px, the middle band about 1560 px, the laptop band 1300 px.
+  if (width >= 1840) return {};
+  if (width >= 1600) return { 'leniewer.measure': 4, 'leniewer.annotate': 2 };
+  return { 'leniewer.navigate': 2, 'leniewer.measure': 6, 'leniewer.image': 3, 'leniewer.annotate': 2 };
 }
 
 function useWindowWidth() {
