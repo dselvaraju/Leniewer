@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isSamePatient as samePatient } from './patientMatch';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
@@ -23,8 +24,6 @@ const RANGES: { id: DateRange; label: string }[] = [
 
 // Unicode-aware: keep letters from every script, so two different non-Latin
 // names never both normalise to '' and look identical.
-const normalizeName = (n: string) =>
-  (n || '').normalize('NFKC').toUpperCase().replace(/[^\p{L}]/gu, '');
 
 const fmtTime = (t: string) => (t && t.length >= 4 ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : '');
 const ageAt = (dob: string, at: string) => {
@@ -97,9 +96,10 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   // all match. Mismatches are shown with a warning and never pre-selected.
   const isSamePatient = (p: WorklistStudy) =>
     !!selected &&
-    normalizeName(selected.patientName) !== '' &&
-    normalizeName(p.patientName) === normalizeName(selected.patientName) &&
-    (p.patientBirthDate || '') === (selected.patientBirthDate || '');
+    samePatient(
+      { mrn: selected.mrn, name: selected.patientName, birthDate: selected.patientBirthDate },
+      { mrn: p.mrn, name: p.patientName, birthDate: p.patientBirthDate }
+    );
 
   // Default: the most recent verified prior of the same modality pre-selected,
   // like a hanging protocol would.

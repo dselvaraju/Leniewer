@@ -20,17 +20,6 @@ const STATUS: Record<string, string> = {
   final: 'Saved to the archive as final (not signed).',
 };
 
-const field: React.CSSProperties = {
-  width: '100%',
-  resize: 'vertical',
-  minHeight: 96,
-  padding: '8px 10px',
-  border: '1px solid var(--lw-line)',
-  borderRadius: 'var(--lw-radius)',
-  background: 'var(--lw-surface-1)',
-  color: 'var(--lw-text-high)',
-  font: '13px/19px var(--lw-font-ui)',
-};
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -87,7 +76,8 @@ export function ReportPanel() {
       <textarea
         aria-label="Findings"
         data-cy="leniewer-report-findings"
-        style={field}
+        className="lw-textarea"
+        rows={5}
         value={report.findings}
         placeholder="Describe the findings."
         onChange={e => reportStore.edit(studyUid, { findings: e.target.value })}
@@ -124,7 +114,8 @@ export function ReportPanel() {
       <textarea
         aria-label="Impression"
         data-cy="leniewer-report-impression"
-        style={{ ...field, minHeight: 72 }}
+        className="lw-textarea"
+        rows={3}
         value={report.impression}
         placeholder="Conclusion and recommendation."
         onChange={e => reportStore.edit(studyUid, { impression: e.target.value })}

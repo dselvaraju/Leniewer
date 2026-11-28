@@ -7,8 +7,9 @@
  * buttons, menus, dialogs, loading indicators. Leniewer components live in
  * extensions/leniewer-core/src/ui (the Darkroom UI kit).
  *
- * A few non-visual pieces of layout plumbing are allowed until the Darkroom
- * plan replaces them; each is listed below with the file it may appear in.
+ * There are no exceptions: since Darkroom phase 2 the reading layout, series
+ * tray, inspector, layout picker, dialogs and menus are all Leniewer's own.
+ * ALLOWED stays as the one place to record a reviewed, temporary exception.
  *
  *   node scripts/check-no-ohif-ui.mjs
  */
@@ -17,19 +18,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BANNED_PACKAGES = ['@ohif/ui-next', '@ohif/ui'];
+// Engine component libraries, plus extension-default's own panel and layout
+// components (the study browser, side panels, the stock viewer layout).
+const BANNED_PACKAGES = [
+  '@ohif/ui-next',
+  '@ohif/ui',
+  '@ohif/extension-default/src/Components',
+  '@ohif/extension-default/src/ViewerLayout',
+];
 
-// file (relative to repo root) -> names it may import from @ohif/ui-next, and why
-const ALLOWED = {
-  'extensions/leniewer-core/src/layout/LeniewerLayout.tsx': {
-    names: ['ResizableHandle', 'ResizablePanel', 'ResizablePanelGroup'],
-    why: 'panel sizing; replaced by the series tray and inspector in Darkroom phase 2',
-  },
-  'extensions/leniewer-core/src/index.ts': {
-    names: ['Icons'],
-    why: "registers the key-image glyph for the engine's side-panel strip (Icons.addIcon only); the inspector replaces that strip in Darkroom phase 2",
-  },
-};
+// file (relative to repo root) -> { names: [...], why: '...' } it may import from @ohif/ui-next
+const ALLOWED = {};
 
 // Strings and colours that identify OHIF on screen.
 const BANNED_TEXT = [

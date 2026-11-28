@@ -18,12 +18,9 @@ import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
-import { Icons } from '@ohif/ui-next';
 import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
-import { keyImageIcon } from './keyImages/icon';
-import { reportIcon } from './report/icon';
 import { ReportPanel } from './report/ReportPanel';
 import { getReportActions } from './report/commands';
 import { startReportImport } from './report/reportSync';
@@ -48,8 +45,6 @@ const leniewerCoreExtension = {
     installLeniewerTheme(appConfig?.leniewer?.theme);
     installLeniewerAppShell();
     installPerfTelemetry();
-    Icons.addIcon('leniewer-key-image', keyImageIcon);
-    Icons.addIcon('leniewer-report', reportIcon);
     installVoiLutFunctionFix();
   },
 
