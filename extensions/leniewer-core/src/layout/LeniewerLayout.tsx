@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HangingProtocolService } from '@ohif/core';
-// Engine layout plumbing only (resizable panels, modal host); Phase 2 of the
-// Darkroom plan replaces these with Leniewer's own series tray and inspector.
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup, useModal } from '@ohif/ui-next';
+// Engine layout plumbing only (resizable panels); Phase 2 of the Darkroom plan
+// replaces it with Leniewer's own series tray and inspector.
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@ohif/ui-next';
 import { preserveQueryParameters } from '@ohif/app';
 // Not part of extension-default's public index; pinned via the OHIF submodule.
 import SidePanelWithServices from '@ohif/extension-default/src/Components/SidePanelWithServices';
@@ -17,6 +17,7 @@ import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
 import { Button, LoadingScreen, RoomLightMenu, Tip } from '../ui';
+import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
 const TOOLBAR_H = 66;
@@ -48,7 +49,6 @@ function LeniewerLayout({
 }: withAppTypes) {
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
-  const { show } = useModal();
   const { panelService, hangingProtocolService, customizationService } = servicesManager.services;
   const banner = useStudyBanner(servicesManager);
 
@@ -121,10 +121,6 @@ function LeniewerLayout({
     navigate({ pathname: '/', search: decodeURIComponent(query.toString()) });
   };
 
-  const openPreferences = () => {
-    const Prefs = customizationService.getCustomization('ohif.userPreferencesModal');
-    show({ content: Prefs, title: 'Preferences', containerClassName: 'flex max-w-4xl p-6 flex-col' });
-  };
 
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   // Some sources (local files) have no getConfig(); fall back to the active
@@ -162,9 +158,7 @@ function LeniewerLayout({
           <Button size="icon" icon="redo" aria-label="Redo" onClick={() => commandsManager.run('redo')} />
         </Tip>
         <RoomLightMenu />
-        <Tip content="Preferences">
-          <Button size="icon" icon="settings" aria-label="Preferences" onClick={openPreferences} />
-        </Tip>
+        <SettingsMenu />
       </header>
 
       {/* Tool ribbon: every tool labelled, grouped by task */}

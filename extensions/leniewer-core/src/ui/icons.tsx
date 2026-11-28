@@ -67,6 +67,18 @@ const GLYPHS: Record<string, React.ReactNode> = {
   close: g(P('M5 5l10 10M15 5L5 15')),
   check: g(P('M4 10.5l4 4 8-9')),
   search: g(<circle cx="8.5" cy="8.5" r="5.25" />, P('M12.25 12.25L17 17')),
+  eye: g(P('M2.5 10s2.75-5.25 7.5-5.25S17.5 10 17.5 10 14.75 15.25 10 15.25 2.5 10 2.5 10z'), <circle cx="10" cy="10" r="2.25" />),
+  'eye-off': g(P('M2.5 10s2.75-5.25 7.5-5.25S17.5 10 17.5 10 14.75 15.25 10 15.25 2.5 10 2.5 10z', { strokeOpacity: 0.5 }), P('M3.5 3.5l13 13')),
+  trash: g(P('M3.5 5.5h13M8 5.5V3.25h4V5.5'), P('M5 5.5l.75 11.25h8.5L15 5.5'), P('M8.5 8.5v5.5M11.5 8.5v5.5')),
+  keyboard: g(<rect x="2.25" y="5" width="15.5" height="10" rx="1" />, P('M5 8h1M8 8h1M11 8h1M14 8h1M5 10.5h1M14 10.5h1M7.5 12.5h5M8 10.5h4')),
+  mouse: g(<rect x="5.5" y="2.75" width="9" height="14.5" rx="4.5" />, P('M10 2.75v5.5M5.5 8.25h9')),
+  info: g(<circle cx="10" cy="10" r="7" />, P('M10 9v5'), dot(10, 6.25, 1)),
+  command: g(<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1" />, P('M6 8l2.5 2L6 12M10 12h4')),
+  'panel-left': g(<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1" />, P('M7.5 3.75v12.5')),
+  'panel-right': g(<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1" />, P('M12.5 3.75v12.5')),
+  findings: g(P('M4 4.5h12M4 10h12M4 15.5h7'), dot(16, 15.5, 1.25)),
+  star: g(P('M10 2.75l2.1 4.3 4.65.65-3.37 3.3.8 4.65L10 13.45l-4.18 2.2.8-4.65-3.37-3.3 4.65-.65z', { strokeLinejoin: 'round' })),
+  target: g(<circle cx="10" cy="10" r="6" />, P('M10 2v4M10 14v4M2 10h4M14 10h4')),
   // Room light (theme)
   room: g(<rect x="2.75" y="4" width="14.5" height="9.5" rx="1" />, P('M7 16.5h6M10 13.5v3'), P('M6 8.75h8', { strokeOpacity: 0.6 })),
   moon: g(P('M15.5 12.25A6.5 6.5 0 0 1 7.75 4.5a6.5 6.5 0 1 0 7.75 7.75z')),
@@ -113,6 +125,7 @@ const ENGINE_NAMES: Record<string, string> = {
   'tool-referenceLines': 'ref-lines',
   'toggle-dicom-overlay': 'overlays',
   'tool-more-menu': 'more',
+  'leniewer-key-image': 'star',
 };
 
 export function hasIcon(name: string) {

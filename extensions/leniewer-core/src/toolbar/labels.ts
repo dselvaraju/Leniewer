@@ -29,4 +29,5 @@ export const SHORTCUTS: Record<string, string> = {
   invert: 'I',
   Cine: 'C',
   Reset: 'Space',
+  'leniewer.keyImage': 'K',
 };

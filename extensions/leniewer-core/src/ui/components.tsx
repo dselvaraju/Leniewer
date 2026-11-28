@@ -1,6 +1,7 @@
 import React from 'react';
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
+import * as RadixDialog from '@radix-ui/react-dialog';
 import { Icon } from './icons';
 
 /**
@@ -120,4 +121,104 @@ export function MenuLabel({ children }: { children: React.ReactNode }) {
 
 export function MenuSeparator() {
   return <RadixMenu.Separator className="lw-menu-sep" />;
+}
+
+/**
+ * Modal dialog: title, optional description, body, and a close button. Esc and
+ * a click outside close it; focus stays inside while it is open.
+ */
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  width = 640,
+  className,
+  children,
+  ...rest
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  width?: number;
+  className?: string;
+  children: React.ReactNode;
+  'data-cy'?: string;
+}) {
+  return (
+    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+      <RadixDialog.Portal>
+        <RadixDialog.Overlay className="lw-dialog-overlay" />
+        <RadixDialog.Content
+          className={['lw-dialog', className].filter(Boolean).join(' ')}
+          style={{ width: `min(${width}px, calc(100vw - 32px))` }}
+          {...rest}
+        >
+          <div className="lw-dialog-head">
+            <RadixDialog.Title className="lw-dialog-title">{title}</RadixDialog.Title>
+            <RadixDialog.Close asChild>
+              <Button size="icon" icon="close" aria-label="Close" data-cy="lw-dialog-close" />
+            </RadixDialog.Close>
+          </div>
+          {description ? (
+            <RadixDialog.Description className="lw-dialog-desc">{description}</RadixDialog.Description>
+          ) : (
+            <RadixDialog.Description className="lw-sr-only">{title}</RadixDialog.Description>
+          )}
+          {children}
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
+  );
+}
+
+/** On/off switch. */
+export function Switch({
+  checked,
+  onCheckedChange,
+  className,
+  ...rest
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & {
+  checked: boolean;
+  onCheckedChange: (v: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      className={['lw-switch', className].filter(Boolean).join(' ')}
+      onClick={() => onCheckedChange(!checked)}
+      {...rest}
+    >
+      <span />
+    </button>
+  );
+}
+
+/** Drop-down choice. A native select, so keyboards and screen readers get the platform behaviour. */
+export function Select({
+  value,
+  onValueChange,
+  options,
+  className,
+  ...rest
+}: Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange'> & {
+  value: string;
+  onValueChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <span className={['lw-select', className].filter(Boolean).join(' ')}>
+      <select value={value} onChange={e => onValueChange(e.target.value)} {...rest}>
+        {options.map(o => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+      <Icon name="chevron-down" size={14} />
+    </span>
+  );
 }

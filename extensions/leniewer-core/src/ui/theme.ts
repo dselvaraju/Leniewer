@@ -13,6 +13,7 @@ import '@fontsource/atkinson-hyperlegible-mono/500.css';
 
 import { PALETTES, THEME_NAMES, ThemeName, darkroomVars, engineVars } from './tokens';
 import { componentCss } from './componentCss';
+import { applyPrefsToDocument } from '../settings/prefs';
 
 export const LENIEWER_BODY_CLASS = 'leniewer';
 const STYLE_ID = 'leniewer-darkroom';
@@ -95,4 +96,5 @@ export function installLeniewerTheme(defaultTheme?: ThemeName) {
     document.head.appendChild(style);
   }
   document.title = 'Leniewer';
+  applyPrefsToDocument();
 }

@@ -36,7 +36,30 @@ jobs:
       - name: Product rule, no OHIF UI in Leniewer code
         run: pnpm check:no-ohif
       - name: Production build
-        run: pnpm build
+        run: |
+          pnpm build
+          cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-pr"
+      # Perf is judged against main built on the same runner: hosted runners vary
+      # too much for an absolute budget. Main's app sources are swapped in, built
+      # with the same OHIF pin and installed dependencies, then restored.
+      - name: Build main for performance comparison
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          git worktree add "$RUNNER_TEMP/base-src" FETCH_HEAD
+          for d in extensions modes config; do
+            rm -rf "$d" && cp -a "$RUNNER_TEMP/base-src/$d" "$d"
+          done
+          node scripts/link-ohif.mjs
+          pnpm build
+          cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-main"
+          git checkout HEAD -- extensions modes config
+          git clean -fdq extensions modes config
+          node scripts/link-ohif.mjs
+          echo "PERF_BASELINE_URL=http://localhost:3001" >> "$GITHUB_ENV"
+      - name: Record-only performance on main
+        if: github.event_name != 'pull_request'
+        run: echo "PERF_RECORD_ONLY=1" >> "$GITHUB_ENV"
       - name: Generate and load synthetic CT fixtures
         run: |
           pip install pydicom numpy
@@ -49,16 +72,35 @@ jobs:
           scripts/load-dicom.sh fixtures-pet
           echo "LENIEWER_PETCT_STUDY=$(grep current= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
       # Measure the shipped bundle, not a dev server that compiles on first request.
-      - name: Serve production build
+      - name: Serve production builds
         run: |
-          pnpm serve > serve.log 2>&1 &
+          node scripts/serve-dist.mjs --dist "$RUNNER_TEMP/dist-pr" --port 3000 > serve.log 2>&1 &
+          if [ -d "$RUNNER_TEMP/dist-main" ]; then
+            node scripts/serve-dist.mjs --dist "$RUNNER_TEMP/dist-main" --port 3001 > serve-main.log 2>&1 &
+            npx wait-on -t 60000 http://localhost:3001
+          fi
           npx wait-on -t 60000 http://localhost:3000
+      # Orthanc and the static server start cold; warm them so the perf numbers
+      # measure the viewer, not the runner's first disk reads.
+      - name: Warm up archive and server
+        run: |
+          curl -sf "http://localhost:3000/" > /dev/null
+          curl -sf "http://localhost:3000/pacs/dicom-web/studies?StudyInstanceUID=$LENIEWER_CURRENT_STUDY" > /dev/null
+          SERIES=$(curl -sf "http://localhost:8042/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["0020000E"]["Value"][0])')
+          INSTANCE=$(curl -sf "http://localhost:8042/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances" | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["00080018"]["Value"][0])')
+          curl -sf -H 'Accept: multipart/related; type=application/octet-stream' \
+            "http://localhost:3000/pacs/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances/$INSTANCE/frames/1" > /dev/null
+          echo "warm-up done"
       - name: Performance smoke test
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
-          # Hosted runners have no GPU; these are regression ceilings, not product targets.
-          BUDGET_CT_FIRST_IMAGE_MS: '3000'
-          BUDGET_CT_FULL_LOAD_MS: '20000'
+          # On PRs: fail if >20 % slower than main on this runner (PERF_BASELINE_URL).
+          # On main: record only. The absolute budgets apply to local runs.
+          PERF_SAMPLES: '5'
+          PERF_MAX_REGRESSION: '0.2'
+          PERF_MIN_REGRESSION_MS: '150'
+          PERF_MAX_FULL_REGRESSION: '0.25'
+          PERF_MIN_FULL_REGRESSION_MS: '1500'
         run: pnpm test:perf
       - name: End-to-end flows
         run: pnpm test:e2e

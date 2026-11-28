@@ -22,8 +22,12 @@ const BANNED_PACKAGES = ['@ohif/ui-next', '@ohif/ui'];
 // file (relative to repo root) -> names it may import from @ohif/ui-next, and why
 const ALLOWED = {
   'extensions/leniewer-core/src/layout/LeniewerLayout.tsx': {
-    names: ['ResizableHandle', 'ResizablePanel', 'ResizablePanelGroup', 'useModal'],
-    why: 'panel sizing and the modal host; replaced by the series tray and inspector in Darkroom phase 2',
+    names: ['ResizableHandle', 'ResizablePanel', 'ResizablePanelGroup'],
+    why: 'panel sizing; replaced by the series tray and inspector in Darkroom phase 2',
+  },
+  'extensions/leniewer-core/src/index.ts': {
+    names: ['Icons'],
+    why: "registers the key-image glyph for the engine's side-panel strip (Icons.addIcon only); the inspector replaces that strip in Darkroom phase 2",
   },
 };
 

@@ -24,6 +24,7 @@ export const readingLayout = {
   id: `${LENIEWER_CORE}.layoutTemplateModule.leniewerLayout`,
   props: {
     ...longitudinalInstance.props,
+    rightPanels: [...longitudinalInstance.props.rightPanels, `${LENIEWER_CORE}.panelModule.keyImages`],
     leftPanelClosed: false,
     rightPanelClosed: true,
   },
@@ -44,6 +45,9 @@ function onModeEnter(this: any, args: withAppTypes) {
   // badge and the right-click tool menu.
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
+    'ohif.hotkeyBindings': {
+      $push: [{ commandName: 'leniewerToggleKeyImage', label: 'Key image', keys: ['k'], isEditable: true }],
+    },
     // Right-click opens the Leniewer tool menu (annotation menu on annotations);
     // left-click anywhere closes it.
     cornerstoneViewportClickCommands: {
