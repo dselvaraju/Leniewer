@@ -71,6 +71,12 @@ jobs:
           python3 tests/fixtures/generate_ct.py fixtures-pet --slices 80 --patient-id LENIEWER-SYN-PET | tee fixtures-pet.txt
           scripts/load-dicom.sh fixtures-pet
           echo "LENIEWER_PETCT_STUDY=$(grep current= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          # Mammography, chest X-ray and MR studies for the hanging protocols
+          python3 tests/fixtures/generate_hanging.py fixtures-hp | tee fixtures-hp.txt
+          scripts/load-dicom.sh fixtures-hp
+          for k in mg mg_prior cr cr_prior mr; do
+            echo "LENIEWER_$(echo $k | tr a-z A-Z)_STUDY=$(grep "^$k=" fixtures-hp.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          done
       # Measure the shipped bundle, not a dev server that compiles on first request.
       - name: Serve production builds
         run: |
