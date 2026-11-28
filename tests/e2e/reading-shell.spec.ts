@@ -32,6 +32,13 @@ test('series tray lists current and prior; a click shows the series in the activ
   await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: 'Current' }).first()).toBeVisible();
   await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: 'Prior' }).first()).toBeVisible();
 
+  // Patient safety: another study with the same MRN but a different name or
+  // birth date (the fixtures' "other patient") is flagged, never one click away.
+  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toBeVisible({ timeout: 15_000 });
+  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toContainText('different name or birth date');
+  await expect(tray.locator('[data-cy=lw-tray-older-study]', { hasText: /other patient/i })).toHaveCount(0);
+  await expect(tray.locator('[data-cy=lw-tray-mismatch] button')).toHaveCount(0);
+
   // Click the prior's first series: the active viewport now shows it.
   await tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb]').first().click();
   await expect(tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb][data-active=true]')).toHaveCount(1);
@@ -69,9 +76,9 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
 test('layout picker and command palette', async ({ page }) => {
   await open(page);
   await page.locator('[data-cy=Layout]').click();
-  // 1 × 3: every slot gets a series (current CT, current PET, prior CT).
+  // 1 × 3: three viewport panes, filled or empty depending on the series available.
   await page.locator('[data-cy=lw-grid-1x3]').click();
-  await expect(page.locator('[data-viewportid]')).toHaveCount(3, { timeout: 15_000 });
+  await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(3, { timeout: 15_000 });
   await page.locator('[data-cy=Layout]').click();
   await page.locator('[data-cy=lw-layout-1x1]').click();
   await expect(page.locator('[data-viewportid]')).toHaveCount(1, { timeout: 15_000 });

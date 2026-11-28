@@ -3,6 +3,7 @@ import { useDrag } from 'react-dnd';
 import { cache as csCache } from '@cornerstonejs/core';
 import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
+import { isSamePatient } from '../worklist/patientMatch';
 
 const { formatDate } = utils;
 
@@ -35,7 +36,15 @@ type StudyGroup = {
   series: Series[];
 };
 
-type OtherStudy = { studyInstanceUid: string; date: string; description: string; modalities: string };
+type OtherStudy = {
+  studyInstanceUid: string;
+  date: string;
+  description: string;
+  modalities: string;
+  verified: boolean;
+  patientName: string;
+  patientBirthDate: string;
+};
 
 const NO_IMAGE = new Set(['SR', 'SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'PR', 'KO', 'DOC', 'ECG', 'OT']);
 
@@ -265,16 +274,23 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     const inst = displaySetService.getActiveDisplaySets().find(ds => ds.StudyInstanceUID === currentUid)?.instances?.[0];
     const mrn = inst?.PatientID;
     if (!mrn) return;
+    const me = { mrn, name: inst?.PatientName, birthDate: inst?.PatientBirthDate };
     dataSource.query.studies
       .search({ patientId: mrn, disableWildcard: true })
       .then((rows: any[]) =>
         setOthers(
-          (rows ?? []).map(r => ({
-            studyInstanceUid: r.studyInstanceUid,
-            date: r.date ?? '',
-            description: r.description ?? '',
-            modalities: r.modalities ?? '',
-          }))
+          (rows ?? [])
+            .filter(r => r.mrn === undefined || r.mrn === mrn)
+            .map(r => ({
+              studyInstanceUid: r.studyInstanceUid,
+              date: r.date ?? '',
+              description: r.description ?? '',
+              modalities: r.modalities ?? '',
+              patientName: r.patientName ?? '',
+              patientBirthDate: r.patientBirthDate ?? '',
+              // An MRN match alone is not the same patient: name and birth date must match too.
+              verified: isSamePatient(me, { mrn: r.mrn ?? mrn, name: r.patientName, birthDate: r.patientBirthDate }),
+            }))
         )
       )
       .catch(() => setOthers([]));
@@ -356,12 +372,23 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
             <header className="lw-tray-study-head">
               <span className="lw-tray-study-tag lw-tray-older">Older studies</span>
             </header>
-            {notLoaded.map(o => (
-              <button key={o.studyInstanceUid} type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
-                <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-                <span className="lw-mono">{o.date ? formatDate(o.date) : ''}</span>
-              </button>
-            ))}
+            {notLoaded.map(o =>
+              o.verified ? (
+                <button key={o.studyInstanceUid} type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
+                  <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+                  <span className="lw-mono">{o.date ? formatDate(o.date) : ''}</span>
+                </button>
+              ) : (
+                // Never one click away: same MRN but a different name or birth date.
+                <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
+                  <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+                  <span className="lw-tray-mismatch-note">
+                    Same MRN, different name or birth date ({o.patientName || 'no name'}
+                    {o.patientBirthDate ? `, ${formatDate(o.patientBirthDate)}` : ''}). Not offered for comparison; open it from the worklist after checking.
+                  </span>
+                </div>
+              )
+            )}
           </section>
         )}
       </div>

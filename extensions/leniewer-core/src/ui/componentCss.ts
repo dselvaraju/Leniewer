@@ -255,6 +255,8 @@ ${B} .lw-thumb-load { position: absolute; left: 4px; right: 4px; bottom: 0; }
 ${B} .lw-tray-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; height: 30px; padding: 0 6px; border: 0; border-radius: var(--lw-radius); background: transparent; color: var(--lw-text-high); font-size: 12px; cursor: pointer; text-align: left; }
 ${B} .lw-tray-row:hover { background: var(--lw-surface-3); }
 ${B} .lw-tray-row .lw-mono { color: var(--lw-text-mid); font-size: 11px; }
+${B} .lw-tray-mismatch { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: var(--lw-radius); border: 1px solid color-mix(in srgb, var(--lw-warning) 40%, transparent); font-size: 12px; color: var(--lw-text-mid); }
+${B} .lw-tray-mismatch-note { font-size: 11px; line-height: 15px; color: var(--lw-warning); }
 ${B} .lw-tray-row-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 ${B} .lw-insp { display: flex; flex-direction: column; height: 100%; min-height: 0; }
