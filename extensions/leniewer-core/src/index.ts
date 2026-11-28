@@ -4,6 +4,11 @@ import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
+import hpMammo from './hangingProtocols/hpMammo';
+import hpXray from './hangingProtocols/hpXray';
+import hpMr from './hangingProtocols/hpMr';
+import { registerLeniewerHpAttributes } from './hangingProtocols/attributes';
+import { installMammoOrientation } from './hangingProtocols/mammoOrientation';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
@@ -27,6 +32,7 @@ import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './
 
 let stopKeyImageImport: (() => void) | undefined;
 let stopReportImport: (() => void) | undefined;
+let stopMammoOrientation: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -37,7 +43,8 @@ let stopReportImport: (() => void) | undefined;
 const leniewerCoreExtension = {
   id,
 
-  preRegistration: ({ appConfig }: any = {}) => {
+  preRegistration: ({ servicesManager, appConfig }: any = {}) => {
+    registerLeniewerHpAttributes(servicesManager.services.hangingProtocolService);
     installLeniewerTheme(appConfig?.leniewer?.theme);
     installLeniewerAppShell();
     installPerfTelemetry();
@@ -59,6 +66,9 @@ const leniewerCoreExtension = {
     // Reports saved to the archive (SR) by any workstation.
     stopReportImport?.();
     stopReportImport = startReportImport();
+    // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
+    stopMammoOrientation?.();
+    stopMammoOrientation = installMammoOrientation({ servicesManager });
   },
 
   onModeExit: () => {
@@ -66,6 +76,8 @@ const leniewerCoreExtension = {
     stopKeyImageImport = undefined;
     stopReportImport?.();
     stopReportImport = undefined;
+    stopMammoOrientation?.();
+    stopMammoOrientation = undefined;
   },
 
   getLayoutTemplateModule,
@@ -126,6 +138,7 @@ const leniewerCoreExtension = {
       name: hpCurrentPrior.id,
       protocol: hpCurrentPrior,
     },
+    ...[hpMammo, hpXray, hpMr].map(protocol => ({ name: protocol.id, protocol })),
   ],
 
   getToolbarModule: ({ servicesManager }) => [

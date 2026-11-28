@@ -41,7 +41,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const keyImages = collectKeyImages(studyUid);
   const thumbs = await Promise.all(keyImages.map(k => thumbnail(k.imageId)));
   const statusText =
-    status === 'final' ? 'Final' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
+    status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(inst.PatientName))}</title>
 <style>

@@ -16,7 +16,8 @@ const STATUS: Record<string, string> = {
   draft: 'Draft on this workstation. Not saved to the archive.',
   changed: 'Changed since the last save.',
   saved: 'Saved to the archive as preliminary.',
-  final: 'Saved to the archive as final.',
+  // Leniewer has no signing yet: a final report is complete but unverified.
+  final: 'Saved to the archive as final (not signed).',
 };
 
 const field: React.CSSProperties = {

@@ -89,7 +89,7 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   await panel.locator('[data-cy=leniewer-report-impression]').fill('Stable since the prior. No follow-up needed.');
   await expect(status()).toHaveText('Changed since the last save.');
   await panel.locator('[data-cy=leniewer-report-final]').click();
-  await expect(status()).toHaveText('Saved to the archive as final.', { timeout: 15_000 });
+  await expect(status()).toHaveText('Saved to the archive as final (not signed).', { timeout: 15_000 });
   await expect(panel.locator('[data-cy=leniewer-report-final]')).toBeDisabled();
 
   // Print (dialog suppressed in the test): header, text and the regulatory notice
@@ -98,7 +98,7 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   const printed = page.frameLocator('#leniewer-report-print');
   await expect(printed.locator('body')).toContainText('No follow-up needed.');
   await expect(printed.locator('body')).toContainText('LENIEWER-SYN-001');
-  await expect(printed.locator('[data-cy=report-status]')).toHaveText('Final');
+  await expect(printed.locator('[data-cy=report-status]')).toHaveText('Final (not signed)');
   await expect(printed.locator('body')).toContainText('Not cleared for diagnostic use');
   await expect(printed.locator('body')).not.toContainText('OHIF');
 });
