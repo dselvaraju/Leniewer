@@ -4,6 +4,11 @@ import { Button } from '@ohif/ui-next';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** DICOM DA (YYYYMMDD) → 28-Nov-2026, matching the banner and overlays. */
+const formatDate = (d?: string) =>
+  d && /^\d{8}$/.test(d) ? `${d.slice(6, 8)}-${MONTHS[Number(d.slice(4, 6)) - 1]}-${d.slice(0, 4)}` : undefined;
+
 /** Right panel: the key images of the open studies, in flagging order. */
 export function KeyImagesPanel() {
   const { servicesManager, commandsManager } = useSystem();
@@ -45,7 +50,9 @@ export function KeyImagesPanel() {
                 <span className="min-w-0 flex-1 truncate">
                   {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · Im{' '}
                   {k.instanceNumber ?? k.imageIndex + 1}
-                  <span className="text-muted-foreground block truncate text-[11px]">{k.seriesDescription}</span>
+                  <span className="text-muted-foreground block truncate text-[11px]" data-cy="leniewer-key-image-meta">
+                    {[formatDate(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}
+                  </span>
                 </span>
               </button>
               <button

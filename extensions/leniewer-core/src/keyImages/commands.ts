@@ -15,13 +15,14 @@ export function getKeyImageActions({ servicesManager }) {
       const imageIndex: number = viewport?.getCurrentImageIdIndex?.() ?? 0;
       const displaySetInstanceUID = viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0];
       const ds = displaySetInstanceUID && displaySetService.getDisplaySetByUID(displaySetInstanceUID);
-      if (!imageId || !ds) {
-        notify('Open an image first.', 'warning');
+      // Reformatted (MPR/3D) planes are not stored images.
+      const isVolume = typeof viewport?.setBlendMode === 'function';
+      if (isVolume && !(imageId && ds?.images?.some?.(i => i.imageId === imageId))) {
+        notify('Key images are flagged on original images. Switch back to the stack view.', 'warning');
         return;
       }
-      if (typeof viewport.setBlendMode === 'function' && !ds.images?.some?.(i => i.imageId === imageId)) {
-        // Reformatted (MPR/3D) planes are not stored images.
-        notify('Key images are flagged on original images. Switch back to the stack view.', 'warning');
+      if (!imageId || !ds) {
+        notify('Open an image first.', 'warning');
         return;
       }
       const inst = metaData.get('instance', imageId) ?? {};
@@ -36,10 +37,13 @@ export function getKeyImageActions({ servicesManager }) {
         seriesDescription: ds.SeriesDescription,
         seriesNumber: ds.SeriesNumber,
         modality: ds.Modality,
+        studyDate: inst.StudyDate ?? ds.StudyDate,
         flaggedAt: new Date().toISOString(),
       });
       servicesManager.services.toolbarService?.refreshToolbarState?.({ viewportId });
-      notify(flagged ? 'Image flagged as key image.' : 'Key image flag removed.');
+      // No toast: the on-image marker and the lit button confirm it without
+      // covering the image number.
+      void flagged;
     },
 
     /** Show a key image: load its series in the active viewport at that image. */

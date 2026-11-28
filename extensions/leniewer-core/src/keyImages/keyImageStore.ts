@@ -14,10 +14,13 @@ export interface KeyImage {
   seriesDescription?: string;
   seriesNumber?: number;
   modality?: string;
+  studyDate?: string;
   flaggedAt: string;
 }
 
 const KEY = 'leniewer.keyImages.v1';
+/** Oldest flags are dropped beyond this, so storage never grows without bound. */
+const MAX_ITEMS = 500;
 const listeners = new Set<() => void>();
 let items: KeyImage[] = load();
 let version = 0;
@@ -31,7 +34,7 @@ function load(): KeyImage[] {
 }
 
 function commit(next: KeyImage[]) {
-  items = next;
+  items = next.length > MAX_ITEMS ? next.slice(next.length - MAX_ITEMS) : next;
   version += 1;
   try {
     localStorage.setItem(KEY, JSON.stringify(items));

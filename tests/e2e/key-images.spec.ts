@@ -31,6 +31,8 @@ test('key images: K flags the current image, the panel lists it and jumps back',
   await page.locator('[data-cy=keyImages-btn]').click();
   const panel = page.locator('[data-cy=leniewer-key-images-panel]');
   await expect(panel).toContainText('Key images (1)');
+  // Current and prior share series numbers, so each entry carries its study date
+  await expect(panel.locator('[data-cy=leniewer-key-image-meta]')).toContainText(/\d{2}-[A-Z][a-z]{2}-\d{4}/);
   await panel.locator('[data-cy=leniewer-key-image-entry]').click();
   await expect(pane).toContainText(flaggedLabel, { timeout: 15_000 });
   await expect(badge).toBeVisible();
