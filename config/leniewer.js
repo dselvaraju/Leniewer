@@ -9,6 +9,10 @@ window.config = {
   // Leniewer shows its regulatory status in the reading status bar instead of
   // OHIF's investigational-use pop-up.
   investigationalUseDialog: { option: 'never' },
+  // Measurements are tracked on the first series measured, without the engine's
+  // "Track measurements for this series?" viewport prompt; they all appear in
+  // the inspector's Findings.
+  measurementTrackingMode: 'simplified',
   leniewer: {
     regulatoryLabel: 'Not cleared for diagnostic use',
     worklist: true,

@@ -43,6 +43,12 @@ test('series tray lists current and prior; a click shows the series in the activ
   await tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb]').first().click();
   await expect(tray.locator('[data-cy=lw-tray-prior] [data-cy=lw-series-thumb][data-active=true]')).toHaveCount(1);
 
+  // Opened from the prior alone, the newer study is listed as newer, not older.
+  await page.goto(`/reading?StudyInstanceUIDs=${prior}`);
+  await expect(page.locator('[data-cy=lw-tray-newer] [data-cy=lw-tray-older-study]').first()).toBeVisible({ timeout: 30_000 });
+  await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
+  await expect(tray.locator('[data-cy=lw-series-thumb]').first()).toBeVisible({ timeout: 30_000 });
+
   // Compact mode keeps thumbnails and survives a reload.
   await page.locator('[data-cy=lw-tray-toggle]').click();
   await expect(tray).toHaveAttribute('data-compact', 'true');
@@ -64,6 +70,14 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
   const finding = inspector.locator('[data-cy=lw-finding]');
   await expect(finding).toHaveCount(1, { timeout: 10_000 });
   await expect(finding).toContainText(/\d+(\.\d+)? mm/);
+  // No engine tracking prompt over the image: findings are simply listed.
+  await expect(page.getByText('Track measurements for this series?')).toHaveCount(0);
+
+  // A Length with no extent (both clicks on one point) is dropped, never listed as 0 mm.
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.3);
+  await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.3);
+  await page.waitForTimeout(500);
+  await expect(finding).toHaveCount(1);
 
   await finding.hover();
   await finding.locator('[data-cy=lw-finding-delete]').click();

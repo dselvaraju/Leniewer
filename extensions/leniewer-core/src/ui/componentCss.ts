@@ -293,6 +293,11 @@ ${B} .lw-cmdk-item .lw-menu-hint { margin-left: auto; font: 400 11px/1 var(--lw-
 ${B} .lw-cmdk-empty { padding: 20px; text-align: center; color: var(--lw-text-mid); }
 ${B} .lw-cmdk-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--lw-line); font-size: 11px; color: var(--lw-text-low); }
 
+/* Empty hanging-protocol slots */
+${B} .lw-empty-slots { position: absolute; inset: 2px 0; pointer-events: none; z-index: 4; }
+${B} .lw-empty-slot { position: absolute; display: flex; align-items: center; justify-content: center; }
+${B} .lw-empty-slot > span { padding: 4px 10px; border: 1px dashed #3A3936; border-radius: var(--lw-radius); font: 500 13px/18px var(--lw-font-ui); color: #8F8D88; background: #000; }
+
 /* Viewport study tag (top-right overlay): Current in Iris, Prior in the prior colour */
 ${B} .lw-vp-tag { display: inline-flex; padding: 0 5px; border-radius: 3px; font: 600 11px/16px var(--lw-font-ui); text-shadow: none; }
 ${B} .lw-vp-tag[data-prior='false'] { color: #A08CFF; background: rgb(160 140 255 / .16); }

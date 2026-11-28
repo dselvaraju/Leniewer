@@ -300,6 +300,29 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
   const notLoaded = others
     .filter(o => !loadedStudyUids.has(o.studyInstanceUid))
     .sort((a, b) => b.date.localeCompare(a.date));
+  // Opened from a prior, the patient may have newer studies: list them apart.
+  const currentDate = groups.find(g => g.isCurrent)?.date ?? '';
+  const newer = notLoaded.filter(o => currentDate && o.date > currentDate);
+  const older = notLoaded.filter(o => !newer.includes(o));
+
+  const otherRows = (list: OtherStudy[]) =>
+    list.map(o =>
+      o.verified ? (
+        <button key={o.studyInstanceUid} type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
+          <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+          <span className="lw-mono">{o.date ? formatDate(o.date) : ''}</span>
+        </button>
+      ) : (
+        // Never one click away: same MRN but a different name or birth date.
+        <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
+          <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+          <span className="lw-tray-mismatch-note">
+            Same MRN, different name or birth date ({o.patientName || 'no name'}
+            {o.patientBirthDate ? `, ${formatDate(o.patientBirthDate)}` : ''}). Not offered for comparison; open it from the worklist after checking.
+          </span>
+        </div>
+      )
+    );
 
   const open = useCallback(
     async (displaySetInstanceUID: string) => {
@@ -367,28 +390,20 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
             </div>
           </section>
         ))}
-        {!compact && notLoaded.length > 0 && (
+        {!compact && newer.length > 0 && (
+          <section className="lw-tray-study" data-cy="lw-tray-newer">
+            <header className="lw-tray-study-head">
+              <span className="lw-tray-study-tag lw-tray-older">Newer studies</span>
+            </header>
+            {otherRows(newer)}
+          </section>
+        )}
+        {!compact && older.length > 0 && (
           <section className="lw-tray-study" data-cy="lw-tray-older">
             <header className="lw-tray-study-head">
               <span className="lw-tray-study-tag lw-tray-older">Older studies</span>
             </header>
-            {notLoaded.map(o =>
-              o.verified ? (
-                <button key={o.studyInstanceUid} type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
-                  <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-                  <span className="lw-mono">{o.date ? formatDate(o.date) : ''}</span>
-                </button>
-              ) : (
-                // Never one click away: same MRN but a different name or birth date.
-                <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
-                  <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-                  <span className="lw-tray-mismatch-note">
-                    Same MRN, different name or birth date ({o.patientName || 'no name'}
-                    {o.patientBirthDate ? `, ${formatDate(o.patientBirthDate)}` : ''}). Not offered for comparison; open it from the worklist after checking.
-                  </span>
-                </div>
-              )
-            )}
+            {otherRows(older)}
           </section>
         )}
       </div>
