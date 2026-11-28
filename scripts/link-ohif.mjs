@@ -71,3 +71,10 @@ for (const file of fs.readdirSync(configSrc).filter(f => f.endsWith('.js'))) {
   fs.copyFileSync(path.join(configSrc, file), path.join(configDest, file));
   console.log(`copied config/${file}`);
 }
+
+// Licence notices ship with every build and are linked from Settings > About.
+fs.copyFileSync(
+  path.join(root, 'THIRD_PARTY_NOTICES'),
+  path.join(ohif, 'platform/app/public/THIRD_PARTY_NOTICES.txt')
+);
+console.log('copied THIRD_PARTY_NOTICES');

@@ -31,6 +31,8 @@ test('tool palette: labelled groups, fusion, MPR, MIP and 3D in one click each',
   await expect(vp).toContainText(/CT Se \d+/);
   await expect(vp).toContainText(/ST \d/);
   await expect(vp).toContainText(/Zoom/);
+  await expect(vp).toContainText('Leniewer Synthetic Hospital');
+  await expect(vp).toContainText('120 kV 200 mAs');
 
   // MIP needs a volume view, so it starts disabled on the stack view
   await expect(tool(page, 'leniewer.mip')).toBeDisabled();
@@ -119,4 +121,49 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   // Give any late contextmenu/click handler time to (wrongly) open the menu
   await page.waitForTimeout(600);
   await expect(menu).toHaveCount(0);
+});
+
+test('settings: corner text and ribbon labels can be turned off and persist', async ({ page }) => {
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible({ timeout: 30_000 });
+  const corner = page.locator('[data-cy=viewport-overlay-top-left]').first();
+  await expect(corner).toBeVisible({ timeout: 30_000 });
+
+  await page.locator('[data-cy=leniewer-settings-menu]').click();
+  await page.locator('[data-cy=open-settings]').click();
+  const settings = page.locator('[data-cy=leniewer-settings]');
+  await expect(settings).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('OHIF');
+  await page.locator('[data-cy=settings-tab-viewing]').click();
+  await page.locator('[data-cy=settings-corner-text]').click();
+  await page.locator('[data-cy=settings-ribbon-labels]').click();
+  await page.locator('[data-cy=settings-save]').click();
+  await expect(settings).toHaveCount(0);
+  await expect(corner).toBeHidden();
+  await expect(page.locator('[data-cy=leniewer-tool-palette]').getByText('Length', { exact: true })).toBeHidden();
+
+  // Persists across reloads on this workstation
+  await page.reload();
+  await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-cy=viewport-overlay-top-left]').first()).toBeHidden();
+
+  // About states the regulatory status
+  await page.locator('[data-cy=leniewer-settings-menu]').click();
+  await page.locator('[data-cy=open-about]').click();
+  const about = page.locator('[data-cy=settings-about]');
+  await expect(about).toContainText('Not cleared for diagnostic use');
+  await expect(about).toContainText('has not received FDA clearance or CE marking');
+  await expect(about).not.toContainText('OHIF');
+  await expect(about).not.toContainText('not a medical device');
+
+  // Shortcuts: short glyphs, no inherited segmentation entries
+  await page.locator('[data-cy=settings-tab-shortcuts]').click();
+  const shortcuts = page.locator('[data-cy=settings-shortcuts]');
+  await expect(shortcuts).toContainText('↓');
+  await expect(shortcuts).toContainText('PgDn');
+  await expect(shortcuts).not.toContainText('Brush');
+  await page.locator('[data-cy=settings-tab-about]').click();
+  await page.locator('[data-cy=settings-reset]').click();
+  await page.locator('[data-cy=settings-save]').click();
+  await expect(page.locator('[data-cy=viewport-overlay-top-left]').first()).toBeVisible();
 });

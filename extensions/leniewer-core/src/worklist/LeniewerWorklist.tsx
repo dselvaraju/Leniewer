@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
 import { Button, Icons } from '@ohif/ui-next';
 import { useAppConfig } from '@state';
@@ -72,7 +73,9 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
 
   const [text, setText] = useState('');
   const [modalities, setModalities] = useState<string[]>([]);
-  const [range, setRange] = useState<DateRange>(appConfig.leniewer?.worklistDefaultRange ?? 'all');
+  const [range, setRange] = useState<DateRange>(
+    prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all'
+  );
   const filters = useMemo(() => ({ text, modalities, range }), [text, modalities, range]);
   const { studies, loading, error, refresh } = useStudySearch(dataSource, filters);
 
