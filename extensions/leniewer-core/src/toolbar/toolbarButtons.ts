@@ -54,6 +54,17 @@ export const leniewerToolbarButtons = [
       evaluate: 'evaluate.leniewer.fusionActive',
     },
   },
+  {
+    id: 'leniewer.keyImage',
+    uiType: 'ohif.toolButton',
+    props: {
+      icon: 'leniewer-key-image',
+      label: 'Key image',
+      tooltip: 'Flag the current image as a key image',
+      commands: 'leniewerToggleKeyImage',
+      evaluate: 'evaluate.leniewer.keyImageActive',
+    },
+  },
 ];
 
 export const leniewerToolbarSections = {
@@ -73,7 +84,7 @@ export const leniewerToolbarSections = {
     'PlanarFreehandROI',
     'Probe',
   ],
-  'leniewer.annotate': ['ArrowAnnotate', 'CalibrationLine', 'TagBrowser'],
+  'leniewer.annotate': ['ArrowAnnotate', 'leniewer.keyImage', 'CalibrationLine', 'TagBrowser'],
   'leniewer.views': ['Layout', 'leniewer.mpr', 'leniewer.3d', 'leniewer.mip', 'leniewer.fusion', 'Crosshairs'],
   'leniewer.compare': ['ImageSliceSync', 'ReferenceLines', 'ImageOverlayViewer'],
 };

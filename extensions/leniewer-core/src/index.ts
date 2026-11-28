@@ -7,6 +7,11 @@ import { installLeniewerTheme } from './theme/leniewerTheme';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
+import { Icons } from '@ohif/ui-next';
+import { keyImageStore } from './keyImages/keyImageStore';
+import { getKeyImageActions } from './keyImages/commands';
+import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
+import { keyImageIcon } from './keyImages/icon';
 
 /**
  * Leniewer core extension.
@@ -20,9 +25,20 @@ const leniewerCoreExtension = {
   preRegistration: () => {
     installLeniewerTheme();
     installPerfTelemetry();
+    Icons.addIcon('leniewer-key-image', keyImageIcon);
   },
 
   getLayoutTemplateModule,
+
+  getPanelModule: () => [
+    {
+      name: 'keyImages',
+      iconName: 'leniewer-key-image',
+      iconLabel: 'Key images',
+      label: 'Key images',
+      component: KeyImagesPanel,
+    },
+  ],
 
   /**
    * `worklist` replaces OHIF's study list with the Leniewer worklist at `/`.
@@ -51,6 +67,14 @@ const leniewerCoreExtension = {
 
   getToolbarModule: ({ servicesManager }) => [
     { name: 'leniewer.wlPresets', defaultComponent: WindowLevelPresets },
+    {
+      // Lit while the active viewport shows a flagged key image.
+      name: 'evaluate.leniewer.keyImageActive',
+      evaluate: ({ viewportId }) => {
+        const vp = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
+        return { disabled: false, isActive: keyImageStore.has(vp?.getCurrentImageId?.()) };
+      },
+    },
     {
       // Highlights MPR / 3D buttons while their hanging protocol is showing.
       name: 'evaluate.leniewer.protocolActive',
@@ -88,7 +112,10 @@ const leniewerCoreExtension = {
   ],
 
   getCommandsModule: ({ servicesManager, commandsManager }) => {
-    const viewing = getLeniewerViewingActions({ servicesManager, commandsManager });
+    const viewing = {
+      ...getLeniewerViewingActions({ servicesManager, commandsManager }),
+      ...getKeyImageActions({ servicesManager }),
+    };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
