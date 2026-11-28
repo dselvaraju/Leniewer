@@ -68,8 +68,16 @@ export const modeInstance = {
   displayName: 'Reading',
   extensions: extensionDependencies,
   routes: [readingRoute],
-  // Our protocol first; OHIF's default protocol is the fallback.
-  hangingProtocol: ['@leniewer/hp-current-prior', 'default'],
+  // Leniewer's protocols, best match wins: modality-specific layouts
+  // (mammography, radiographs, MR) outrank current vs prior; the engine's
+  // default single viewport is the fallback.
+  hangingProtocol: [
+    '@leniewer/hp-mammo',
+    '@leniewer/hp-xray',
+    '@leniewer/hp-mr',
+    '@leniewer/hp-current-prior',
+    'default',
+  ],
   onModeEnter,
   // OHIF's tool definitions plus Leniewer's, laid out as labelled groups.
   toolbarButtons: [

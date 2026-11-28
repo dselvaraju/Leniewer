@@ -2,6 +2,13 @@ import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
+import hpMammo from './hangingProtocols/hpMammo';
+import hpXray from './hangingProtocols/hpXray';
+import hpMr from './hangingProtocols/hpMr';
+import { registerLeniewerHpAttributes } from './hangingProtocols/attributes';
+import { installMammoOrientation } from './hangingProtocols/mammoOrientation';
+
+let stopMammoOrientation: (() => void) | undefined;
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
@@ -24,7 +31,8 @@ import { keyImageIcon } from './keyImages/icon';
 const leniewerCoreExtension = {
   id,
 
-  preRegistration: () => {
+  preRegistration: ({ servicesManager }) => {
+    registerLeniewerHpAttributes(servicesManager.services.hangingProtocolService);
     installLeniewerTheme();
     installPerfTelemetry();
     Icons.addIcon('leniewer-key-image', keyImageIcon);
@@ -33,8 +41,16 @@ const leniewerCoreExtension = {
 
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
-  onModeEnter: () => {
+  onModeEnter: ({ servicesManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
+    // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
+    stopMammoOrientation?.();
+    stopMammoOrientation = installMammoOrientation({ servicesManager });
+  },
+
+  onModeExit: () => {
+    stopMammoOrientation?.();
+    stopMammoOrientation = undefined;
   },
 
   getLayoutTemplateModule,
@@ -76,6 +92,7 @@ const leniewerCoreExtension = {
       name: hpCurrentPrior.id,
       protocol: hpCurrentPrior,
     },
+    ...[hpMammo, hpXray, hpMr].map(protocol => ({ name: protocol.id, protocol })),
   ],
 
   getToolbarModule: ({ servicesManager }) => [

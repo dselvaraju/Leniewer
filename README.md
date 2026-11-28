@@ -23,7 +23,7 @@ config/leniewer.js         app config: local Orthanc through the dev proxy at /p
 docker/                    Orthanc with DICOMweb for development
 scripts/link-ohif.mjs      links our packages into the OHIF workspace and pluginConfig
 tests/perf/                Playwright performance smoke tests with budgets
-tests/fixtures/            synthetic CT generator (no real patient data)
+tests/fixtures/            synthetic CT, MG, CR and MR generators (no real patient data)
 samples/                   manifest, sources and licences of public de-identified sample studies
 ```
 
@@ -45,6 +45,8 @@ pnpm orthanc:up         # Orthanc on :8042 with DICOMweb at /dicom-web
 pip install pydicom numpy
 python3 tests/fixtures/generate_ct.py fixtures-out     # prints current/prior StudyInstanceUIDs
 pnpm data:load fixtures-out
+python3 tests/fixtures/generate_hanging.py fixtures-hp  # mammography, chest X-ray, MR (hanging protocols)
+pnpm data:load fixtures-hp
 
 pnpm dev                # http://localhost:3000
 ```
