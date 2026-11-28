@@ -3,6 +3,7 @@ import { useSystem, useToolbar } from '@ohif/core';
 import { Icon, Menu, MenuContent, MenuItem, MenuTrigger, Tip } from '../ui';
 import { LENIEWER_GROUPS } from './toolbarButtons';
 import { SHORT_LABELS, SHORTCUTS } from './labels';
+import { LayoutPicker } from './LayoutPicker';
 
 const SIMPLE_TYPES = new Set(['ohif.toolButton']);
 
@@ -130,7 +131,8 @@ function Group({ id, label, fold = 0 }) {
               />
             );
           }
-          // Menus and pickers keep their own component (layout grid, presets).
+          if (itemId === 'Layout') return <LayoutPicker key={itemId} />;
+          // Other menus and pickers keep their own component (W/L presets).
           return (
             <div key={itemId} className="flex h-[46px] items-center">
               <Component

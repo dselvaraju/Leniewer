@@ -1,13 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HangingProtocolService } from '@ohif/core';
-// Engine layout plumbing only (resizable panels); Phase 2 of the Darkroom plan
-// replaces it with Leniewer's own series tray and inspector.
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@ohif/ui-next';
 import { preserveQueryParameters } from '@ohif/app';
-// Not part of extension-default's public index; pinned via the OHIF submodule.
-import SidePanelWithServices from '@ohif/extension-default/src/Components/SidePanelWithServices';
-import useResizablePanels from '@ohif/extension-default/src/ViewerLayout/ResizablePanelsHook';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -16,21 +10,103 @@ import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
-import { Button, LoadingScreen, RoomLightMenu, Tip } from '../ui';
+import { Button, Icon, LoadingScreen, RoomLightMenu, Tip } from '../ui';
+import { SeriesTray } from './SeriesTray';
+import { Inspector, useLeniewerPanels } from './Inspector';
+import { CommandPalette } from './CommandPalette';
 import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
 const TOOLBAR_H = 66;
 const STATUS_H = 24;
-const handleClass = 'bg-border w-px';
+const TRAY_W = { min: 200, max: 420, compact: 92, initial: 248 };
+const INSPECTOR_W = { min: 260, max: 520, initial: 320 };
+const LAYOUT_KEY = 'leniewer.layout.v1';
+
+type SideState = { trayW: number; trayCompact: boolean; inspectorW: number; inspectorOpen: boolean | null };
+
+function readSides(): Partial<SideState> {
+  try {
+    return JSON.parse(window.localStorage.getItem(LAYOUT_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** Remembered per workstation: tray width and compact mode, inspector width and visibility. */
+function useSides(inspectorDefaultOpen: boolean) {
+  const [sides, setSides] = useState<SideState>(() => {
+    const r = readSides();
+    return {
+      trayW: r.trayW ?? TRAY_W.initial,
+      trayCompact: r.trayCompact ?? false,
+      inspectorW: r.inspectorW ?? INSPECTOR_W.initial,
+      inspectorOpen: r.inspectorOpen ?? null,
+    };
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(sides));
+    } catch {
+      // Not remembered in private windows.
+    }
+  }, [sides]);
+  const update = (patch: Partial<SideState>) => setSides(s => ({ ...s, ...patch }));
+  return { ...sides, inspectorOpen: sides.inspectorOpen ?? inspectorDefaultOpen, update };
+}
+
+/** Drag handle on a side column's inner edge; keyboard arrows resize too. */
+function Grip({ width, min, max, side, onChange, label }) {
+  const [dragging, setDragging] = useState(false);
+  const start = useRef<{ x: number; w: number } | null>(null);
+  const clamp = (w: number) => Math.max(min, Math.min(max, w));
+  return (
+    <div
+      className="lw-side-grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={width}
+      tabIndex={0}
+      data-dragging={dragging}
+      onPointerDown={e => {
+        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        start.current = { x: e.clientX, w: width };
+        setDragging(true);
+      }}
+      onPointerMove={e => {
+        if (!start.current) return;
+        const dx = e.clientX - start.current.x;
+        onChange(clamp(start.current.w + (side === 'left' ? dx : -dx)));
+      }}
+      onPointerUp={() => {
+        start.current = null;
+        setDragging(false);
+        // Viewports re-measure on window resize.
+        window.dispatchEvent(new Event('resize'));
+      }}
+      onKeyDown={e => {
+        const step = e.shiftKey ? 40 : 10;
+        const grow = side === 'left' ? 'ArrowRight' : 'ArrowLeft';
+        const shrink = side === 'left' ? 'ArrowLeft' : 'ArrowRight';
+        if (e.key === grow) onChange(clamp(width + step));
+        else if (e.key === shrink) onChange(clamp(width - step));
+      }}
+    />
+  );
+}
 
 /**
  * Leniewer reading layout.
  *
- *   ┌ logo │ worklist │ patient + study banner ............ │ undo redo │ prefs ┐
- *   ├ Navigate │ Image │ Measure │ Annotate │ Views │ Compare (labelled ribbon) ┤
- *   │ series │                viewport grid                     │ panels │
- *   └ data source · load progress · timings ........... regulatory label ┘
+ *   ┌ logo │ worklist │ patient + study banner ...... │ undo redo │ ⌘K │ room │ settings ┐
+ *   ├ Navigate │ Image │ Measure │ Annotate │ Views │ Compare (labelled ribbon)         ┤
+ *   │ series tray │               viewport grid                  │ inspector (findings) │
+ *   └ data source · load progress · timings ................... regulatory label ┘
+ *
+ * Every piece is Leniewer's own (Darkroom): no engine panels, strips or modals.
  */
 function LeniewerLayout({
   extensionManager,
@@ -38,14 +114,7 @@ function LeniewerLayout({
   commandsManager,
   viewports,
   ViewportGridComp,
-  leftPanelClosed = false,
   rightPanelClosed = true,
-  leftPanelResizable = true,
-  rightPanelResizable = true,
-  leftPanelInitialExpandedWidth,
-  rightPanelInitialExpandedWidth,
-  leftPanelMinimumExpandedWidth,
-  rightPanelMinimumExpandedWidth,
 }: withAppTypes) {
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
@@ -53,32 +122,28 @@ function LeniewerLayout({
   const banner = useStudyBanner(servicesManager);
 
   const [loading, setLoading] = useState(true);
-  const hasPanels = useCallback(side => !!panelService.getPanels(side).length, [panelService]);
-  const [hasLeftPanels, setHasLeftPanels] = useState(hasPanels('left'));
-  const [hasRightPanels, setHasRightPanels] = useState(hasPanels('right'));
-  const [leftClosed, setLeftClosed] = useState(leftPanelClosed);
-  const [rightClosed, setRightClosed] = useState(rightPanelClosed);
+  const sides = useSides(!rightPanelClosed);
+  const [inspectorTab, setInspectorTab] = useState('findings');
+  const leniewerPanels = useLeniewerPanels(servicesManager);
+  const trayWidth = sides.trayCompact ? TRAY_W.compact : sides.trayW;
 
-  const [
-    leftPanelProps,
-    rightPanelProps,
-    resizablePanelGroupProps,
-    resizableLeftPanelProps,
-    resizableViewportGridPanelProps,
-    resizableRightPanelProps,
-    onHandleDragging,
-  ] = useResizablePanels(
-    leftPanelClosed,
-    setLeftClosed,
-    rightPanelClosed,
-    setRightClosed,
-    hasLeftPanels,
-    hasRightPanels,
-    leftPanelInitialExpandedWidth,
-    rightPanelInitialExpandedWidth,
-    leftPanelMinimumExpandedWidth,
-    rightPanelMinimumExpandedWidth
-  );
+  // Viewports re-measure when a side column opens, closes or changes mode.
+  useEffect(() => {
+    const t = window.setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
+    return () => window.clearTimeout(t);
+  }, [sides.trayCompact, sides.inspectorOpen]);
+
+  // Anything that activates a Leniewer panel (for example the key image tool)
+  // opens the inspector on that tab.
+  useEffect(() => {
+    const { unsubscribe } = panelService.subscribe(panelService.EVENTS.ACTIVATE_PANEL, ({ panelId }) => {
+      if (typeof panelId === 'string' && panelId.startsWith('@leniewer/')) {
+        setInspectorTab(panelId);
+        sides.update({ inspectorOpen: true });
+      }
+    });
+    return unsubscribe;
+  }, [panelService]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     document.body.classList.add('bg-background', 'overflow-hidden');
@@ -92,16 +157,6 @@ function LeniewerLayout({
     );
     return unsubscribe;
   }, [hangingProtocolService]);
-
-  useEffect(() => {
-    const { unsubscribe } = panelService.subscribe(panelService.EVENTS.PANELS_CHANGED, ({ options }) => {
-      setHasLeftPanels(hasPanels('left'));
-      setHasRightPanels(hasPanels('right'));
-      if (options?.leftPanelClosed !== undefined) setLeftClosed(options.leftPanelClosed);
-      if (options?.rightPanelClosed !== undefined) setRightClosed(options.rightPanelClosed);
-    });
-    return unsubscribe;
-  }, [panelService, hasPanels]);
 
   const viewportComponents = viewports.map(vc => {
     const entry = extensionManager.getModuleEntry(vc.namespace);
@@ -157,6 +212,15 @@ function LeniewerLayout({
         <Tip content={<>Redo<kbd className="lw-kbd">Ctrl Y</kbd></>}>
           <Button size="icon" icon="redo" aria-label="Redo" onClick={() => commandsManager.run('redo')} />
         </Tip>
+        <Tip content={<>Search tools and commands<kbd className="lw-kbd">Ctrl K</kbd></>}>
+          <Button
+            size="icon"
+            icon="search"
+            aria-label="Search tools and commands"
+            data-cy="lw-open-command-palette"
+            onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
+          />
+        </Tip>
         <RoomLightMenu />
         <SettingsMenu />
       </header>
@@ -176,39 +240,103 @@ function LeniewerLayout({
         style={{ height: `calc(100vh - ${HEADER_H + TOOLBAR_H + STATUS_H}px)` }}
       >
         {loading && <LoadingScreen />}
-        <ResizablePanelGroup {...resizablePanelGroupProps}>
-          {hasLeftPanels && (
-            <>
-              <ResizablePanel {...resizableLeftPanelProps}>
-                <SidePanelWithServices side="left" isExpanded={!leftClosed} servicesManager={servicesManager} {...leftPanelProps} />
-              </ResizablePanel>
-              <ResizableHandle onDragging={onHandleDragging} disabled={!leftPanelResizable} className={handleClass} />
-            </>
+        <div className="lw-side lw-side--left" style={{ width: trayWidth }}>
+          <SeriesTray
+            servicesManager={servicesManager}
+            commandsManager={commandsManager}
+            extensionManager={extensionManager}
+            compact={sides.trayCompact}
+            onToggleCompact={() => sides.update({ trayCompact: !sides.trayCompact })}
+          />
+          {!sides.trayCompact && (
+            <Grip
+              width={sides.trayW}
+              min={TRAY_W.min}
+              max={TRAY_W.max}
+              side="left"
+              label="Resize series tray"
+              onChange={w => sides.update({ trayW: w })}
+            />
           )}
-          <ResizablePanel {...resizableViewportGridPanelProps}>
-            <div
-              className="bg-background relative flex h-full flex-1 items-center justify-center overflow-hidden"
-              onMouseEnter={() => (document.activeElement as HTMLElement)?.blur()}
-            >
-              <ViewportGridComp
-                servicesManager={servicesManager}
-                viewportComponents={viewportComponents}
-                commandsManager={commandsManager}
-              />
-            </div>
-          </ResizablePanel>
-          {hasRightPanels && (
-            <>
-              <ResizableHandle onDragging={onHandleDragging} disabled={!rightPanelResizable} className={handleClass} />
-              <ResizablePanel {...resizableRightPanelProps}>
-                <SidePanelWithServices side="right" isExpanded={!rightClosed} servicesManager={servicesManager} {...rightPanelProps} />
-              </ResizablePanel>
-            </>
-          )}
-        </ResizablePanelGroup>
+        </div>
+        <div
+          className="bg-background relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
+          onMouseEnter={() => (document.activeElement as HTMLElement)?.blur()}
+        >
+          <ViewportGridComp
+            servicesManager={servicesManager}
+            viewportComponents={viewportComponents}
+            commandsManager={commandsManager}
+          />
+        </div>
+        {sides.inspectorOpen ? (
+          <div className="lw-side lw-side--right" style={{ width: sides.inspectorW }}>
+            <Grip
+              width={sides.inspectorW}
+              min={INSPECTOR_W.min}
+              max={INSPECTOR_W.max}
+              side="right"
+              label="Resize inspector"
+              onChange={w => sides.update({ inspectorW: w })}
+            />
+            <Inspector
+              servicesManager={servicesManager}
+              commandsManager={commandsManager}
+              extensionManager={extensionManager}
+              tab={inspectorTab}
+              setTab={setInspectorTab}
+              onClose={() => sides.update({ inspectorOpen: false })}
+            />
+          </div>
+        ) : (
+          <nav className="lw-rail" aria-label="Inspector" data-cy="lw-inspector-rail">
+            {[{ id: 'findings', icon: 'findings', label: 'Findings' }, ...leniewerPanels.map(p => ({ id: p.id, icon: p.iconName, label: p.label || p.iconLabel || p.name }))].map(
+              t => (
+                <Tip key={t.id} content={t.label} side="left">
+                  <Button
+                    size="icon"
+                    aria-label={`Open ${t.label}`}
+                    data-cy={t.id === 'findings' ? 'lw-rail-findings' : `${t.id.split('.').pop()}-btn`}
+                    onClick={() => {
+                      setInspectorTab(t.id);
+                      sides.update({ inspectorOpen: true });
+                    }}
+                  >
+                    <Icon name={t.icon} size={18} />
+                  </Button>
+                </Tip>
+              )
+            )}
+          </nav>
+        )}
       </div>
 
       <ViewportMenu />
+      <CommandPalette
+        servicesManager={servicesManager}
+        commandsManager={commandsManager}
+        extras={[
+          {
+            id: 'tray',
+            group: 'Workspace',
+            label: sides.trayCompact ? 'Show series names' : 'Series thumbnails only',
+            icon: 'panel-left',
+            keywords: 'series tray thumbnails collapse expand',
+            run: () => sides.update({ trayCompact: !sides.trayCompact }),
+          },
+          {
+            id: 'inspector',
+            group: 'Workspace',
+            label: sides.inspectorOpen ? 'Hide inspector' : 'Show findings',
+            icon: 'panel-right',
+            keywords: 'inspector findings measurements panel',
+            run: () => sides.update({ inspectorOpen: !sides.inspectorOpen }),
+          },
+          ...(appConfig.showStudyList || appConfig.leniewer?.worklist
+            ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]
+            : []),
+        ]}
+      />
       <StatusBar
         dataSourceName={dataSourceName}
         regulatoryLabel={appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}

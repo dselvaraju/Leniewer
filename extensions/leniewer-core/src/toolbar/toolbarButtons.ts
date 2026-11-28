@@ -70,6 +70,13 @@ export const leniewerToolbarButtons = [
 export const leniewerToolbarSections = {
   // OHIF's own primary section stays empty; the palette renders the groups.
   primary: [],
+  // Engine viewport corners: Leniewer's ribbon, right-click menu and overlays
+  // cover orientation, W/L, data overlays and tracking. Kept: the load badge
+  // for SEG/RT/SR series and the navigation arrows they need, and the
+  // rendering controls (colour bar, opacity) that only appear on fused views.
+  'viewportActionMenu.topLeft': [],
+  'viewportActionMenu.topRight': ['modalityLoadBadge', 'navigationComponent'],
+  'viewportActionMenu.bottomLeft': [],
   'leniewer.navigate': ['WindowLevel', 'leniewer.wlPresets', 'Zoom', 'Pan', 'StackScroll', 'Magnify', 'Reset'],
   // 3D rotate is the default left-click tool inside 3D views, so it needs no button.
   'leniewer.image': ['invert', 'rotate-right', 'flipHorizontal', 'Cine', 'Capture'],
