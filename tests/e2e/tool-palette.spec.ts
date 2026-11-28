@@ -77,3 +77,46 @@ for (const width of [1600, 1366]) {
     await expect(tool(page, 'leniewer.measure.more')).toContainText('Probe');
   });
 }
+
+test('right-click on the image opens the tool menu; right-drag still zooms', async ({ page }) => {
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible({ timeout: 30_000 });
+  await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, {
+    timeout: 30_000,
+  });
+  const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const menu = page.locator('[data-cy=leniewer-viewport-menu]');
+
+  await page.mouse.click(cx, cy, { button: 'right' });
+  await expect(menu).toBeVisible();
+  for (const text of ['W/L', 'Soft tissue', 'Length', 'Invert', 'MPR', 'Fusion']) {
+    await expect(menu.getByText(text, { exact: true })).toBeVisible();
+  }
+  // Enabled items read at full strength; only disabled ones (MIP on a stack) are dimmed
+  const opacity = (id: string) =>
+    page.locator(`[data-cy="menu-${id}"]`).evaluate(el => Number(getComputedStyle(el).opacity));
+  expect(await opacity('Zoom')).toBe(1);
+  expect(await opacity('leniewer.mip')).toBeLessThan(0.6);
+  const color = (id: string) => page.locator(`[data-cy="menu-${id}"]`).evaluate(el => getComputedStyle(el).color);
+  expect(await color('Pan')).not.toBe(await color('leniewer.mip'));
+  await page.locator('[data-cy="menu-Length"]').click();
+  await expect(menu).toHaveCount(0);
+  await expect(tool(page, 'Length')).toHaveAttribute('data-active', 'true');
+
+  // Keyboard: Escape closes
+  await page.mouse.click(cx, cy, { button: 'right' });
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+
+  // A right-drag is a zoom, not a click: no menu
+  await page.mouse.move(cx, cy);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(cx, cy - 60, { steps: 6 });
+  await page.mouse.up({ button: 'right' });
+  // Give any late contextmenu/click handler time to (wrongly) open the menu
+  await page.waitForTimeout(600);
+  await expect(menu).toHaveCount(0);
+});

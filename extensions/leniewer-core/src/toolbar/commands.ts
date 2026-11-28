@@ -1,4 +1,5 @@
 import { Enums } from '@cornerstonejs/core';
+import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
 /**
  * Leniewer viewing commands that OHIF does not expose as one-click actions.
@@ -14,6 +15,35 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
   };
 
   return {
+    /**
+     * Right-click (without drag) on a viewport. On an annotation it keeps the
+     * annotation menu; anywhere else it opens the Leniewer tool menu there.
+     */
+    leniewerViewportRightClick: ({ nearbyToolData, event }: any = {}) => {
+      if (nearbyToolData) {
+        commandsManager.runCommand('showCornerstoneContextMenu', {
+          requireNearbyToolData: true,
+          menuId: 'measurementsContextMenu',
+          nearbyToolData,
+          event,
+        });
+        return;
+      }
+      const mouse = event?.detail?.event;
+      const viewportId = event?.detail?.viewportId;
+      if (!mouse || !viewportId) return;
+      // Right-drag is zoom: open only for a press and release without movement.
+      whenRightClickReleased(() => {
+        const { viewportGridService } = servicesManager.services;
+        if (viewportGridService.getActiveViewportId() !== viewportId) {
+          viewportGridService.setActiveViewportId(viewportId);
+        }
+        viewportMenuStore.open({ x: mouse.clientX, y: mouse.clientY, viewportId });
+      });
+    },
+
+    leniewerCloseViewportMenu: () => viewportMenuStore.close(),
+
     /** Toggle MIP with a thick slab on the active volume (MPR) view. */
     leniewerToggleMip: ({ slabThickness = 20 } = {}) => {
       const { viewport } = activeViewport();

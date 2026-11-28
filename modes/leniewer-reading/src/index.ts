@@ -40,9 +40,20 @@ function onModeEnter(this: any, args: withAppTypes) {
   // firstImageMs covers everything the radiologist waits for.
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
-  // Mode scope (reset on every mode enter): Leniewer corner overlays and fused-layer badge.
+  // Mode scope (reset on every mode enter): Leniewer corner overlays, fused-layer
+  // badge and the right-click tool menu.
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
+    // Right-click opens the Leniewer tool menu (annotation menu on annotations);
+    // left-click anywhere closes it.
+    cornerstoneViewportClickCommands: {
+      button1: { $set: ['closeContextMenu', 'leniewerCloseViewportMenu'] },
+      // requireNearbyToolData only makes OHIF look up annotations under the
+      // pointer; the command handles both cases (annotation menu or tool menu).
+      button3: {
+        $set: [{ commandName: 'leniewerViewportRightClick', commandOptions: { requireNearbyToolData: true } }],
+      },
+    },
   });
 }
 

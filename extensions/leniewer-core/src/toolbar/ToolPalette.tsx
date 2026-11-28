@@ -11,41 +11,9 @@ import {
   TooltipTrigger,
 } from '@ohif/ui-next';
 import { LENIEWER_GROUPS } from './toolbarButtons';
+import { SHORT_LABELS, SHORTCUTS } from './labels';
 
 const SIMPLE_TYPES = new Set(['ohif.toolButton']);
-
-/** Short, radiology-standard names for the ribbon (OHIF's are long or generic). */
-const SHORT_LABELS: Record<string, string> = {
-  WindowLevel: 'W/L',
-  StackScroll: 'Scroll',
-  'rotate-right': 'Rotate',
-  flipHorizontal: 'Flip',
-  invert: 'Invert',
-  EllipticalROI: 'Ellipse',
-  RectangleROI: 'Rectangle',
-  CircleROI: 'Circle',
-  PlanarFreehandROI: 'Freehand',
-  Bidirectional: 'Long/short',
-  CobbAngle: 'Cobb',
-  ArrowAnnotate: 'Arrow',
-  CalibrationLine: 'Calibrate',
-  TagBrowser: 'DICOM tags',
-  ImageSliceSync: 'Sync',
-  ReferenceLines: 'Ref lines',
-  ImageOverlayViewer: 'Overlays',
-  Crosshairs: 'Crosshair',
-  TrackballRotate: 'Rotate 3D',
-};
-
-/** Keyboard shortcuts shown in tooltips (OHIF default hotkeys). */
-const SHORTCUTS: Record<string, string> = {
-  Zoom: 'Z',
-  'rotate-right': 'R',
-  flipHorizontal: 'H',
-  invert: 'I',
-  Cine: 'C',
-  Reset: 'Space',
-};
 
 function LabelledButton({ id, icon, label, tooltip, isActive, disabled, disabledText, className, onPress }) {
   // OHIF toggles report state through a class: '!text-primary' when on.

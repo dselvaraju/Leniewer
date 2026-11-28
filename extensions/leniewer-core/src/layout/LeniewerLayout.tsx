@@ -20,6 +20,7 @@ import { PatientBanner } from './PatientBanner';
 import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
+import { ViewportMenu } from '../contextMenu/ViewportMenu';
 
 const HEADER_H = 48;
 const TOOLBAR_H = 66;
@@ -209,6 +210,7 @@ function LeniewerLayout({
         </ResizablePanelGroup>
       </div>
 
+      <ViewportMenu />
       <StatusBar
         dataSourceName={dataSourceName}
         regulatoryLabel={appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}
