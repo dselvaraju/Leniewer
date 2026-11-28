@@ -63,5 +63,12 @@ window.config = {
         omitQuotationForMultipartRequest: true,
       },
     },
+    // Files the user opens from their own computer ("Open local files", drag and
+    // drop, /local). Read in the browser only; never uploaded.
+    {
+      namespace: '@ohif/extension-default.dataSourcesModule.dicomlocal',
+      sourceName: 'dicomlocal',
+      configuration: { friendlyName: 'Local files', name: 'dicomlocal' },
+    },
   ],
 };

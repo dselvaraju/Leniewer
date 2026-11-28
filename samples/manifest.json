@@ -1,0 +1,226 @@
+{
+  "_comment": "Public, de-identified sample studies. Fetched by scripts/fetch-samples.py from the NCI Imaging Data Commons bucket (source.bucket/source.prefix); never committed. demo.z keeps only that table-position slab (mm) in the hosted demo. Sources, licenses and citations: samples/README.md",
+  "collections": {
+    "ACRIN-NSCLC-FDG-PET": {
+      "name": "ACRIN 6668 / RTOG 0235 (ACRIN-NSCLC-FDG-PET)",
+      "doi": "https://doi.org/10.7937/tcia.2019.30ilqfcl",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/"
+    },
+    "ReMIND": {
+      "name": "ReMIND: The Brain Resection Multimodal Imaging Database",
+      "doi": "https://doi.org/10.7937/3rag-d070",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "COVID-19-NY-SBU": {
+      "name": "Stony Brook University COVID-19 Positive Cases (COVID-19-NY-SBU)",
+      "doi": "https://doi.org/10.7937/tcia.bbag-2923",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "CMB-LCA": {
+      "name": "Cancer Moonshot Biobank - Lung Cancer Collection (CMB-LCA)",
+      "doi": "https://doi.org/10.7937/3cx3-s132",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+    },
+    "CMMD": {
+      "name": "The Chinese Mammography Database (CMMD)",
+      "doi": "https://doi.org/10.7937/tcia.eqde-4b16",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  },
+  "series": [
+    {
+      "id": "chest-cr",
+      "title": "Chest X-ray (CR)",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "CR",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.182164692508660719110608717013",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.163047059794023520412257934872",
+      "instances": 1,
+      "sizeMB": 15.7,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "e4df42f0-c450-45e1-97e1-117eb53691ca"
+      }
+    },
+    {
+      "id": "chest-ct",
+      "title": "Chest CT with contrast (diagnostic)",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "CT",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.994674482873894353541555452715",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.309760227281981311902037572875",
+      "instances": 109,
+      "sizeMB": 57.5,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "14d65dde-3487-441d-8786-75b3e4a28f72"
+      }
+    },
+    {
+      "id": "petct-ct-current",
+      "title": "PET/CT follow-up: CT",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "CT",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.740750314460464803393314950185",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.351209569141691151321014978839",
+      "instances": 239,
+      "sizeMB": 126.3,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "70784afb-944d-41b4-86bc-0d11076b6992"
+      },
+      "demo": {
+        "z": [
+          -620,
+          -230
+        ]
+      }
+    },
+    {
+      "id": "petct-pt-current",
+      "title": "PET/CT follow-up: PET (attenuation corrected)",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "PT",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.740750314460464803393314950185",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.215508944325261011476476736208",
+      "instances": 239,
+      "sizeMB": 9.4,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "42a40f3c-484d-45bb-ad4e-cda0cbe766c4"
+      },
+      "demo": {
+        "z": [
+          -620,
+          -230
+        ]
+      }
+    },
+    {
+      "id": "petct-ct-prior",
+      "title": "PET/CT baseline: CT",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "CT",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.262394308741976679007320486646",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.504948605735687193505752491141",
+      "instances": 239,
+      "sizeMB": 126.3,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "31963532-e5e4-49f9-bda0-666603b691b3"
+      },
+      "demo": {
+        "z": [
+          -600,
+          -240
+        ]
+      }
+    },
+    {
+      "id": "petct-pt-prior",
+      "title": "PET/CT baseline: PET (attenuation corrected)",
+      "collection": "ACRIN-NSCLC-FDG-PET",
+      "patientId": "ACRIN-NSCLC-FDG-PET-028",
+      "modality": "PT",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.262394308741976679007320486646",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.7009.2403.191183689483501675446704953816",
+      "instances": 239,
+      "sizeMB": 9.4,
+      "source": {
+        "bucket": "idc-open-data-two",
+        "prefix": "88c862d9-5216-49b5-abcf-f90a69aa0054"
+      },
+      "demo": {
+        "z": [
+          -600,
+          -240
+        ]
+      }
+    },
+    {
+      "id": "brain-mr-t1post",
+      "title": "Brain MR pre-op: 3D T1 post-contrast",
+      "collection": "ReMIND",
+      "patientId": "ReMIND-046",
+      "modality": "MR",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.89707939807226409725079571255260879294",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.278563082964337530740012226771036861787",
+      "instances": 192,
+      "sizeMB": 21.7,
+      "source": {
+        "bucket": "idc-open-data",
+        "prefix": "7c0dc91e-9e1c-419b-b5af-aabc0ed4bea1"
+      }
+    },
+    {
+      "id": "brain-mr-flair",
+      "title": "Brain MR pre-op: T2 FLAIR",
+      "collection": "ReMIND",
+      "patientId": "ReMIND-046",
+      "modality": "MR",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.89707939807226409725079571255260879294",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.311950293504700714357757329753180031676",
+      "instances": 34,
+      "sizeMB": 6.2,
+      "source": {
+        "bucket": "idc-open-data",
+        "prefix": "74456fd1-1244-4b6e-b0c5-8baa299c00e7"
+      }
+    },
+    {
+      "id": "chest-dx",
+      "title": "Chest X-ray (DX, portable AP)",
+      "collection": "COVID-19-NY-SBU",
+      "patientId": "A670367",
+      "modality": "DX",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.99.1071.25477902715127774489195910377784",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.99.1071.12817047762594965088916642605067",
+      "instances": 1,
+      "sizeMB": 10.7,
+      "source": {
+        "bucket": "idc-open-data",
+        "prefix": "de6e63b5-ef02-4b6b-90c7-c7c478df48c7"
+      }
+    },
+    {
+      "id": "chest-us",
+      "title": "Chest ultrasound (thoracentesis guidance)",
+      "collection": "CMB-LCA",
+      "patientId": "MSB-06433",
+      "modality": "US",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.264344986974798429982015033806575738045",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.292815029622112450790978260869380719538",
+      "instances": 8,
+      "sizeMB": 6.3,
+      "source": {
+        "bucket": "idc-open-data",
+        "prefix": "7ce131dc-5b0a-47b9-9cf9-4426c19700a0"
+      }
+    },
+    {
+      "id": "breast-mg",
+      "title": "Mammogram (two views)",
+      "collection": "CMMD",
+      "patientId": "D1-0463",
+      "modality": "MG",
+      "studyInstanceUID": "1.3.6.1.4.1.14519.5.2.1.1239.1759.159179264800209648160082559255",
+      "seriesInstanceUID": "1.3.6.1.4.1.14519.5.2.1.1239.1759.302212118735360636844946122932",
+      "instances": 2,
+      "sizeMB": 8.8,
+      "source": {
+        "bucket": "idc-open-data",
+        "prefix": "b8194743-1266-42b1-9a93-63bf0ff0cb29"
+      }
+    }
+  ]
+}
