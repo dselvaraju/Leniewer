@@ -1,7 +1,7 @@
 /**
  * Key images flagged by the reader, per study. Kept on this workstation
- * (localStorage) until they can be saved to the archive as a DICOM Key
- * Object Selection.
+ * (localStorage) and saved to the archive as a DICOM Key Object Selection
+ * on request (see keyImageSync.ts).
  */
 export interface KeyImage {
   imageId: string;
@@ -59,6 +59,11 @@ export const keyImageStore = {
     }
     commit([...items, entry]);
     return true;
+  },
+  /** Adds entries that are not flagged yet (e.g. read from the archive). */
+  add(entries: KeyImage[]) {
+    const fresh = entries.filter(e => !items.some(k => sameImage(k, e)));
+    if (fresh.length) commit([...items, ...fresh]);
   },
   remove(imageId: string) {
     commit(items.filter(k => k.imageId !== imageId));
