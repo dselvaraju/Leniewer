@@ -9,6 +9,9 @@ jobs:
   build-and-perf:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Playwright uses the runner's Chrome; its own browser download is not needed.
+      CHROME_PATH: /usr/bin/google-chrome
     services:
       orthanc:
         image: orthancteam/orthanc:25.12.3
@@ -35,7 +38,7 @@ jobs:
       - name: Generate and load synthetic CT fixtures
         run: |
           pip install pydicom numpy
-          python3 tests/fixtures/generate_ct.py fixtures-out --slices 200 | tee fixtures.txt
+          python3 tests/fixtures/generate_ct.py fixtures-out --slices 200 --mismatch-study | tee fixtures.txt
           scripts/load-dicom.sh fixtures-out
           echo "LENIEWER_CURRENT_STUDY=$(grep current= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           echo "LENIEWER_PRIOR_STUDY=$(grep prior= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
@@ -45,11 +48,12 @@ jobs:
           npx wait-on -t 180000 http://localhost:3000
       - name: Performance smoke test
         env:
-          CHROME_PATH: /usr/bin/google-chrome
           LENIEWER_EXPECTED_IMAGES: '400'
           # Hosted runners have no GPU; these are regression ceilings, not product targets.
           BUDGET_CT_FIRST_IMAGE_MS: '3000'
           BUDGET_CT_FULL_LOAD_MS: '20000'
         run: pnpm test:perf
+      - name: End-to-end flows
+        run: pnpm test:e2e
       - if: failure()
         run: tail -100 dev.log

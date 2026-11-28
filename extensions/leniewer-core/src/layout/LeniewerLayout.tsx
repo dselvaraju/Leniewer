@@ -142,7 +142,7 @@ function LeniewerLayout({
         style={{ height: HEADER_H }}
       >
         <LeniewerLogo />
-        {appConfig.showStudyList && (
+        {(appConfig.showStudyList || appConfig.leniewer?.worklist) && (
           <Button variant="ghost" size="sm" className="text-muted-foreground gap-1" onClick={goToWorklist}>
             <Icons.ChevronLeft className="h-4 w-4" /> Worklist
           </Button>

@@ -3,6 +3,7 @@ import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
 import { installLeniewerTheme } from './theme/leniewerTheme';
+import LeniewerWorklist from './worklist/LeniewerWorklist';
 
 /**
  * Leniewer core extension.
@@ -19,6 +20,24 @@ const leniewerCoreExtension = {
   },
 
   getLayoutTemplateModule,
+
+  /**
+   * `worklist` replaces OHIF's study list with the Leniewer worklist at `/`.
+   * Enable it from the app config: customizationService: ['@leniewer/extension-core.customizationModule.worklist']
+   * together with showStudyList: false (which removes OHIF's own `/` route).
+   */
+  getCustomizationModule: () => [
+    {
+      name: 'worklist',
+      value: {
+        'routes.customRoutes': {
+          routes: {
+            $push: [{ path: '/', private: true, children: LeniewerWorklist }],
+          },
+        },
+      },
+    },
+  ],
 
   getHangingProtocolModule: () => [
     {

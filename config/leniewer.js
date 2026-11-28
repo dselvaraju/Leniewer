@@ -3,12 +3,17 @@
 window.config = {
   name: 'Leniewer',
   routerBasename: null,
-  showStudyList: true,
+  // OHIF's study list is replaced by the Leniewer worklist (customization below).
+  showStudyList: false,
+  customizationService: ['@leniewer/extension-core.customizationModule.worklist'],
   // Leniewer shows its regulatory status in the reading status bar instead of
   // OHIF's investigational-use pop-up.
   investigationalUseDialog: { option: 'never' },
   leniewer: {
     regulatoryLabel: 'Not cleared for diagnostic use',
+    worklist: true,
+    // 'today' | '3d' | '7d' | '30d' | 'all'. Production sites usually want 'today'.
+    worklistDefaultRange: 'all',
   },
   whiteLabeling: {
     createLogoComponentFn: function (React) {
