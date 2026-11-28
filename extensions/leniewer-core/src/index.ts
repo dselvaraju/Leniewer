@@ -18,10 +18,15 @@ import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { keyImageIcon } from './keyImages/icon';
+import { reportIcon } from './report/icon';
+import { ReportPanel } from './report/ReportPanel';
+import { getReportActions } from './report/commands';
+import { startReportImport } from './report/reportSync';
 import { startKeyImageImport } from './keyImages/keyImageSync';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
+let stopReportImport: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -37,6 +42,7 @@ const leniewerCoreExtension = {
     installLeniewerAppShell();
     installPerfTelemetry();
     Icons.addIcon('leniewer-key-image', keyImageIcon);
+    Icons.addIcon('leniewer-report', reportIcon);
     installVoiLutFunctionFix();
   },
 
@@ -50,11 +56,16 @@ const leniewerCoreExtension = {
     hideKeyObjectsFromStudySearch(extensionManager.getActiveDataSource?.()?.[0]);
     stopKeyImageImport?.();
     stopKeyImageImport = startKeyImageImport({ servicesManager });
+    // Reports saved to the archive (SR) by any workstation.
+    stopReportImport?.();
+    stopReportImport = startReportImport();
   },
 
   onModeExit: () => {
     stopKeyImageImport?.();
     stopKeyImageImport = undefined;
+    stopReportImport?.();
+    stopReportImport = undefined;
   },
 
   getLayoutTemplateModule,
@@ -66,6 +77,13 @@ const leniewerCoreExtension = {
       iconLabel: 'Key images',
       label: 'Key images',
       component: KeyImagesPanel,
+    },
+    {
+      name: 'report',
+      iconName: 'leniewer-report',
+      iconLabel: 'Report',
+      label: 'Report',
+      component: ReportPanel,
     },
   ],
 
@@ -160,6 +178,7 @@ const leniewerCoreExtension = {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, extensionManager }),
+      ...getReportActions({ servicesManager, extensionManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),

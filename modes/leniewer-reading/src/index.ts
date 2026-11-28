@@ -24,7 +24,11 @@ export const readingLayout = {
   id: `${LENIEWER_CORE}.layoutTemplateModule.leniewerLayout`,
   props: {
     ...longitudinalInstance.props,
-    rightPanels: [...longitudinalInstance.props.rightPanels, `${LENIEWER_CORE}.panelModule.keyImages`],
+    rightPanels: [
+      ...longitudinalInstance.props.rightPanels,
+      `${LENIEWER_CORE}.panelModule.keyImages`,
+      `${LENIEWER_CORE}.panelModule.report`,
+    ],
     leftPanelClosed: false,
     rightPanelClosed: true,
   },
