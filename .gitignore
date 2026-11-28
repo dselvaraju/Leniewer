@@ -5,3 +5,4 @@ playwright-report/
 *.log
 /fixtures-out/
 demo-dist/
+samples-cache/
