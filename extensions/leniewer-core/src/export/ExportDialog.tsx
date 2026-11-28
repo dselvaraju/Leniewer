@@ -165,7 +165,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
                 data-cy="lw-export-scope"
               />
             </Row>
-            <Row label="De-identify" hint="Removes names, IDs, institution and staff; new UIDs. Series descriptions are kept.">
+            <Row label="De-identify" hint="Removes names, IDs, institution and staff; new UIDs. Descriptions and comments are removed too.">
               <Switch checked={deidentify} onCheckedChange={setDeidentify} aria-label="De-identify" data-cy="lw-export-deidentify" />
             </Row>
             <Row label="Keep dates">

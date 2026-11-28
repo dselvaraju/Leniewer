@@ -88,7 +88,8 @@ export async function exportViewportImage(viewport: any, options: ImageExportOpt
     out.toBlob(b => (b ? resolve(b) : reject(new Error('Could not encode the image'))), type, 0.92)
   );
   const inst: any = (imageId && metaData.get('instance', imageId)) || {};
-  const name = [inst.Modality, inst.StudyDate, inst.SeriesNumber !== undefined ? `se${inst.SeriesNumber}` : '', inst.InstanceNumber ? `im${inst.InstanceNumber}` : '']
+  // The study date only goes in the name when the image carries the study label anyway.
+  const name = [inst.Modality, options.studyLabel ? inst.StudyDate : '', inst.SeriesNumber !== undefined ? `se${inst.SeriesNumber}` : '', inst.InstanceNumber ? `im${inst.InstanceNumber}` : '']
     .filter(Boolean)
     .join('_');
   return { blob, filename: `leniewer_${name || 'image'}.${options.format === 'png' ? 'png' : 'jpg'}` };

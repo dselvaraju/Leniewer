@@ -137,7 +137,9 @@ export async function exportDicomZip(
 
   const first: any = DicomMetadataStore.getStudy(options.studyInstanceUid)?.series?.[0]?.instances?.[0] ?? {};
   const label = options.deidentify ? pseudonym : safe(String(first.PatientID ?? 'study'));
-  const filename = `${label}_${safe(String(first.StudyDate ?? ''))}_${options.seriesInstanceUid ? 'series' : 'study'}.zip`;
+  // A de-identified export carries no date in its name: the name leaves the archive too.
+  const date = options.deidentify ? '' : `_${safe(String(first.StudyDate ?? ''))}`;
+  const filename = `${label}${date}_${options.seriesInstanceUid ? 'series' : 'study'}.zip`;
   return { blob: new Blob(chunks, { type: 'application/zip' }), files: refs.length, filename };
 }
 
