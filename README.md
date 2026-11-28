@@ -13,6 +13,12 @@ project doc: *Cornerstone3D DICOM Viewer: Competitive Plan*.
 **Product rule:** Leniewer must never look like OHIF. OHIF is the engine underneath; every screen
 uses Leniewer's own layout, theme and branding (see `CLAUDE.md`).
 
+Leniewer's design language is **Darkroom**: graphite surfaces with zero hue, one violet accent (Iris),
+Atkinson Hyperlegible type, a scan line instead of spinners, and three room themes (Reading room,
+Clinic, Daylight). Its tokens, icons and components live in `extensions/leniewer-core/src/ui`.
+`pnpm check:no-ohif` (in CI) fails on any import of the engine's UI components in Leniewer code, and
+`tests/e2e/no-ohif.spec.ts` checks every main screen for OHIF's name, cyan, icons and identity.
+
 ## How the repo is laid out
 
 ```

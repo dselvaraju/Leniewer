@@ -4,8 +4,8 @@ import { StudyBanner } from './useStudyBanner';
 const Field = ({ label, value }: { label: string; value: string }) =>
   value ? (
     <div className="flex items-baseline gap-1.5 whitespace-nowrap">
-      <span className="text-muted-foreground text-[10px] uppercase tracking-wider">{label}</span>
-      <span className="text-foreground text-[13px]">{value}</span>
+      <span className="text-muted-foreground text-[12px]">{label}</span>
+      <span className="text-foreground text-[13px] font-medium">{value}</span>
     </div>
   ) : null;
 
@@ -15,16 +15,14 @@ const Field = ({ label, value }: { label: string; value: string }) =>
  */
 export function PatientBanner({ banner }: { banner: StudyBanner }) {
   if (!banner.patientName) {
-    return <div className="text-muted-foreground text-[13px]">Loading study…</div>;
+    return <div className="text-muted-foreground text-[13px]">Opening study…</div>;
   }
   return (
     <div className="flex min-w-0 items-center gap-5 overflow-hidden" data-cy="leniewer-patient-banner">
       {banner.mixedPatients && (
-        <span className="rounded-sm bg-amber-500/20 px-2 py-0.5 text-[11px] font-semibold uppercase text-amber-300">
-          Multiple patients
-        </span>
+        <span className="lw-chip lw-chip--warning font-semibold">Multiple patients</span>
       )}
-      <span className="text-foreground truncate text-[15px] font-semibold">{banner.patientName}</span>
+      <span className="text-foreground truncate text-[17px] font-semibold">{banner.patientName}</span>
       <Field label="MRN" value={banner.patientId} />
       <Field label="DOB" value={[banner.dob, banner.age && `(${banner.age})`].filter(Boolean).join(' ')} />
       <Field label="Sex" value={banner.sex} />
@@ -33,7 +31,7 @@ export function PatientBanner({ banner }: { banner: StudyBanner }) {
       <Field label="Date" value={banner.studyDate} />
       <Field label="Acc" value={banner.accession} />
       {banner.priorsCount > 0 && (
-        <span className="text-primary border-primary/40 rounded-sm border px-1.5 text-[11px]">
+        <span className="lw-chip lw-chip--prior" data-cy="leniewer-prior-chip">
           {banner.priorsCount} prior{banner.priorsCount > 1 ? 's' : ''}
         </span>
       )}

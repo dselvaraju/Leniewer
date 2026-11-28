@@ -16,12 +16,18 @@ export function StatusBar({ dataSourceName, regulatoryLabel }: { dataSourceName:
   return (
     <div className="bg-card border-border text-muted-foreground flex h-6 items-center gap-4 border-t px-3 text-[11px]" data-cy="leniewer-status-bar">
       <span>
-        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" />
+        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--lw-ok)] align-middle" />
         {dataSourceName}
       </span>
-      <span>{perf.imagesLoaded} images loaded</span>
-      {perf.firstImageMs !== null && <span>First image {perf.firstImageMs} ms</span>}
-      <span className="ml-auto text-amber-300/80">{regulatoryLabel}</span>
+      <span>
+        <span className="lw-mono">{perf.imagesLoaded}</span> images loaded
+      </span>
+      {perf.firstImageMs !== null && (
+        <span>
+          First image <span className="lw-mono">{perf.firstImageMs} ms</span>
+        </span>
+      )}
+      <span className="ml-auto text-[var(--lw-warning)]" data-cy="leniewer-regulatory-label">{regulatoryLabel}</span>
     </div>
   );
 }

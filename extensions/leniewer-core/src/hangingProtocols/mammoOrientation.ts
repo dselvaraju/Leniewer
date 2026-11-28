@@ -1,4 +1,5 @@
 import { metaData } from '@cornerstonejs/core';
+import { breastLaterality } from './attributes';
 
 /**
  * Hangs every mammogram chest wall to chest wall: right-breast images with
@@ -23,15 +24,11 @@ export function chestWallIsRight(instance: any): boolean | undefined {
   return undefined;
 }
 
-export function laterality(instance: any): 'R' | 'L' | undefined {
-  const v = String(first(instance?.ImageLaterality ?? instance?.Laterality) ?? '').toUpperCase();
-  return v === 'R' || v === 'L' ? v : undefined;
-}
-
 /** What to do with a mammogram: mirror it, and which edge its chest wall goes to. */
 export function mammoPlacement(instance: any) {
   if (instance?.Modality !== 'MG') return undefined;
-  const lat = laterality(instance);
+  // Same laterality rules as the protocol, so an image hung by its description is also aligned.
+  const lat = breastLaterality({ instance, SeriesDescription: instance?.SeriesDescription });
   if (!lat) return undefined;
   const wantRight = lat === 'R';
   const isRight = chestWallIsRight(instance) ?? wantRight;

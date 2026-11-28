@@ -21,14 +21,6 @@ export const studyKindRule = (kind: string, weight: number) => ({
   constraint: { equals: { value: kind } },
 });
 
-export const hasPriorRule = {
-  id: 'HasPrior',
-  weight: 100,
-  attribute: 'StudyInstanceUID',
-  from: 'prior',
-  constraint: { notNull: true },
-};
-
 export const stackViewport = (id: string, extra: Record<string, unknown> = {}, matchedDisplaySetsIndex = 0) => ({
   viewportOptions: {
     viewportType: 'stack',

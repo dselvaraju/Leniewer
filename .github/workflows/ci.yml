@@ -33,6 +33,8 @@ jobs:
       - run: npm install -g pnpm@12.23.0
       - name: Link Leniewer packages into OHIF and install
         run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
+      - name: Product rule, no OHIF UI in Leniewer code
+        run: pnpm check:no-ohif
       - name: Production build
         run: |
           pnpm build

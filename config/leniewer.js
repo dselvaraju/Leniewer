@@ -14,20 +14,26 @@ window.config = {
     worklist: true,
     // 'today' | '3d' | '7d' | '30d' | 'all'. Production sites usually want 'today'.
     worklistDefaultRange: 'all',
+    // Darkroom room theme for workstations that haven't picked one:
+    // 'reading' (dim reading room), 'clinic' (brighter rooms) or 'daylight'.
+    theme: 'reading',
   },
   whiteLabeling: {
+    // Leniewer mark (frame, L, scan line) and name; used by any engine screen
+    // that still shows a logo.
     createLogoComponentFn: function (React) {
       const h = React.createElement;
       return h(
         'div',
-        { className: 'flex items-center gap-2 select-none', 'aria-label': 'Leniewer' },
+        { className: 'flex items-center gap-2 select-none text-foreground', 'aria-label': 'Leniewer' },
         h(
           'svg',
-          { width: 22, height: 22, viewBox: '0 0 24 24', 'aria-hidden': true },
-          h('rect', { x: 3, y: 3, width: 14, height: 14, rx: 2, fill: 'none', stroke: 'hsl(var(--primary))', strokeWidth: 1.6 }),
-          h('rect', { x: 7, y: 7, width: 14, height: 14, rx: 2, fill: 'hsl(var(--primary) / 0.18)', stroke: 'hsl(var(--primary))', strokeWidth: 1.6 })
+          { width: 22, height: 22, viewBox: '0 0 22 22', 'aria-hidden': true },
+          h('rect', { x: 1.5, y: 1.5, width: 19, height: 19, rx: 5, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }),
+          h('path', { d: 'M7 6v10h8', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75 }),
+          h('path', { d: 'M4 11h14', stroke: 'var(--lw-iris)', strokeWidth: 1.5 })
         ),
-        h('span', { className: 'text-foreground text-[15px] font-semibold tracking-[0.08em]' }, 'LENIEWER')
+        h('span', { className: 'text-[15px] font-semibold' }, 'Leniewer')
       );
     },
   },

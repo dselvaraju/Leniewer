@@ -2,7 +2,7 @@
   "name": "@leniewer/extension-core",
   "version": "0.1.0",
   "private": true,
-  "description": "Leniewer core extension: hanging protocols, performance telemetry and shared commands",
+  "description": "Leniewer core extension: Darkroom UI kit, layout, hanging protocols, performance telemetry and shared commands",
   "license": "UNLICENSED",
   "main": "src/index.ts",
   "module": "src/index.ts",
@@ -18,9 +18,15 @@
     "@ohif/core": "workspace:*",
     "@ohif/extension-cornerstone": "workspace:*",
     "@ohif/extension-default": "workspace:*",
-    "dcmjs": "*"
+    "dcmjs": "*",
+    "react": "*"
   },
   "dependencies": {
-    "@babel/runtime": "7.29.7"
+    "@babel/runtime": "7.29.7",
+    "@fontsource/atkinson-hyperlegible-mono": "5.3.0",
+    "@fontsource/atkinson-hyperlegible-next": "5.3.0",
+    "@radix-ui/react-dialog": "1.1.14",
+    "@radix-ui/react-dropdown-menu": "2.1.15",
+    "@radix-ui/react-tooltip": "1.2.7"
   }
 }

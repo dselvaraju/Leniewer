@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-  Icons,
-} from '@ohif/ui-next';
+import { Icon, Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '../ui';
 import { useSystem } from '@ohif/core';
 
 /** Labelled W/L preset menu for the active viewport's modality. */
@@ -23,32 +16,25 @@ export default function WindowLevelPresets({ label = 'Presets', icon = 'tool-win
   const list = (modality && presets[modality]) || presets.CT || [];
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="text-foreground/80 hover:bg-accent hover:text-foreground flex h-[46px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded px-1"
-          data-cy="leniewer.wlPresets"
-        >
-          <Icons.ByName name={icon} className="h-5 w-5" />
-          <span className="text-[10px] leading-none">{label} ▾</span>
+    <Menu>
+      <MenuTrigger asChild>
+        <button type="button" className="lw-tool" data-cy="leniewer.wlPresets">
+          <Icon name={icon === 'tool-window-level' ? 'presets' : icon} />
+          <span className="lw-tool-label">{label}</span>
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuLabel>{modality ?? 'CT'} presets</DropdownMenuLabel>
+      </MenuTrigger>
+      <MenuContent>
+        <MenuLabel>{modality ?? 'CT'} presets</MenuLabel>
         {list.map((p, i) => (
-          <DropdownMenuItem
+          <MenuItem
             key={p.id}
             onSelect={() => commandsManager.run('setWindowLevelPreset', { presetName: modality ?? 'CT', presetIndex: i })}
+            hint={`W ${p.window} L ${p.level}${i < 9 ? `  ${i + 1}` : ''}`}
           >
-            <span className="w-28">{p.description}</span>
-            <span className="text-muted-foreground ml-auto text-[11px]">
-              W {p.window} / L {p.level}
-              {i < 9 ? `   ${i + 1}` : ''}
-            </span>
-          </DropdownMenuItem>
+            {p.description}
+          </MenuItem>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </MenuContent>
+    </Menu>
   );
 }
