@@ -8,6 +8,7 @@ import { useAppConfig } from '@state';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { DateRange, WorklistStudy, useStudyDetails, useStudySearch } from './useStudySearch';
 import { LocalImportControls } from '../localImport/LocalImport';
+import { pickRelevantPrior } from './relevantPrior';
 
 const { formatDate } = utils;
 
@@ -100,10 +101,11 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     normalizeName(p.patientName) === normalizeName(selected.patientName) &&
     (p.patientBirthDate || '') === (selected.patientBirthDate || '');
 
-  // Default: most recent verified prior pre-selected, like a hanging protocol would.
+  // Default: the most recent verified prior of the same modality pre-selected,
+  // like a hanging protocol would.
   useEffect(() => {
-    const firstVerified = priors.find(isSamePatient);
-    setPriorUids(firstVerified ? [firstVerified.studyInstanceUid] : []);
+    const relevant = pickRelevantPrior(selected, priors, isSamePatient);
+    setPriorUids(relevant ? [relevant.studyInstanceUid] : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priors]);
 
