@@ -36,6 +36,7 @@ let stopKeyImageImport: (() => void) | undefined;
 let stopReportImport: (() => void) | undefined;
 let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
+let stopSegRefresh: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -73,6 +74,19 @@ const leniewerCoreExtension = {
     // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
     stopMammoOrientation?.();
     stopMammoOrientation = installMammoOrientation({ servicesManager });
+    // Re-check the viewport corner chips when a segmentation appears or goes,
+    // so the SEG chip stays on the image after Load.
+    stopSegRefresh?.();
+    {
+      const { segmentationService, toolbarService, viewportGridService } = servicesManager.services;
+      const E = segmentationService?.EVENTS ?? {};
+      const refresh = () =>
+        toolbarService.refreshToolbarState?.({ viewportId: viewportGridService.getActiveViewportId() });
+      const subs = [E.SEGMENTATION_REPRESENTATION_MODIFIED, E.SEGMENTATION_REPRESENTATION_REMOVED, E.SEGMENTATION_ADDED]
+        .filter(Boolean)
+        .map(ev => segmentationService.subscribe(ev, refresh));
+      stopSegRefresh = () => subs.forEach(sub => sub.unsubscribe());
+    }
   },
 
   onModeExit: () => {
@@ -82,6 +96,8 @@ const leniewerCoreExtension = {
     stopReportImport = undefined;
     stopMammoOrientation?.();
     stopMammoOrientation = undefined;
+    stopSegRefresh?.();
+    stopSegRefresh = undefined;
   },
 
   getLayoutTemplateModule,
@@ -166,6 +182,23 @@ const leniewerCoreExtension = {
       evaluate: ({ button }) => {
         const active = servicesManager.services.hangingProtocolService.getActiveProtocol?.();
         return { disabled: false, isActive: active?.protocol?.id === button?.props?.protocolId };
+      },
+    },
+    {
+      // Derived-series chip: on a SEG/RT/SR series, and on any image that shows
+      // a loaded segmentation (after Load the viewport shows the CT, not the SEG).
+      name: 'evaluate.leniewer.derivedBadge',
+      evaluate: ({ viewportId }) => {
+        const { viewportGridService, displaySetService, segmentationService } = servicesManager.services;
+        const uids: string[] = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
+        const derived = uids.some(u => ['SEG', 'RTSTRUCT', 'SR'].includes(displaySetService.getDisplaySetByUID(u)?.Modality));
+        let shown = false;
+        try {
+          shown = (segmentationService.getSegmentationRepresentations?.(viewportId) ?? []).some(r => r?.type !== 'Surface');
+        } catch {
+          shown = false;
+        }
+        return { disabled: !derived && !shown };
       },
     },
     {
