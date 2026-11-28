@@ -1,14 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSystem, hotkeys as hotkeysModule } from '@ohif/core';
-import {
-  Button,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-} from '@ohif/ui-next';
+import { Button, Select, Switch, THEME_LABELS, THEME_NAMES, ThemeName, getLeniewerTheme, setLeniewerTheme } from '../ui';
 import { ShortcutField } from './ShortcutField';
 import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
@@ -47,20 +39,20 @@ const RANGES: { id: DateRangePref | 'site'; label: string }[] = [
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="border-border flex items-center justify-between gap-6 border-b py-3 last:border-b-0">
+    <div className="lw-set-row">
       <div>
-        <div className="text-foreground text-[13px]">{label}</div>
-        {hint && <div className="text-muted-foreground mt-0.5 text-[12px]">{hint}</div>}
+        <div className="lw-set-label">{label}</div>
+        {hint && <div className="lw-set-hint">{hint}</div>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="lw-set-control">{children}</div>
     </div>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="mb-5">
-      <h3 className="text-muted-foreground mb-1 text-[10px] uppercase tracking-[0.14em]">{title}</h3>
+    <section className="lw-set-section">
+      <h3 className="lw-set-title">{title}</h3>
       {children}
     </section>
   );
@@ -75,6 +67,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [draft, setDraft] = useState<LeniewerPrefs>(prefs.get());
   const [language, setLanguage] = useState(i18n.currentLanguage().value);
+  const [room, setRoom] = useState<ThemeName>(getLeniewerTheme());
   const [hotkeys, setHotkeys] = useState<Record<string, { keys: string; label: string }>>({
     ...(hotkeysManager.hotkeyDefinitions ?? {}),
   });
@@ -101,6 +94,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
 
   const save = () => {
     prefs.replace(draft);
+    if (room !== getLeniewerTheme()) setLeniewerTheme(room);
     hotkeysManager.setHotkeys(hotkeys);
     hotkeysModule.stopRecord?.();
     hotkeysModule.unpause?.();
@@ -119,6 +113,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   // Reset only the draft; nothing changes until Save.
   const reset = () => {
     setDraft(prefs.defaults());
+    setRoom(((window as any).config?.leniewer?.theme as ThemeName) ?? 'reading');
     const defaults = {};
     (hotkeysManager.hotkeyDefaults ?? []).forEach(def => {
       defaults[hotkeysManager.generateHash(def)] = def;
@@ -127,9 +122,9 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   };
 
   return (
-    <div className="flex h-[560px] w-[760px] max-w-full flex-col" data-cy="leniewer-settings">
-      <div className="flex min-h-0 flex-1">
-        <nav className="border-border flex w-48 shrink-0 flex-col gap-0.5 border-r pr-3" aria-label="Settings sections">
+    <div className="lw-settings" data-cy="leniewer-settings">
+      <div className="lw-settings-main">
+        <nav className="lw-settings-nav" aria-label="Settings sections">
           {TABS.map(t => (
             <button
               key={t.id}
@@ -138,52 +133,46 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               aria-current={tab === t.id}
               autoFocus={tab === t.id}
               onClick={() => setTab(t.id)}
-              className={[
-                'rounded border-0 px-3 py-2 text-left text-[13px] outline-none ring-0 focus:outline-none focus-visible:bg-accent',
-                tab === t.id ? 'bg-primary/15 text-primary' : 'text-foreground hover:bg-accent',
-              ].join(' ')}
+              className="lw-settings-tab"
             >
               {t.label}
             </button>
           ))}
         </nav>
 
-        <div className="min-h-0 flex-1 overflow-y-auto pl-6 pr-2">
+        <div className="lw-settings-body">
           {tab === 'general' && (
             <>
+              <Section title="Room light">
+                <Row label="Interface brightness" hint="Images always stay on black. Remembered on this workstation.">
+                  <Select
+                    value={room}
+                    onValueChange={v => setRoom(v as ThemeName)}
+                    options={THEME_NAMES.map(n => ({ value: n, label: THEME_LABELS[n].label }))}
+                    aria-label="Room light"
+                    data-cy="settings-room-light"
+                  />
+                </Row>
+              </Section>
               <Section title="Worklist">
                 <Row label="Date range when the worklist opens" hint="Per workstation. Site default comes from the server configuration.">
                   <Select
                     value={draft.worklistRange ?? 'site'}
                     onValueChange={v => setDraft(d => ({ ...d, worklistRange: v === 'site' ? undefined : (v as DateRangePref) }))}
-                  >
-                    <SelectTrigger className="w-44" aria-label="Worklist date range" data-cy="settings-worklist-range">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RANGES.map(r => (
-                        <SelectItem key={r.id} value={r.id}>
-                          {r.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={RANGES.map(r => ({ value: r.id, label: r.label }))}
+                    aria-label="Worklist date range"
+                    data-cy="settings-worklist-range"
+                  />
                 </Row>
               </Section>
               <Section title="Language">
                 <Row label="Interface language" hint="Changing the language reloads the viewer.">
-                  <Select value={language} onValueChange={setLanguage}>
-                    <SelectTrigger className="w-44" aria-label="Language">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {i18n.availableLanguages.map(l => (
-                        <SelectItem key={l.value} value={l.value}>
-                          {l.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Select
+                    value={language}
+                    onValueChange={setLanguage}
+                    options={i18n.availableLanguages.map(l => ({ value: l.value, label: l.label }))}
+                    aria-label="Language"
+                  />
                 </Row>
               </Section>
             </>
@@ -196,6 +185,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                   data-cy="settings-corner-text"
                   checked={draft.cornerText}
                   onCheckedChange={v => setDraft(d => ({ ...d, cornerText: !!v }))}
+                  aria-label="Corner text on images"
                 />
               </Row>
               <Row label="Tool names in the ribbon" hint="Turn off for an icon-only ribbon on small screens.">
@@ -203,6 +193,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                   data-cy="settings-ribbon-labels"
                   checked={draft.ribbonLabels}
                   onCheckedChange={v => setDraft(d => ({ ...d, ribbonLabels: !!v }))}
+                  aria-label="Tool names in the ribbon"
                 />
               </Row>
             </Section>
@@ -210,10 +201,10 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
 
           {tab === 'shortcuts' && (
             <Section title="Keyboard shortcuts">
-              <p className="text-muted-foreground mb-3 text-[12px]">
+              <p className="lw-set-hint lw-set-lead">
                 Click a shortcut and press the new key combination.
               </p>
-              <div className="grid grid-cols-2 gap-x-8" data-cy="settings-shortcuts">
+              <div className="lw-shortcuts" data-cy="settings-shortcuts">
                 {sortedHotkeys.map(([id, def]) => (
                   <ShortcutField
                     key={id}
@@ -229,28 +220,28 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
 
           {tab === 'about' && (
             <div data-cy="settings-about">
-              <div className="mb-5 flex items-center gap-4">
+              <div className="lw-about-id">
                 <LeniewerLogo />
-                <span className="text-muted-foreground text-[13px]">Version {pkg.version}</span>
+                <span className="lw-mono lw-set-hint">Version {pkg.version}</span>
               </div>
-              <div className="border-primary/40 bg-primary/10 text-foreground mb-5 rounded border px-3 py-2 text-[13px]">
+              <div className="lw-about-reg" data-cy="settings-regulatory">
                 {regulatory}. Leniewer has not received FDA clearance or CE marking.
               </div>
               <Section title="This workstation">
                 <Row label="Image archive">
-                  <span className="text-muted-foreground text-[13px]">{dataSource?.friendlyName ?? 'Not connected'}</span>
+                  <span className="lw-set-hint">{dataSource?.friendlyName ?? 'Not connected'}</span>
                 </Row>
                 <Row label="Browser">
-                  <span className="text-muted-foreground block max-w-[300px] truncate text-[12px]" title={navigator.userAgent}>
+                  <span className="lw-set-hint lw-truncate" style={{ display: 'block', maxWidth: 300 }} title={navigator.userAgent}>
                     {navigator.userAgent}
                   </span>
                 </Row>
               </Section>
               <Section title="Open-source components">
-                <p className="text-muted-foreground text-[12px] leading-relaxed">
+                <p className="lw-set-hint">
                   Leniewer uses open-source imaging components. Their licence texts are in{' '}
                   <a
-                    className="text-primary underline-offset-2 hover:underline"
+                    className="lw-link"
                     href={`${(window as any).PUBLIC_URL ?? '/'}THIRD_PARTY_NOTICES.txt`}
                     target="_blank"
                     rel="noreferrer"
@@ -265,15 +256,15 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
         </div>
       </div>
 
-      <div className="border-border mt-4 flex items-center justify-between border-t pt-4">
-        <Button variant="ghost" onClick={reset} data-cy="settings-reset">
+      <div className="lw-dialog-foot">
+        <Button onClick={reset} data-cy="settings-reset">
           Reset to defaults
         </Button>
-        <div className="flex gap-2">
+        <div className="lw-row-gap">
           <Button variant="secondary" onClick={cancel}>
             Cancel
           </Button>
-          <Button onClick={save} data-cy="settings-save">
+          <Button variant="primary" onClick={save} data-cy="settings-save">
             Save
           </Button>
         </div>

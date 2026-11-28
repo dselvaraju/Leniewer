@@ -56,17 +56,15 @@ export function ShortcutField({ label, value, onChange, hotkeys }) {
     hotkeys?.unpause?.();
   };
   return (
-    <div className="border-border flex items-center justify-between gap-3 border-b py-1.5">
-      <span className="text-foreground text-[13px]">{label}</span>
+    <div className="lw-shortcut-row">
+      <span>{label}</span>
       <button
         type="button"
         data-cy="settings-shortcut"
         onClick={start}
         onBlur={stop}
-        className={[
-          'min-w-[84px] rounded border px-2 py-1 text-center font-mono text-[12px]',
-          recording ? 'border-primary bg-primary/15 text-primary' : 'border-border text-foreground hover:bg-accent',
-        ].join(' ')}
+        className="lw-shortcut-key"
+        data-recording={recording}
       >
         {recording ? 'Press keys…' : formatKeys(value) || '—'}
       </button>

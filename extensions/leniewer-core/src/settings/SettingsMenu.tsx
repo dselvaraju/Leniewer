@@ -1,53 +1,73 @@
-import React from 'react';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  Icons,
-  useModal,
-} from '@ohif/ui-next';
+import React, { useSyncExternalStore } from 'react';
+import { Button, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Tip } from '../ui';
 import { SettingsWindow, SettingsTab } from './SettingsWindow';
+
+/** Which Settings tab is open, if any. Anything can open it: menu, palette, shortcut. */
+let openTab: SettingsTab | null = null;
+const listeners = new Set<() => void>();
+const settingsStore = {
+  subscribe: (l: () => void) => {
+    listeners.add(l);
+    return () => {
+      listeners.delete(l);
+    };
+  },
+  get: () => openTab,
+  set: (t: SettingsTab | null) => {
+    openTab = t;
+    listeners.forEach(l => l());
+  },
+};
+
+export function openSettings(tab: SettingsTab = 'general') {
+  settingsStore.set(tab);
+}
 
 /** Opens the Leniewer Settings window on a given tab. */
 export function useOpenSettings() {
-  const { show } = useModal();
-  return (initialTab: SettingsTab = 'general') =>
-    show({
-      title: initialTab === 'about' ? 'About Leniewer' : 'Settings',
-      content: ({ hide }) => <SettingsWindow hide={hide} initialTab={initialTab} />,
-      containerClassName: 'max-w-[820px] p-6',
-    });
+  return openSettings;
+}
+
+/** The Settings window itself; mounted once by the header menu. */
+function SettingsHost() {
+  const tab = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
+  return (
+    <Dialog
+      open={tab !== null}
+      onOpenChange={o => !o && settingsStore.set(null)}
+      title={tab === 'about' ? 'About Leniewer' : 'Settings'}
+      width={820}
+      data-cy="lw-settings-dialog"
+    >
+      {tab !== null && <SettingsWindow key={tab} hide={() => settingsStore.set(null)} initialTab={tab} />}
+    </Dialog>
+  );
 }
 
 /** Header gear: Settings, Keyboard shortcuts, About. */
 export function SettingsMenu() {
-  const open = useOpenSettings();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Settings"
-          data-cy="leniewer-settings-menu"
-          className="text-foreground/90 hover:bg-accent flex h-9 w-9 items-center justify-center rounded"
-        >
-          <Icons.Settings />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem data-cy="open-settings" onSelect={() => open('general')}>
-          Settings…
-        </DropdownMenuItem>
-        <DropdownMenuItem data-cy="open-shortcuts" onSelect={() => open('shortcuts')}>
-          Keyboard shortcuts
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem data-cy="open-about" onSelect={() => open('about')}>
-          About Leniewer
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <Menu>
+        <Tip content="Settings">
+          <MenuTrigger asChild>
+            <Button size="icon" icon="settings" aria-label="Settings" data-cy="leniewer-settings-menu" />
+          </MenuTrigger>
+        </Tip>
+        <MenuContent align="end">
+          <MenuItem icon="settings" data-cy="open-settings" onSelect={() => openSettings('general')}>
+            Settings…
+          </MenuItem>
+          <MenuItem icon="keyboard" data-cy="open-shortcuts" onSelect={() => openSettings('shortcuts')}>
+            Keyboard shortcuts
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon="info" data-cy="open-about" onSelect={() => openSettings('about')}>
+            About Leniewer
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+      <SettingsHost />
+    </>
   );
 }
