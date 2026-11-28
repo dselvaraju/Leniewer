@@ -1,4 +1,4 @@
-import { fusionBadgeItem } from '@leniewer/extension-core/src/overlays/fusionBadge';
+import { leniewerOverlayCustomizations } from '@leniewer/extension-core/src/overlays/cornerOverlays';
 import { id } from './id';
 import longitudinalMode, {
   extensionDependencies as longitudinalDependencies,
@@ -40,9 +40,9 @@ function onModeEnter(this: any, args: withAppTypes) {
   // firstImageMs covers everything the radiologist waits for.
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
-  // Mode scope (reset on every mode enter): name the layers of a fused view.
+  // Mode scope (reset on every mode enter): Leniewer corner overlays and fused-layer badge.
   args.servicesManager.services.customizationService.setCustomizations({
-    'viewportOverlay.topRight': { $push: [fusionBadgeItem] },
+    ...leniewerOverlayCustomizations,
   });
 }
 
