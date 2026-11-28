@@ -20,6 +20,9 @@ import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
+import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
+import FusionControl from './overlays/FusionControl';
+import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
@@ -113,6 +116,9 @@ const leniewerCoreExtension = {
       value: {
         'ui.loadingIndicatorProgress': LoadingScreen,
         'ui.loadingIndicatorTotalPercent': LoadingCount,
+        // Viewport prompts (save findings, load overlays) in the Darkroom kit.
+        'ui.notificationComponent': ViewportPrompt,
+        ...LENIEWER_PROMPT_MESSAGES,
       },
     },
     {
@@ -144,6 +150,8 @@ const leniewerCoreExtension = {
 
   getToolbarModule: ({ servicesManager }) => [
     { name: 'leniewer.wlPresets', defaultComponent: WindowLevelPresets },
+    { name: 'leniewer.derivedBadge', defaultComponent: DerivedSeriesBadge },
+    { name: 'leniewer.fusionControl', defaultComponent: FusionControl },
     {
       // Lit while the active viewport shows a flagged key image.
       name: 'evaluate.leniewer.keyImageActive',

@@ -19,14 +19,14 @@ export const fusionBadgeItem = {
     return (
       <div
         data-cy="leniewer-fusion-badge"
-        className="flex flex-col items-end gap-0.5 text-[11px] leading-tight"
+        className="lw-fusion-badge"
         title="Window/level and the colour bar apply to the overlaid layer"
       >
-        <span className="bg-primary/20 text-primary rounded px-1.5 py-0.5 font-medium">
+        <span className="lw-fusion-badge-tag">
           {top.Modality} on {base.Modality}
         </span>
-        <span className="text-foreground/80">{top.SeriesDescription || top.Modality} (overlay)</span>
-        <span className="text-foreground/60">W/L shown: {top.Modality}</span>
+        <span>{top.SeriesDescription || top.Modality} (overlay)</span>
+        <span className="lw-fusion-badge-dim">W/L shown: {top.Modality}</span>
       </div>
     );
   },

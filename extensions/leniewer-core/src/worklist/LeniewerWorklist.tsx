@@ -52,10 +52,10 @@ const COLUMNS: { label: string; sort?: SortKey; className?: string }[] = [
   { label: 'DOB' },
   { label: 'Study date', sort: 'date' },
   { label: 'Mod', sort: 'modality' },
-  { label: 'Description' },
+  { label: 'Description', className: 'lw-wl-desc' },
   { label: 'Accession' },
-  { label: 'Referring' },
-  { label: 'Images', className: 'lw-wl-num' },
+  { label: 'Referring', className: 'lw-wl-opt' },
+  { label: 'Images', className: 'lw-wl-num lw-wl-opt' },
 ];
 
 function sortStudies(list: WorklistStudy[], key: SortKey, asc: boolean) {
@@ -388,10 +388,10 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                       <td>
                         <span className="lw-wl-mod">{mods(s.modalities)}</span>
                       </td>
-                      <td>{s.description}</td>
+                      <td className="lw-wl-desc" title={s.description}>{s.description}</td>
                       <td className="lw-wl-dim lw-mono lw-nowrap">{s.accession}</td>
-                      <td className="lw-wl-dim">{s.referringPhysicianName}</td>
-                      <td className="lw-wl-dim lw-wl-num lw-mono">{s.instances || ''}</td>
+                      <td className="lw-wl-dim lw-wl-opt">{s.referringPhysicianName}</td>
+                      <td className="lw-wl-dim lw-wl-num lw-mono lw-wl-opt">{s.instances || ''}</td>
                     </tr>
                   );
                 })}
