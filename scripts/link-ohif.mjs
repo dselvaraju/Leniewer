@@ -52,6 +52,17 @@ for (const { dir, key } of kinds) {
   }
 }
 
+// Only Leniewer workflows are offered in the worklist. OHIF's own modes stay
+// installed as packages (we build on them) but are not registered as routes.
+// Set LENIEWER_KEEP_OHIF_MODES=1 to keep them, e.g. to compare behaviour.
+if (!process.env.LENIEWER_KEEP_OHIF_MODES) {
+  const before = pluginConfig.modes.length;
+  pluginConfig.modes = pluginConfig.modes.filter(m => m.packageName.startsWith('@leniewer/'));
+  if (before !== pluginConfig.modes.length) {
+    console.log(`unregistered ${before - pluginConfig.modes.length} OHIF modes from the worklist`);
+  }
+}
+
 fs.writeFileSync(pluginConfigPath, JSON.stringify(pluginConfig, null, 2) + '\n');
 
 const configSrc = path.join(root, 'config');

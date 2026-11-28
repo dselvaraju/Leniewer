@@ -1,6 +1,8 @@
 import { id } from './id';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
+import getLayoutTemplateModule from './layout/LeniewerLayout';
+import { installLeniewerTheme } from './theme/leniewerTheme';
 
 /**
  * Leniewer core extension.
@@ -12,8 +14,11 @@ const leniewerCoreExtension = {
   id,
 
   preRegistration: () => {
+    installLeniewerTheme();
     installPerfTelemetry();
   },
+
+  getLayoutTemplateModule,
 
   getHangingProtocolModule: () => [
     {
