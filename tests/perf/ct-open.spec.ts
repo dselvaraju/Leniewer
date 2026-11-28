@@ -6,22 +6,39 @@ type Perf = {
   imagesLoaded: number;
   lastImageLoadedMs: number | null;
 };
+type Sample = { firstImageMs: number; lastImageLoadedMs: number; imagesLoaded: number };
 
 const current = process.env.LENIEWER_CURRENT_STUDY;
 const prior = process.env.LENIEWER_PRIOR_STUDY;
 const expectedImages = Number(process.env.LENIEWER_EXPECTED_IMAGES ?? 0);
 
+/** Cold loads per build: each in a fresh browser context (empty cache). */
+const SAMPLES = Number(process.env.PERF_SAMPLES ?? 3);
+/**
+ * Modes:
+ *  - default (local): median against the absolute budgets in budgets.ts.
+ *  - PERF_BASELINE_URL set (CI on a PR): the same study is opened alternately on
+ *    the baseline build (main) and on this build, so runner drift hits both
+ *    equally; fails if this build's median is more than PERF_MAX_REGRESSION
+ *    (default 20 %) and more than PERF_MIN_REGRESSION_MS (default 150 ms)
+ *    above the baseline's.
+ *  - PERF_RECORD_ONLY=1 (CI on main): log the numbers, assert nothing.
+ */
+const baselineURL = process.env.PERF_BASELINE_URL;
+const recordOnly = process.env.PERF_RECORD_ONLY === '1';
+const maxRegression = Number(process.env.PERF_MAX_REGRESSION ?? 0.2);
+/** Differences smaller than this never fail: 20 % of a 450 ms load is timer noise. */
+const minRegressionMs = Number(process.env.PERF_MIN_REGRESSION_MS ?? 150);
+
 test.skip(!current || !prior, 'Set LENIEWER_CURRENT_STUDY and LENIEWER_PRIOR_STUDY');
 
-/** Cold loads per run: each in a fresh browser context (empty cache). */
-const SAMPLES = Number(process.env.PERF_SAMPLES ?? 3);
 const median = (xs: number[]) => {
   const v = [...xs].sort((a, b) => a - b);
   const m = Math.floor(v.length / 2);
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 };
 
-async function coldLoad(browser, baseURL: string | undefined): Promise<Perf & { firstImageMs: number }> {
+async function coldLoad(browser, baseURL: string | undefined): Promise<Sample> {
   const context = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 } });
   const page = await context.newPage();
   try {
@@ -38,32 +55,64 @@ async function coldLoad(browser, baseURL: string | undefined): Promise<Perf & { 
         { timeout: 60_000 }
       );
     }
-    return await page.evaluate(() => (window as any).__LENIEWER_PERF__);
+    const p: Perf = await page.evaluate(() => (window as any).__LENIEWER_PERF__);
+    return {
+      firstImageMs: p.firstImageMs ?? Infinity,
+      lastImageLoadedMs: p.lastImageLoadedMs ?? Infinity,
+      imagesLoaded: p.imagesLoaded,
+    };
   } finally {
     await context.close();
   }
 }
 
-// One cold sample on a shared CI runner swings by more than a second, so the
-// gate asserts the median of several cold loads against the same budget.
+function summarise(label: string, runs: Sample[]) {
+  const first = median(runs.map(r => r.firstImageMs));
+  const full = median(runs.map(r => r.lastImageLoadedMs));
+  console.log(
+    `${label}: samples firstImageMs=[${runs.map(r => r.firstImageMs).join(', ')}] ` +
+      `lastImageLoadedMs=[${runs.map(r => r.lastImageLoadedMs).join(', ')}]`
+  );
+  return { first, full, imagesLoaded: runs[runs.length - 1].imagesLoaded };
+}
+
 test('CT current vs prior opens within budget (median of cold loads)', async ({ browser, baseURL }) => {
-  test.setTimeout(60_000 + SAMPLES * 90_000);
-  const runs: Array<Perf & { firstImageMs: number }> = [];
+  const builds = baselineURL ? 2 : 1;
+  test.setTimeout(60_000 + SAMPLES * builds * 90_000);
+
+  const pr: Sample[] = [];
+  const base: Sample[] = [];
   for (let i = 0; i < SAMPLES; i++) {
-    const perf = await coldLoad(browser, baseURL);
-    console.log(
-      `sample ${i + 1}/${SAMPLES}: firstImageMs=${perf.firstImageMs} imagesLoaded=${perf.imagesLoaded} lastImageLoadedMs=${perf.lastImageLoadedMs}`
-    );
-    runs.push(perf);
+    // Alternate which build goes first so neither always gets the warmer slot.
+    if (baselineURL && i % 2 === 0) base.push(await coldLoad(browser, baselineURL));
+    pr.push(await coldLoad(browser, baseURL));
+    if (baselineURL && i % 2 === 1) base.push(await coldLoad(browser, baselineURL));
   }
-  const firstImageMs = median(runs.map(r => r.firstImageMs));
-  const lastImageLoadedMs = median(runs.map(r => r.lastImageLoadedMs ?? Infinity));
+
+  const mine = summarise('this build', pr);
   // Same summary line as before, so CI logs stay greppable
   console.log(
-    `firstImageMs=${firstImageMs} imagesLoaded=${runs[runs.length - 1].imagesLoaded} lastImageLoadedMs=${lastImageLoadedMs} (median of ${SAMPLES})`
+    `firstImageMs=${mine.first} imagesLoaded=${mine.imagesLoaded} lastImageLoadedMs=${mine.full} (median of ${SAMPLES})`
   );
-  expect(firstImageMs).toBeLessThan(budgets.ctFirstImageMs);
+
+  if (recordOnly) return;
+
+  if (baselineURL) {
+    const ref = summarise('baseline (main)', base);
+    const limit = (x: number) => Math.round(Math.max(x * (1 + maxRegression), x + minRegressionMs));
+    console.log(
+      `baseline firstImageMs=${ref.first} lastImageLoadedMs=${ref.full}; ` +
+        `limits ${limit(ref.first)} / ${limit(ref.full)} ms (+${maxRegression * 100}%, at least +${minRegressionMs} ms)`
+    );
+    expect(mine.first, 'median first image vs main on the same runner').toBeLessThanOrEqual(limit(ref.first));
+    if (expectedImages > 0) {
+      expect(mine.full, 'median full load vs main on the same runner').toBeLessThanOrEqual(limit(ref.full));
+    }
+    return;
+  }
+
+  expect(mine.first).toBeLessThan(budgets.ctFirstImageMs);
   if (expectedImages > 0) {
-    expect(lastImageLoadedMs).toBeLessThan(budgets.ctFullLoadMs);
+    expect(mine.full).toBeLessThan(budgets.ctFullLoadMs);
   }
 });
