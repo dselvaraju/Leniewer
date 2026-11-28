@@ -3,7 +3,9 @@ import { isSamePatient as samePatient } from './patientMatch';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
-import { Button, RoomLightMenu, ScanLine, Tip } from '../ui';
+import { Button, Dialog, Icon, RoomLightMenu, ScanLine, Tip } from '../ui';
+import { SettingsMenu } from '../settings/SettingsMenu';
+import { SavedList, deleteList, markOpened, saveList, useOpened, useSavedLists } from './worklistStores';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -34,19 +36,34 @@ const ageAt = (dob: string, at: string) => {
 };
 
 const Chip = ({ active, onClick, children }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-pressed={active}
-    className={`h-7 rounded-full border px-3 text-[12px] transition-colors ${
-      active
-        ? 'border-[var(--lw-iris)] bg-[var(--lw-iris-soft)] text-foreground'
-        : 'border-border text-muted-foreground hover:text-foreground hover:bg-accent'
-    }`}
-  >
+  <button type="button" onClick={onClick} aria-pressed={active} className="lw-filter">
     {children}
   </button>
 );
+
+/** 'CT\\PT' (DICOM multi-value) -> 'CT PT'. */
+const mods = (m?: string) => (m || '').split(/[\\,]/).filter(Boolean).join(' ');
+
+type SortKey = 'date' | 'patient' | 'modality';
+const COLUMNS: { label: string; sort?: SortKey; className?: string }[] = [
+  { label: '', className: 'lw-wl-status-col' },
+  { label: 'Patient', sort: 'patient' },
+  { label: 'MRN' },
+  { label: 'DOB' },
+  { label: 'Study date', sort: 'date' },
+  { label: 'Mod', sort: 'modality' },
+  { label: 'Description' },
+  { label: 'Accession' },
+  { label: 'Referring' },
+  { label: 'Images', className: 'lw-wl-num' },
+];
+
+function sortStudies(list: WorklistStudy[], key: SortKey, asc: boolean) {
+  const val = (s: WorklistStudy) =>
+    key === 'patient' ? (s.patientName || '').toUpperCase() : key === 'modality' ? s.modalities || '' : `${s.date}${s.time}`;
+  const sorted = [...list].sort((a, b) => val(a).localeCompare(val(b)));
+  return asc ? sorted : sorted.reverse();
+}
 
 /**
  * Leniewer worklist: one search box, quick date ranges, modality chips, a dense
@@ -78,7 +95,28 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all'
   );
   const filters = useMemo(() => ({ text, modalities, range }), [text, modalities, range]);
-  const { studies, loading, error, refresh } = useStudySearch(dataSource, filters);
+  const { studies: found, loading, error, refresh } = useStudySearch(dataSource, filters);
+  const opened = useOpened();
+  const savedLists = useSavedLists();
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [activeList, setActiveList] = useState<string | null>(null);
+  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'date', asc: false });
+  const [savingList, setSavingList] = useState(false);
+  const [listName, setListName] = useState('');
+  const studies = useMemo(
+    () => sortStudies(unreadOnly ? found.filter(s => !opened[s.studyInstanceUid]) : found, sort.key, sort.asc),
+    [found, unreadOnly, opened, sort]
+  );
+  const unreadCount = found.filter(s => !opened[s.studyInstanceUid]).length;
+
+  const applyList = (l: SavedList | null) => {
+    setActiveList(l?.id ?? null);
+    setText(l?.text ?? '');
+    setModalities(l?.modalities ?? []);
+    setRange(l?.range ?? prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all');
+    setUnreadOnly(l?.unreadOnly ?? false);
+  };
+  const clearListIfEdited = () => setActiveList(null);
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selected = studies.find(s => s.studyInstanceUid === selectedUid) ?? null;
@@ -121,6 +159,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
 
   const open = (study: WorklistStudy | null, withPriors = priorUids) => {
     if (!study) return;
+    markOpened([study.studyInstanceUid]);
     const uids = [study.studyInstanceUid, ...withPriors].join(',');
     navigate(`/reading?StudyInstanceUIDs=${uids}`);
   };
@@ -166,185 +205,277 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const toggleModality = (m: string) =>
+  const toggleModality = (m: string) => {
+    clearListIfEdited();
     setModalities(ms => (ms.includes(m) ? ms.filter(x => x !== m) : [...ms, m]));
+  };
+
+  const builtIn = [
+    { id: 'all', label: 'All studies', count: undefined as number | undefined, apply: () => applyList(null) },
+  ];
 
   return (
-    <div className="bg-background text-foreground flex h-screen flex-col" data-cy="leniewer-worklist">
-      <header className="bg-card border-border flex h-12 shrink-0 items-center gap-4 border-b px-3">
+    <div className="lw-wl" data-cy="leniewer-worklist">
+      <header className="lw-wl-head">
         <LeniewerLogo />
-        <span className="bg-border h-6 w-px" />
-        <h1 className="text-[15px] font-semibold">Worklist</h1>
-        <div className="relative ml-4 w-[440px]">
+        <span className="lw-vsep" />
+        <h1 className="lw-wl-title">Worklist</h1>
+        <div className="lw-wl-search">
+          <Icon name="search" size={16} />
           <input
             ref={searchRef}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => {
+              clearListIfEdited();
+              setText(e.target.value);
+            }}
             placeholder="Search name, MRN or accession"
-            className="bg-accent border-border focus:border-primary h-9 w-full rounded-lg border px-3 pr-10 text-[13px] outline-none"
+            aria-label="Search name, MRN or accession"
             data-cy="leniewer-worklist-search"
           />
-          <kbd className="lw-kbd pointer-events-none absolute right-2 top-1/2 -translate-y-1/2">/</kbd>
+          <kbd className="lw-kbd">/</kbd>
         </div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="lw-wl-head-end">
           <LocalImportControls />
           <Tip content="Refresh the worklist">
             <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
           </Tip>
           <RoomLightMenu />
+          <SettingsMenu />
         </div>
       </header>
-      {loading ? <ScanLine label="Searching the archive" /> : <div className="h-[2px]" />}
+      {loading ? <ScanLine label="Searching the archive" /> : <div style={{ height: 2 }} />}
 
-      <div className="border-border flex h-11 shrink-0 items-center gap-2 border-b px-3">
-        {RANGES.map(r => (
-          <Chip key={r.id} active={range === r.id} onClick={() => setRange(r.id)}>
-            {r.label}
-          </Chip>
-        ))}
-        <span className="bg-border mx-2 h-5 w-px" />
-        {MODALITIES.map(m => (
-          <Chip key={m} active={modalities.includes(m)} onClick={() => toggleModality(m)}>
-            {m}
-          </Chip>
-        ))}
-        <span className="text-muted-foreground ml-auto text-[12px]">
-          {loading ? 'Searching…' : `${studies.length} studies`}
-        </span>
-      </div>
-
-      <div className="flex min-h-0 flex-1">
-        <div className="min-w-0 flex-1 overflow-auto">
-          <table className="w-full border-collapse text-[13px]">
-            <thead className="bg-card text-muted-foreground sticky top-0 z-10 text-left text-[12px]">
-              <tr>
-                {['Patient', 'MRN', 'DOB', 'Study date', 'Mod', 'Description', 'Accession', 'Referring', 'Images'].map(h => (
-                  <th key={h} className="border-border border-b px-3 py-2 font-medium">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {studies.map(s => {
-                const isSel = s.studyInstanceUid === selectedUid;
-                return (
-                  <tr
-                    key={s.studyInstanceUid}
-                    ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
-                    onClick={() => setSelectedUid(s.studyInstanceUid)}
-                    onDoubleClick={() => open(s, [])}
-                    className={`border-border cursor-pointer border-b ${
-                      isSel ? 'bg-primary/15' : 'hover:bg-accent'
-                    }`}
-                    data-cy="leniewer-worklist-row"
-                  >
-                    <td className={`px-3 py-1.5 ${isSel ? 'border-primary border-l-2' : 'border-l-2 border-transparent'} font-medium`}>
-                      {s.patientName || '—'}
-                    </td>
-                    <td className="lw-mono px-3 py-1.5 text-[12px]">{s.mrn}</td>
-                    <td className="text-muted-foreground px-3 py-1.5 whitespace-nowrap">
-                      {s.patientBirthDate ? `${formatDate(s.patientBirthDate)} (${ageAt(s.patientBirthDate, s.date)})` : ''}
-                    </td>
-                    <td className="px-3 py-1.5 whitespace-nowrap">
-                      {formatDate(s.date)} <span className="text-muted-foreground">{fmtTime(s.time)}</span>
-                    </td>
-                    <td className="px-3 py-1.5">{s.modalities}</td>
-                    <td className="px-3 py-1.5">{s.description}</td>
-                    <td className="text-muted-foreground px-3 py-1.5">{s.accession}</td>
-                    <td className="text-muted-foreground px-3 py-1.5">{s.referringPhysicianName}</td>
-                    <td className="text-muted-foreground px-3 py-1.5 text-right">{s.instances || ''}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!loading && !studies.length && (
-            <div className="text-muted-foreground p-8 text-center text-[13px]">
-              {error ? `Archive search failed: ${error}` : 'No studies match these filters.'}
+      <div className="lw-wl-main">
+        {/* Lists: built-in views and the reader's saved filters */}
+        <nav className="lw-wl-lists" aria-label="Worklists" data-cy="lw-worklists">
+          <div className="lw-wl-lists-title">Lists</div>
+          {builtIn.map(b => (
+            <button
+              key={b.id}
+              type="button"
+              className="lw-wl-list"
+              aria-current={activeList === null && !unreadOnly && !text && !modalities.length}
+              onClick={b.apply}
+            >
+              <Icon name="folder" size={16} />
+              <span>{b.label}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="lw-wl-list"
+            aria-current={activeList === null && unreadOnly}
+            onClick={() => {
+              setActiveList(null);
+              setUnreadOnly(u => !u);
+            }}
+            data-cy="lw-list-unread"
+          >
+            <span className="lw-wl-dot" />
+            <span>Not yet opened</span>
+            <span className="lw-mono lw-wl-count">{unreadCount}</span>
+          </button>
+          {savedLists.length > 0 && <div className="lw-wl-lists-title">Saved</div>}
+          {savedLists.map(l => (
+            <div key={l.id} className="lw-wl-list-row">
+              <button
+                type="button"
+                className="lw-wl-list"
+                aria-current={activeList === l.id}
+                onClick={() => applyList(l)}
+                data-cy="lw-saved-list"
+              >
+                <Icon name="history" size={16} />
+                <span className="lw-truncate">{l.name}</span>
+              </button>
+              <Tip content="Delete this list">
+                <button
+                  type="button"
+                  className="lw-btn lw-btn--icon lw-finding-act"
+                  aria-label={`Delete list ${l.name}`}
+                  onClick={() => {
+                    deleteList(l.id);
+                    if (activeList === l.id) setActiveList(null);
+                  }}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </Tip>
             </div>
-          )}
+          ))}
+          <Button className="lw-wl-save" icon="check" onClick={() => setSavingList(true)} data-cy="lw-save-list">
+            Save current filters
+          </Button>
+        </nav>
+
+        <div className="lw-wl-center">
+          <div className="lw-wl-filters">
+            {RANGES.map(r => (
+              <Chip
+                key={r.id}
+                active={range === r.id}
+                onClick={() => {
+                  clearListIfEdited();
+                  setRange(r.id);
+                }}
+              >
+                {r.label}
+              </Chip>
+            ))}
+            <span className="lw-vsep" />
+            {MODALITIES.map(m => (
+              <Chip key={m} active={modalities.includes(m)} onClick={() => toggleModality(m)}>
+                {m}
+              </Chip>
+            ))}
+            <span className="lw-wl-total">
+              {loading ? 'Searching…' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
+            </span>
+          </div>
+
+          <div className="lw-wl-table-wrap">
+            <table className="lw-wl-table">
+              <thead>
+                <tr>
+                  {COLUMNS.map(c => (
+                    <th key={c.label || 'status'} className={c.className} aria-sort={c.sort && sort.key === c.sort ? (sort.asc ? 'ascending' : 'descending') : undefined}>
+                      {c.sort ? (
+                        <button
+                          type="button"
+                          className="lw-wl-sort"
+                          onClick={() => setSort(s => ({ key: c.sort!, asc: s.key === c.sort ? !s.asc : c.sort !== 'date' }))}
+                        >
+                          {c.label}
+                          {sort.key === c.sort && <Icon name="chevron-down" size={12} className={sort.asc ? 'lw-flip-y' : undefined} />}
+                        </button>
+                      ) : (
+                        c.label
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {studies.map(s => {
+                  const isSel = s.studyInstanceUid === selectedUid;
+                  const seen = !!opened[s.studyInstanceUid];
+                  return (
+                    <tr
+                      key={s.studyInstanceUid}
+                      ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
+                      onClick={() => setSelectedUid(s.studyInstanceUid)}
+                      onDoubleClick={() => open(s, [])}
+                      aria-selected={isSel}
+                      data-opened={seen}
+                      data-cy="leniewer-worklist-row"
+                    >
+                      <td className="lw-wl-status-col">
+                        {!seen && (
+                          <Tip content="Not yet opened on this workstation">
+                            <span className="lw-wl-dot" data-cy="lw-unread-dot" />
+                          </Tip>
+                        )}
+                      </td>
+                      <td className="lw-wl-patient">{s.patientName || '—'}</td>
+                      <td className="lw-mono lw-nowrap">{s.mrn}</td>
+                      <td className="lw-wl-dim lw-nowrap">
+                        {s.patientBirthDate ? `${formatDate(s.patientBirthDate)} (${ageAt(s.patientBirthDate, s.date)})` : ''}
+                      </td>
+                      <td className="lw-nowrap">
+                        {formatDate(s.date)} <span className="lw-wl-dim">{fmtTime(s.time)}</span>
+                      </td>
+                      <td>
+                        <span className="lw-wl-mod">{mods(s.modalities)}</span>
+                      </td>
+                      <td>{s.description}</td>
+                      <td className="lw-wl-dim lw-mono lw-nowrap">{s.accession}</td>
+                      <td className="lw-wl-dim">{s.referringPhysicianName}</td>
+                      <td className="lw-wl-dim lw-wl-num lw-mono">{s.instances || ''}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!loading && !studies.length && (
+              <div className="lw-wl-empty">
+                {error ? `Archive search failed: ${error}` : unreadOnly ? 'Every study here has been opened.' : 'No studies match these filters.'}
+              </div>
+            )}
+          </div>
         </div>
 
-        <aside className="bg-card border-border flex w-[340px] shrink-0 flex-col border-l" data-cy="leniewer-worklist-preview">
+        <aside className="lw-wl-preview" data-cy="leniewer-worklist-preview">
           {selected ? (
             <>
-              <div className="border-border border-b p-4">
-                <div className="text-[15px] font-semibold">{selected.patientName}</div>
-                <div className="text-muted-foreground mt-1 text-[12px]">
-                  MRN {selected.mrn}
+              <div className="lw-wl-preview-id">
+                <div className="lw-wl-preview-name">{selected.patientName}</div>
+                <div className="lw-wl-dim">
+                  MRN <span className="lw-mono">{selected.mrn}</span>
                   {selected.patientBirthDate && ` · DOB ${formatDate(selected.patientBirthDate)} (${ageAt(selected.patientBirthDate, selected.date)})`}
                 </div>
-                <div className="mt-3 text-[13px]">
-                  {selected.modalities} · {selected.description}
+                <div className="lw-wl-preview-study">
+                  <span className="lw-wl-mod">{mods(selected.modalities)}</span> {selected.description}
                 </div>
-                <div className="text-muted-foreground text-[12px]">
-                  {formatDate(selected.date)} {fmtTime(selected.time)} · Acc {selected.accession}
+                <div className="lw-wl-dim">
+                  {formatDate(selected.date)} {fmtTime(selected.time)} · Acc <span className="lw-mono">{selected.accession}</span>
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-auto p-4">
-                <div className="text-muted-foreground mb-2 text-[12px]">
-                  Series ({series.length})
-                </div>
-                <ul className="mb-5 space-y-1">
+              <div className="lw-wl-preview-body">
+                <div className="lw-set-title">Series ({series.length})</div>
+                <ul className="lw-wl-series">
                   {series.map(se => (
-                    <li key={se.seriesInstanceUid} className="flex gap-2 text-[12px]">
-                      <span className="text-muted-foreground w-6 text-right">{se.seriesNumber}</span>
-                      <span className="w-8">{se.modality}</span>
-                      <span className="flex-1 truncate">{se.description || 'Unnamed series'}</span>
-                      <span className="text-muted-foreground">{se.numSeriesInstances}</span>
+                    <li key={se.seriesInstanceUid}>
+                      <span className="lw-mono lw-wl-dim">{se.seriesNumber}</span>
+                      <span className="lw-wl-mod">{se.modality}</span>
+                      <span className="lw-truncate">{se.description || 'Unnamed series'}</span>
+                      <span className="lw-mono lw-wl-dim">{se.numSeriesInstances}</span>
                     </li>
                   ))}
                 </ul>
 
-                <div className="text-muted-foreground mb-2 text-[12px]">
-                  Priors to compare ({priors.length})
-                </div>
+                <div className="lw-set-title">Priors to compare ({priors.length})</div>
                 {priors.length ? (
-                  <ul className="space-y-1" data-cy="leniewer-worklist-priors">
+                  <ul className="lw-wl-priors" data-cy="leniewer-worklist-priors">
                     {priors.map(p => {
                       const verified = isSamePatient(p);
                       return (
-                      <li key={p.studyInstanceUid}>
-                        <label
-                          className="hover:bg-accent flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-[12px]"
-                          data-cy={verified ? 'leniewer-prior-verified' : 'leniewer-prior-mismatch'}
-                        >
-                          <input
-                            type="checkbox"
-                            className="accent-[hsl(var(--primary))]"
-                            checked={priorUids.includes(p.studyInstanceUid)}
-                            onChange={e =>
-                              setPriorUids(u =>
-                                e.target.checked ? [...u, p.studyInstanceUid] : u.filter(x => x !== p.studyInstanceUid)
-                              )
-                            }
-                          />
-                          <span className="w-24">{formatDate(p.date)}</span>
-                          <span className="w-8">{p.modalities}</span>
-                          <span className="flex-1 truncate">{p.description}</span>
-                        </label>
-                        {!verified && (
-                          <div className="ml-7 text-[11px] text-[var(--lw-warning)]">
-                            Same MRN, different name or birth date ({p.patientName || 'no name'}
-                            {p.patientBirthDate ? `, ${formatDate(p.patientBirthDate)}` : ''}). Check before comparing.
-                          </div>
-                        )}
-                      </li>
+                        <li key={p.studyInstanceUid}>
+                          <label data-cy={verified ? 'leniewer-prior-verified' : 'leniewer-prior-mismatch'}>
+                            <input
+                              type="checkbox"
+                              checked={priorUids.includes(p.studyInstanceUid)}
+                              onChange={e =>
+                                setPriorUids(u =>
+                                  e.target.checked ? [...u, p.studyInstanceUid] : u.filter(x => x !== p.studyInstanceUid)
+                                )
+                              }
+                            />
+                            <span className="lw-nowrap">{formatDate(p.date)}</span>
+                            <span className="lw-wl-mod">{mods(p.modalities)}</span>
+                            <span className="lw-truncate">{p.description}</span>
+                          </label>
+                          {!verified && (
+                            <div className="lw-tray-mismatch-note lw-wl-mismatch">
+                              Same MRN, different name or birth date ({p.patientName || 'no name'}
+                              {p.patientBirthDate ? `, ${formatDate(p.patientBirthDate)}` : ''}). Check before comparing.
+                            </div>
+                          )}
+                        </li>
                       );
                     })}
                   </ul>
                 ) : (
-                  <div className="text-muted-foreground text-[12px]">No other studies for this patient.</div>
+                  <div className="lw-wl-dim">No other studies for this patient.</div>
                 )}
               </div>
 
-              <div className="border-border border-t p-3">
+              <div className="lw-wl-preview-foot">
                 <Button
                   variant="primary"
                   size="lg"
-                  className="w-full"
+                  className="lw-w-full"
                   shortcut="Enter"
                   onClick={() => open(selected)}
                   data-cy="leniewer-worklist-open"
@@ -354,21 +485,54 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </div>
             </>
           ) : (
-            <div className="text-muted-foreground p-6 text-[13px]">Select a study to see its series and priors.</div>
+            <div className="lw-wl-empty">Select a study to see its series and priors.</div>
           )}
         </aside>
       </div>
 
-      <div className="bg-card border-border text-muted-foreground flex h-6 shrink-0 items-center gap-4 border-t px-3 text-[11px]">
+      <footer className="lw-wl-foot">
         <span>
-          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-[var(--lw-ok)] align-middle" />
+          <span className="lw-ok-dot" />
           {dataSourceName}
         </span>
         <span>/ search · ↑↓ select · Enter open · Esc clear</span>
-        <span className="ml-auto text-[var(--lw-warning)]">
-          {appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}
-        </span>
-      </div>
+        <span className="lw-wl-reg">{appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}</span>
+      </footer>
+
+      <Dialog open={savingList} onOpenChange={setSavingList} title="Save these filters as a list" width={420} data-cy="lw-save-list-dialog">
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            const name = listName.trim();
+            if (!name) return;
+            const id = saveList({ name, text, modalities, range, unreadOnly });
+            setActiveList(id);
+            setListName('');
+            setSavingList(false);
+          }}
+        >
+          <p className="lw-set-hint lw-set-lead">
+            {[RANGES.find(r => r.id === range)?.label, modalities.join(', ') || 'all modalities', text && `“${text}”`, unreadOnly && 'not yet opened']
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <input
+            className="lw-input"
+            autoFocus
+            value={listName}
+            onChange={e => setListName(e.target.value)}
+            placeholder="List name, for example CT this week"
+            aria-label="List name"
+            data-cy="lw-list-name"
+          />
+          <div className="lw-dialog-foot">
+            <span className="lw-set-hint">Saved on this workstation.</span>
+            <Button variant="primary" type="submit" disabled={!listName.trim()} data-cy="lw-list-save">
+              Save list
+            </Button>
+          </div>
+        </form>
+      </Dialog>
     </div>
   );
 }

@@ -33,7 +33,7 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   await page.keyboard.press('Enter');
   await page.waitForTimeout(500);
   await expect(page).not.toHaveURL(/\/reading/);
-  if (await ctChip.evaluate(el => el.className.includes('border-primary'))) {
+  if ((await ctChip.getAttribute('aria-pressed')) === 'true') {
     await ctChip.click(); // turn the chip back off
   }
 
