@@ -14,6 +14,8 @@ import { Button, Icon, LoadingScreen, RoomLightMenu, Tip } from '../ui';
 import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
+import { EmptySlots } from './EmptySlots';
+import { markOpened } from '../worklist/worklistStores';
 import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
@@ -145,6 +147,12 @@ function LeniewerLayout({
     return unsubscribe;
   }, [panelService]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The worklist shows studies opened on this workstation as read.
+  useEffect(() => {
+    const uid = new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
+    if (uid) markOpened([uid]);
+  }, []);
+
   useEffect(() => {
     document.body.classList.add('bg-background', 'overflow-hidden');
     return () => document.body.classList.remove('bg-background', 'overflow-hidden');
@@ -268,6 +276,7 @@ function LeniewerLayout({
             viewportComponents={viewportComponents}
             commandsManager={commandsManager}
           />
+          <EmptySlots servicesManager={servicesManager} />
         </div>
         {sides.inspectorOpen ? (
           <div className="lw-side lw-side--right" style={{ width: sides.inspectorW }}>

@@ -1,4 +1,6 @@
 import React from 'react';
+import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
+import { installDarkroomAnnotationStyle } from './rendering/annotationStyle';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
@@ -30,6 +32,7 @@ import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './
 
 let stopKeyImageImport: (() => void) | undefined;
 let stopReportImport: (() => void) | undefined;
+let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
 
 /**
@@ -53,6 +56,9 @@ const leniewerCoreExtension = {
   // (SIGMOID mammograms) on DICOMweb images.
   onModeEnter: ({ servicesManager, extensionManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
+    installDarkroomAnnotationStyle(extensionManager);
+    stopDropDegenerate?.();
+    stopDropDegenerate = installDropDegenerateMeasurements({ servicesManager, extensionManager });
     // Key images saved to the archive (KOS) by any workstation: read into the
     // Key images panel, never shown as a series.
     hideKeyObjectsFromDisplaySets(servicesManager.services.displaySetService);
