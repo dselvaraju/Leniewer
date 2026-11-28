@@ -14,6 +14,9 @@ import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { keyImageIcon } from './keyImages/icon';
+import { startKeyImageImport } from './keyImages/keyImageSync';
+
+let stopKeyImageImport: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -33,8 +36,16 @@ const leniewerCoreExtension = {
 
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
-  onModeEnter: () => {
+  onModeEnter: ({ servicesManager }) => {
     wrapDicomwebLoaderForVoiLutFunction();
+    // Key images saved to the archive (KOS) by any workstation.
+    stopKeyImageImport?.();
+    stopKeyImageImport = startKeyImageImport({ servicesManager });
+  },
+
+  onModeExit: () => {
+    stopKeyImageImport?.();
+    stopKeyImageImport = undefined;
   },
 
   getLayoutTemplateModule,
@@ -124,10 +135,10 @@ const leniewerCoreExtension = {
     },
   ],
 
-  getCommandsModule: ({ servicesManager, commandsManager }) => {
+  getCommandsModule: ({ servicesManager, commandsManager, extensionManager }) => {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
-      ...getKeyImageActions({ servicesManager }),
+      ...getKeyImageActions({ servicesManager, extensionManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),

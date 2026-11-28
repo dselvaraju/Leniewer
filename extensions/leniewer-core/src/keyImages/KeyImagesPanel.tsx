@@ -1,8 +1,9 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button } from '@ohif/ui-next';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
+import { keyImageSync } from './keyImageSync';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** DICOM DA (YYYYMMDD) → 28-Nov-2026, matching the banner and overlays. */
@@ -13,11 +14,22 @@ const formatDate = (d?: string) =>
 export function KeyImagesPanel() {
   const { servicesManager, commandsManager } = useSystem();
   const { displaySetService } = servicesManager.services;
-  useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
+  useSyncExternalStore(keyImageSync.subscribe, keyImageSync.getVersion);
+  const [saving, setSaving] = useState(false);
   const studyUids = Array.from(
     new Set(displaySetService.getActiveDisplaySets().map(d => d.StudyInstanceUID))
   ) as string[];
   const items = keyImageStore.list(studyUids);
+  const states = studyUids.map(uid => keyImageSync.state(uid));
+  const unsaved = states.includes('unsaved');
+  const save = async () => {
+    setSaving(true);
+    try {
+      await commandsManager.run('leniewerSaveKeyImages');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex h-full flex-col p-3 text-[13px]" data-cy="leniewer-key-images-panel">
@@ -67,9 +79,20 @@ export function KeyImagesPanel() {
           ))}
         </ul>
       )}
-      <p className="text-muted-foreground mt-auto pt-3 text-[11px] leading-snug">
-        Saved on this workstation. Saving key images to the archive comes in a later release.
-      </p>
+      <div className="mt-auto flex items-center justify-between gap-2 pt-3" data-cy="leniewer-key-images-archive">
+        <span className="text-muted-foreground text-[11px] leading-snug" data-cy="leniewer-key-images-status">
+          {items.length === 0
+            ? ''
+            : unsaved
+              ? 'Not saved to the archive yet.'
+              : 'Saved to the archive.'}
+        </span>
+        {unsaved && (
+          <Button size="sm" onClick={save} disabled={saving} data-cy="leniewer-key-images-save">
+            {saving ? 'Saving…' : 'Save to archive'}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
