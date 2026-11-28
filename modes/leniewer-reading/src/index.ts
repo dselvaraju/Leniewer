@@ -43,6 +43,14 @@ function onModeEnter(this: any, args: withAppTypes) {
   // Mode scope (reset on every mode enter): name the layers of a fused view.
   args.servicesManager.services.customizationService.setCustomizations({
     'viewportOverlay.topRight': { $push: [fusionBadgeItem] },
+    // Right-click opens the Leniewer tool menu (annotation menu on annotations);
+    // left-click anywhere closes it.
+    cornerstoneViewportClickCommands: {
+      button1: { $set: ['closeContextMenu', 'leniewerCloseViewportMenu'] },
+      button3: {
+        $set: [{ commandName: 'leniewerViewportRightClick', commandOptions: { requireNearbyToolData: true } }],
+      },
+    },
   });
 }
 
