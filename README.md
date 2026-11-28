@@ -1,8 +1,9 @@
 # Leniewer
 
-A diagnostic-grade web DICOM viewer built on [OHIF v3](https://github.com/OHIF/Viewers) and
+A web DICOM viewer, being developed toward diagnostic use, built on [OHIF v3](https://github.com/OHIF/Viewers) and
 [Cornerstone3D](https://github.com/cornerstonejs/cornerstone3D), aiming at feature parity with
 MedDream, Agfa XERO and Fujifilm Synapse, then pulling ahead on speed, 3D, AI and collaboration.
+It is not cleared for diagnostic use.
 
 The product plan (competitor matrix, architecture, performance targets, roadmap) lives in the
 project doc: *Cornerstone3D DICOM Viewer: Competitive Plan*.
