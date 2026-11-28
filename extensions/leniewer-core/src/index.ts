@@ -1,3 +1,5 @@
+import React from 'react';
+import { SettingsWindow } from './settings/SettingsWindow';
 import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
@@ -33,6 +35,9 @@ const leniewerCoreExtension = {
     {
       name: 'worklist',
       value: {
+        // Any path that asks for the stock preferences or about dialog gets Leniewer's.
+        'ohif.userPreferencesModal': ({ hide }) => React.createElement(SettingsWindow, { hide, initialTab: 'general' }),
+        'ohif.aboutModal': ({ hide }) => React.createElement(SettingsWindow, { hide, initialTab: 'about' }),
         'routes.customRoutes': {
           routes: {
             $push: [{ path: '/', private: true, children: LeniewerWorklist }],

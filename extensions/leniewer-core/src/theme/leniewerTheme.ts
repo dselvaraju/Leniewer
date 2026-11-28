@@ -1,3 +1,4 @@
+import { applyPrefsToDocument } from '../settings/prefs';
 /**
  * Leniewer reading-room theme.
  *
@@ -45,6 +46,9 @@ ${Object.entries(vars)
   font-feature-settings: 'tnum' 1;
 }
 body.${LENIEWER_BODY_CLASS} ::selection { background: hsl(190 80% 55% / 0.35); }
+/* Preferences (settings/prefs.ts) */
+body.leniewer-no-corner-text [data-cy^='viewport-overlay-'] { visibility: hidden; }
+body.leniewer-compact-ribbon [data-cy='leniewer-tool-palette'] button > span { display: none; }
 `;
 
 export function installLeniewerTheme() {
@@ -56,4 +60,5 @@ export function installLeniewerTheme() {
     document.head.appendChild(style);
   }
   document.title = 'Leniewer';
+  applyPrefsToDocument();
 }

@@ -7,7 +7,6 @@ import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
-  useModal,
 } from '@ohif/ui-next';
 import { preserveQueryParameters } from '@ohif/app';
 // Not part of extension-default's public index; pinned via the OHIF submodule.
@@ -21,6 +20,7 @@ import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
+import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
 const TOOLBAR_H = 66;
@@ -52,7 +52,6 @@ function LeniewerLayout({
 }: withAppTypes) {
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
-  const { show } = useModal();
   const { panelService, hangingProtocolService, customizationService } = servicesManager.services;
   const banner = useStudyBanner(servicesManager);
 
@@ -125,10 +124,6 @@ function LeniewerLayout({
     navigate({ pathname: '/', search: decodeURIComponent(query.toString()) });
   };
 
-  const openPreferences = () => {
-    const Prefs = customizationService.getCustomization('ohif.userPreferencesModal');
-    show({ content: Prefs, title: 'Preferences', containerClassName: 'flex max-w-4xl p-6 flex-col' });
-  };
 
   const LoadingIndicator = customizationService.getCustomization('ui.loadingIndicatorProgress');
   const dataSource = extensionManager.getActiveDataSource()?.[0];
@@ -158,9 +153,7 @@ function LeniewerLayout({
         <Button variant="ghost" size="icon" aria-label="Redo" onClick={() => commandsManager.run('redo')}>
           <Icons.Redo />
         </Button>
-        <Button variant="ghost" size="icon" aria-label="Preferences" onClick={openPreferences}>
-          <Icons.Settings />
-        </Button>
+        <SettingsMenu />
       </header>
 
       {/* Tool ribbon: every tool labelled, grouped by task */}

@@ -67,6 +67,9 @@ def write_study(out_dir, slices, size, study_date, description, lesion_radius_mm
         ds.ImagePositionPatient = [-size / 2, -size / 2, -i * 2.5]
         ds.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
         ds.SliceThickness, ds.PixelSpacing = 2.5, [1, 1]
+        # Acquisition and site tags so every overlay line is exercised in tests
+        ds.InstitutionName = "Leniewer Synthetic Hospital"
+        ds.KVP, ds.Exposure = 120, 200
         ds.SliceLocation = -i * 2.5
         ds.Rows = ds.Columns = size
         ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
@@ -113,6 +116,7 @@ def write_pet(out_dir, study_uid, for_uid, slices, ct_size, study_date, descript
         ds.ImagePositionPatient = [-ct_size / 2, -ct_size / 2, -i * 2.5]
         ds.ImageOrientationPatient = [1, 0, 0, 0, 1, 0]
         ds.SliceThickness, ds.PixelSpacing = 2.5, [spacing, spacing]
+        ds.InstitutionName = "Leniewer Synthetic Hospital"
         ds.Rows = ds.Columns = size
         ds.SamplesPerPixel, ds.PhotometricInterpretation = 1, "MONOCHROME2"
         ds.BitsAllocated, ds.BitsStored, ds.HighBit, ds.PixelRepresentation = 16, 16, 15, 0
