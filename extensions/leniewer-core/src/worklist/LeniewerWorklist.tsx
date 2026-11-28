@@ -102,8 +102,14 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priors]);
 
+  // Keep the selection inside the current results. When a search or filter
+  // drops the selected study, select the newest match instead of leaving the
+  // study panel empty (and Enter doing nothing).
   useEffect(() => {
-    if (!selectedUid && studies.length) setSelectedUid(studies[0].studyInstanceUid);
+    if (!studies.length) return;
+    if (!studies.some(s => s.studyInstanceUid === selectedUid)) {
+      setSelectedUid(studies[0].studyInstanceUid);
+    }
   }, [studies, selectedUid]);
 
   const open = (study: WorklistStudy | null, withPriors = priorUids) => {
