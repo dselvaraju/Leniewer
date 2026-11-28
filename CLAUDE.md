@@ -5,7 +5,8 @@
 - Node 24+ and pnpm 12+ are required (OHIF v3.13 engines).
 - Verify changes with `pnpm build` and, when rendering or loading changes, `pnpm test:perf`
   against the synthetic fixtures (see README).
-- Never commit real patient data. Use `tests/fixtures/generate_ct.py`.
+- Never commit real patient data. Use `tests/fixtures/generate_ct.py`, or the public de-identified
+  samples in `samples/manifest.json` (fetched at runtime, never committed; see `samples/README.md`).
 
 ## Product rule: Leniewer must never look like OHIF
 

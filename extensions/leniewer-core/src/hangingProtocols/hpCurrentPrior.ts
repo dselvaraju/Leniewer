@@ -24,6 +24,13 @@ const imageSeriesRules = [
     weight: 10,
     constraint: { equals: { value: true } },
   },
+  {
+    // On a PET/CT, compare the CT: anatomy is what current vs prior reads first,
+    // and the PET is one click away (Fusion). Ties go to the series order.
+    attribute: 'Modality',
+    weight: 5,
+    constraint: { doesNotEqual: { value: 'PT' } },
+  },
 ];
 
 const studyIndexRule = (index: number) => ({
