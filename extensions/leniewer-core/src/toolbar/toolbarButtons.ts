@@ -65,6 +65,17 @@ export const leniewerToolbarButtons = [
       evaluate: 'evaluate.leniewer.keyImageActive',
     },
   },
+  {
+    // Replaces the engine's capture dialog: image on screen, or DICOM files (de-identified).
+    id: 'leniewer.export',
+    uiType: 'ohif.toolButton',
+    props: {
+      icon: 'tool-capture',
+      label: 'Export',
+      tooltip: 'Export the image, or the series or study as DICOM files',
+      commands: 'leniewerOpenExport',
+    },
+  },
 ];
 
 export const leniewerToolbarSections = {
@@ -79,7 +90,7 @@ export const leniewerToolbarSections = {
   'viewportActionMenu.bottomLeft': [],
   'leniewer.navigate': ['WindowLevel', 'leniewer.wlPresets', 'Zoom', 'Pan', 'StackScroll', 'Magnify', 'Reset'],
   // 3D rotate is the default left-click tool inside 3D views, so it needs no button.
-  'leniewer.image': ['invert', 'rotate-right', 'flipHorizontal', 'Cine', 'Capture'],
+  'leniewer.image': ['invert', 'rotate-right', 'flipHorizontal', 'Cine', 'leniewer.export'],
   'leniewer.measure': [
     'Length',
     'Bidirectional',

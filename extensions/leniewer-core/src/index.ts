@@ -22,6 +22,7 @@ import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { ReportPanel } from './report/ReportPanel';
+import { openExportDialog } from './export/ExportDialog';
 import { getReportActions } from './report/commands';
 import { startReportImport } from './report/reportSync';
 import { startKeyImageImport } from './keyImages/keyImageSync';
@@ -191,6 +192,7 @@ const leniewerCoreExtension = {
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
+      leniewerOpenExport: () => openExportDialog({ servicesManager, extensionManager }),
       /** Room theme: 'reading' | 'clinic' | 'daylight'. */
       leniewerSetTheme: ({ theme }: { theme: 'reading' | 'clinic' | 'daylight' }) => setLeniewerTheme(theme),
       ...viewing,
