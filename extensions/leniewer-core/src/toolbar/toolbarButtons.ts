@@ -1,0 +1,79 @@
+/**
+ * Leniewer toolbar: extra buttons plus a grouped layout over OHIF's tool
+ * definitions. Groups render as labelled ribbons in the ToolPalette.
+ */
+export const LENIEWER_GROUPS = [
+  { id: 'leniewer.navigate', label: 'Navigate' },
+  { id: 'leniewer.image', label: 'Image' },
+  { id: 'leniewer.measure', label: 'Measure' },
+  { id: 'leniewer.annotate', label: 'Annotate' },
+  { id: 'leniewer.views', label: 'Views' },
+  { id: 'leniewer.compare', label: 'Compare' },
+] as const;
+
+const protocolButton = (id: string, protocolId: string, icon: string, label: string, tooltip: string) => ({
+  id,
+  uiType: 'ohif.toolButton',
+  props: {
+    icon,
+    label,
+    tooltip,
+    protocolId,
+    commands: { commandName: 'toggleHangingProtocol', commandOptions: { protocolId } },
+    evaluate: 'evaluate.leniewer.protocolActive',
+  },
+});
+
+export const leniewerToolbarButtons = [
+  {
+    id: 'leniewer.wlPresets',
+    uiType: 'leniewer.wlPresets',
+    props: { icon: 'tool-window-level', label: 'Presets', tooltip: 'Window/level presets (keys 1–4)' },
+  },
+  protocolButton('leniewer.mpr', 'mpr', 'layout-advanced-mpr', 'MPR', 'Axial, sagittal and coronal reformats'),
+  protocolButton('leniewer.3d', 'main3D', 'layout-advanced-3d-main', '3D', 'Volume rendering with MPR'),
+  {
+    id: 'leniewer.mip',
+    uiType: 'ohif.toolButton',
+    props: {
+      icon: 'CT-MIP',
+      label: 'MIP',
+      tooltip: 'Maximum intensity projection, 20 mm slab (MPR views)',
+      commands: { commandName: 'leniewerToggleMip', commandOptions: { slabThickness: 20 } },
+      evaluate: 'evaluate.leniewer.mipActive',
+    },
+  },
+  {
+    id: 'leniewer.fusion',
+    uiType: 'ohif.toolButton',
+    props: {
+      icon: 'tool-fusion-color',
+      label: 'Fusion',
+      tooltip: 'Overlay PET on CT (same frame of reference); press again to remove',
+      commands: 'leniewerToggleFusion',
+      evaluate: 'evaluate.leniewer.fusionActive',
+    },
+  },
+];
+
+export const leniewerToolbarSections = {
+  // OHIF's own primary section stays empty; the palette renders the groups.
+  primary: [],
+  'leniewer.navigate': ['WindowLevel', 'leniewer.wlPresets', 'Zoom', 'Pan', 'StackScroll', 'Magnify', 'Reset'],
+  // 3D rotate is the default left-click tool inside 3D views, so it needs no button.
+  'leniewer.image': ['invert', 'rotate-right', 'flipHorizontal', 'Cine', 'Capture'],
+  'leniewer.measure': [
+    'Length',
+    'Bidirectional',
+    'Angle',
+    'CobbAngle',
+    'EllipticalROI',
+    'RectangleROI',
+    'CircleROI',
+    'PlanarFreehandROI',
+    'Probe',
+  ],
+  'leniewer.annotate': ['ArrowAnnotate', 'CalibrationLine', 'TagBrowser'],
+  'leniewer.views': ['Layout', 'leniewer.mpr', 'leniewer.3d', 'leniewer.mip', 'leniewer.fusion', 'Crosshairs'],
+  'leniewer.compare': ['ImageSliceSync', 'ReferenceLines', 'ImageOverlayViewer'],
+};

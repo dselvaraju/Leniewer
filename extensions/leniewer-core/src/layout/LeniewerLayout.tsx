@@ -9,7 +9,6 @@ import {
   ResizablePanelGroup,
   useModal,
 } from '@ohif/ui-next';
-import { Toolbar } from '@ohif/extension-default';
 import { preserveQueryParameters } from '@ohif/app';
 // Not part of extension-default's public index; pinned via the OHIF submodule.
 import SidePanelWithServices from '@ohif/extension-default/src/Components/SidePanelWithServices';
@@ -20,9 +19,10 @@ import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { PatientBanner } from './PatientBanner';
 import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
+import { ToolPalette } from '../toolbar/ToolPalette';
 
 const HEADER_H = 48;
-const TOOLBAR_H = 44;
+const TOOLBAR_H = 66;
 const STATUS_H = 24;
 const handleClass = 'bg-border w-px';
 
@@ -30,7 +30,7 @@ const handleClass = 'bg-border w-px';
  * Leniewer reading layout.
  *
  *   ┌ logo │ worklist │ patient + study banner ............ │ undo redo │ prefs ┐
- *   ├ primary tools ......................................... secondary tools ┤
+ *   ├ Navigate │ Image │ Measure │ Annotate │ Views │ Compare (labelled ribbon) ┤
  *   │ series │                viewport grid                     │ panels │
  *   └ data source · load progress · timings ........... regulatory label ┘
  */
@@ -162,18 +162,13 @@ function LeniewerLayout({
         </Button>
       </header>
 
-      {/* Tool strip */}
+      {/* Tool ribbon: every tool labelled, grouped by task */}
       <div
-        className="bg-background border-border flex shrink-0 items-center gap-1 border-b px-3"
+        className="bg-card border-border flex shrink-0 items-center border-b px-1"
         style={{ height: TOOLBAR_H }}
         data-cy="leniewer-toolbar"
       >
-        <div className="flex items-center gap-1">
-          <Toolbar buttonSection="primary" />
-        </div>
-        <div className="ml-auto flex items-center gap-1">
-          <Toolbar buttonSection="secondary" />
-        </div>
+        <ToolPalette />
       </div>
 
       {/* Workspace */}

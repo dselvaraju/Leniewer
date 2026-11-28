@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test';
+
+const petct = process.env.LENIEWER_PETCT_STUDY;
+
+test.skip(!petct, 'Set LENIEWER_PETCT_STUDY (a study with CT and PET on one frame of reference)');
+
+const tool = (page, id: string) => page.locator(`[data-cy="${id}"]`);
+
+test('tool palette: labelled groups, fusion, MPR, MIP and 3D in one click each', async ({ page }) => {
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  const palette = page.locator('[data-cy=leniewer-tool-palette]');
+  await expect(palette).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('body')).not.toContainText('OHIF');
+
+  for (const group of ['Navigate', 'Image', 'Measure', 'Annotate', 'Views', 'Compare']) {
+    await expect(palette.getByText(group, { exact: true })).toBeVisible();
+  }
+  for (const label of ['W/L', 'Length', 'Angle', 'Ellipse', 'MPR', '3D', 'MIP', 'Fusion']) {
+    await expect(palette.getByText(label, { exact: true })).toBeVisible();
+  }
+
+  await expect(page.locator('[data-viewportid]').first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, {
+    timeout: 30_000,
+  });
+
+  // MIP needs a volume view, so it starts disabled on the stack view
+  await expect(tool(page, 'leniewer.mip')).toBeDisabled();
+
+  // Fusion overlays PET on the CT and toggles off again
+  await tool(page, 'leniewer.fusion').click();
+  await expect(tool(page, 'leniewer.fusion')).toHaveAttribute('data-active', 'true', { timeout: 15_000 });
+  await tool(page, 'leniewer.fusion').click();
+  await expect(tool(page, 'leniewer.fusion')).toHaveAttribute('data-active', 'false', { timeout: 15_000 });
+
+  // MPR opens three reformats; MIP then works on the active volume view
+  await tool(page, 'leniewer.mpr').click();
+  await expect(tool(page, 'leniewer.mpr')).toHaveAttribute('data-active', 'true', { timeout: 30_000 });
+  await expect(page.locator('[data-viewportid]')).toHaveCount(3, { timeout: 30_000 });
+  await expect(tool(page, 'leniewer.mip')).toBeEnabled({ timeout: 15_000 });
+  await tool(page, 'leniewer.mip').click();
+  await expect(tool(page, 'leniewer.mip')).toHaveAttribute('data-active', 'true');
+
+  // 3D: volume rendering plus reformats
+  await tool(page, 'leniewer.3d').click();
+  await expect(tool(page, 'leniewer.3d')).toHaveAttribute('data-active', 'true', { timeout: 30_000 });
+  await expect(page.locator('[data-viewportid]')).toHaveCount(4, { timeout: 30_000 });
+});

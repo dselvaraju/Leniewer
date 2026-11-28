@@ -6,6 +6,11 @@ import longitudinalMode, {
   modeInstance as longitudinalModeInstance,
 } from '@ohif/mode-longitudinal';
 
+import {
+  leniewerToolbarButtons,
+  leniewerToolbarSections,
+} from '@leniewer/extension-core/src/toolbar/toolbarButtons';
+
 const LENIEWER_CORE = '@leniewer/extension-core';
 
 export const extensionDependencies = {
@@ -46,6 +51,15 @@ export const modeInstance = {
   // Our protocol first; OHIF's default protocol is the fallback.
   hangingProtocol: ['@leniewer/hp-current-prior', 'default'],
   onModeEnter,
+  // OHIF's tool definitions plus Leniewer's, laid out as labelled groups.
+  toolbarButtons: [
+    { $reference: 'cornerstone.toolbarButtons' },
+    { $reference: 'leniewer.toolbarButtons' },
+  ],
+  toolbarSections: [
+    { $reference: 'cornerstone.toolbarSections' },
+    { $reference: 'leniewer.toolbarSections' },
+  ],
 };
 
 const mode = {
@@ -53,6 +67,11 @@ const mode = {
   id,
   modeInstance,
   extensionDependencies,
+  customizations: {
+    ...(longitudinalMode as any).customizations,
+    'leniewer.toolbarButtons': leniewerToolbarButtons,
+    'leniewer.toolbarSections': leniewerToolbarSections,
+  },
 };
 
 export default mode;

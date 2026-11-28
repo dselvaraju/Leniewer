@@ -1,9 +1,12 @@
+import { Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
 import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/perfTelemetry';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
 import { installLeniewerTheme } from './theme/leniewerTheme';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
+import { getLeniewerViewingActions } from './toolbar/commands';
+import WindowLevelPresets from './toolbar/WindowLevelPresets';
 
 /**
  * Leniewer core extension.
@@ -46,17 +49,59 @@ const leniewerCoreExtension = {
     },
   ],
 
-  getCommandsModule: () => ({
-    actions: {
+  getToolbarModule: ({ servicesManager }) => [
+    { name: 'leniewer.wlPresets', defaultComponent: WindowLevelPresets },
+    {
+      // Highlights MPR / 3D buttons while their hanging protocol is showing.
+      name: 'evaluate.leniewer.protocolActive',
+      evaluate: ({ button }) => {
+        const active = servicesManager.services.hangingProtocolService.getActiveProtocol?.();
+        return { disabled: false, isActive: active?.protocol?.id === button?.props?.protocolId };
+      },
+    },
+    {
+      name: 'evaluate.leniewer.mipActive',
+      evaluate: ({ viewportId }) => {
+        const vp = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
+        const isVolume = typeof vp?.getBlendMode === 'function';
+        return {
+          disabled: !isVolume,
+          disabledText: 'MIP works on MPR views: press MPR first',
+          isActive: isVolume && vp.getBlendMode() === csEnums.BlendModes.MAXIMUM_INTENSITY_BLEND,
+        };
+      },
+    },
+    {
+      name: 'evaluate.leniewer.fusionActive',
+      evaluate: ({ viewportId }) => {
+        const { viewportGridService, displaySetService } = servicesManager.services;
+        const uids = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
+        const modalities = uids.map(uid => displaySetService.getDisplaySetByUID(uid)?.Modality);
+        const hasPet = displaySetService.getActiveDisplaySets().some(ds => ds.Modality === 'PT');
+        return {
+          disabled: !hasPet,
+          disabledText: 'Fusion needs a PET series in this study',
+          isActive: uids.length > 1 && modalities.includes('PT'),
+        };
+      },
+    },
+  ],
+
+  getCommandsModule: ({ servicesManager, commandsManager }) => {
+    const viewing = getLeniewerViewingActions({ servicesManager, commandsManager });
+    const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
-    },
-    definitions: {
-      leniewerMarkStudyOpen: { commandFn: () => markStudyOpen() },
-      leniewerGetPerfSnapshot: { commandFn: () => getPerfSnapshot() },
-    },
-    defaultContext: 'DEFAULT',
-  }),
+      ...viewing,
+    };
+    return {
+      actions,
+      definitions: Object.fromEntries(
+        Object.entries(actions).map(([name, fn]) => [name, { commandFn: fn }])
+      ),
+      defaultContext: 'DEFAULT',
+    };
+  },
 };
 
 export default leniewerCoreExtension;
