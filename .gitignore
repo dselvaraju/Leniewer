@@ -4,3 +4,4 @@ playwright-report/
 .env
 *.log
 /fixtures-out/
+demo-dist/
