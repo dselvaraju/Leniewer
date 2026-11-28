@@ -17,7 +17,9 @@
     "data:load": "scripts/load-dicom.sh",
     "dev": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=development APP_CONFIG=config/leniewer.js PROXY_TARGET=/pacs/ PROXY_DOMAIN=http://localhost:8042 PROXY_PATH_REWRITE_FROM=/pacs/ PROXY_PATH_REWRITE_TO=/ rspack serve --config .webpack/webpack.pwa.js",
     "build": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=production APP_CONFIG=config/leniewer.js pnpm run build",
-    "test:perf": "playwright test --config tests/perf/playwright.config.ts"
+    "test:perf": "playwright test --config tests/perf/playwright.config.ts tests/perf",
+    "test:e2e": "playwright test --config tests/perf/playwright.config.ts tests/e2e",
+    "test": "playwright test --config tests/perf/playwright.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1"

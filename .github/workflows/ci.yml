@@ -51,5 +51,7 @@ jobs:
           BUDGET_CT_FIRST_IMAGE_MS: '3000'
           BUDGET_CT_FULL_LOAD_MS: '20000'
         run: pnpm test:perf
+      - name: End-to-end flows
+        run: pnpm test:e2e
       - if: failure()
         run: tail -100 dev.log
