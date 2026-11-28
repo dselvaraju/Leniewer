@@ -15,6 +15,7 @@
   "peerDependencies": {
     "@cornerstonejs/core": "*",
     "@cornerstonejs/dicom-image-loader": "*",
+    "@cornerstonejs/tools": "*",
     "@ohif/core": "workspace:*",
     "@ohif/extension-cornerstone": "workspace:*",
     "@ohif/extension-default": "workspace:*",
