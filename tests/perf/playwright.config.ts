@@ -9,6 +9,8 @@ export default defineConfig({
   testMatch: ['perf/**/*.spec.ts', 'e2e/**/*.spec.ts'],
   timeout: 120_000,
   retries: 0,
+  // Timings are only meaningful when nothing else loads images at the same time.
+  workers: 1,
   reporter: [['list']],
   use: {
     baseURL: process.env.LENIEWER_URL ?? 'http://localhost:3000',

@@ -18,6 +18,8 @@ const RANGES: { id: DateRange; label: string }[] = [
   { id: 'all', label: 'All' },
 ];
 
+const normalizeName = (n: string) => (n || '').toUpperCase().replace(/[^A-Z]/g, '');
+
 const fmtTime = (t: string) => (t && t.length >= 4 ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : '');
 const ageAt = (dob: string, at: string) => {
   if (!dob || dob.length < 8 || !at || at.length < 8) return '';
@@ -82,8 +84,19 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     return () => document.body.classList.remove('bg-background', 'overflow-hidden');
   }, []);
 
-  // Default: most recent prior pre-selected, like a hanging protocol would.
-  useEffect(() => setPriorUids(priors.length ? [priors[0].studyInstanceUid] : []), [priors]);
+  // A prior is only trusted as the same patient when MRN, name and birth date
+  // all match. Mismatches are shown with a warning and never pre-selected.
+  const isSamePatient = (p: WorklistStudy) =>
+    !!selected &&
+    normalizeName(p.patientName) === normalizeName(selected.patientName) &&
+    (p.patientBirthDate || '') === (selected.patientBirthDate || '');
+
+  // Default: most recent verified prior pre-selected, like a hanging protocol would.
+  useEffect(() => {
+    const firstVerified = priors.find(isSamePatient);
+    setPriorUids(firstVerified ? [firstVerified.studyInstanceUid] : []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priors]);
 
   useEffect(() => {
     if (!selectedUid && studies.length) setSelectedUid(studies[0].studyInstanceUid);
@@ -98,6 +111,15 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inSearch = document.activeElement === searchRef.current;
+      // Keys typed into a control (chip, checkbox, button, menu) belong to that
+      // control. Only the search box and the table itself drive the worklist.
+      const target = e.target as HTMLElement | null;
+      const inOtherControl =
+        !inSearch &&
+        !!target?.closest?.('button, a, input, select, textarea, label, [role="checkbox"], [role="menuitem"], [contenteditable="true"]');
+      if (inOtherControl) {
+        return;
+      }
       if (e.key === '/' && !inSearch) {
         e.preventDefault();
         searchRef.current?.focus();
@@ -260,9 +282,14 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                 </div>
                 {priors.length ? (
                   <ul className="space-y-1" data-cy="leniewer-worklist-priors">
-                    {priors.map(p => (
+                    {priors.map(p => {
+                      const verified = isSamePatient(p);
+                      return (
                       <li key={p.studyInstanceUid}>
-                        <label className="hover:bg-accent flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-[12px]">
+                        <label
+                          className="hover:bg-accent flex cursor-pointer items-center gap-2 rounded-sm px-1 py-1 text-[12px]"
+                          data-cy={verified ? 'leniewer-prior-verified' : 'leniewer-prior-mismatch'}
+                        >
                           <input
                             type="checkbox"
                             className="accent-[hsl(var(--primary))]"
@@ -277,8 +304,15 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                           <span className="w-8">{p.modalities}</span>
                           <span className="flex-1 truncate">{p.description}</span>
                         </label>
+                        {!verified && (
+                          <div className="ml-7 text-[11px] text-amber-300">
+                            Same MRN, different name or birth date ({p.patientName || 'no name'}
+                            {p.patientBirthDate ? `, ${formatDate(p.patientBirthDate)}` : ''}). Check before comparing.
+                          </div>
+                        )}
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                 ) : (
                   <div className="text-muted-foreground text-[12px]">No other studies for this patient.</div>

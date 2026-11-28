@@ -38,7 +38,7 @@ jobs:
       - name: Generate and load synthetic CT fixtures
         run: |
           pip install pydicom numpy
-          python3 tests/fixtures/generate_ct.py fixtures-out --slices 200 | tee fixtures.txt
+          python3 tests/fixtures/generate_ct.py fixtures-out --slices 200 --mismatch-study | tee fixtures.txt
           scripts/load-dicom.sh fixtures-out
           echo "LENIEWER_CURRENT_STUDY=$(grep current= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           echo "LENIEWER_PRIOR_STUDY=$(grep prior= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"

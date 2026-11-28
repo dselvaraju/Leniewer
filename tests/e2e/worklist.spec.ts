@@ -17,11 +17,28 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   // Search by MRN narrows to this patient's studies
   await page.keyboard.press('/');
   await page.keyboard.type('LENIEWER-SYN-001');
-  await expect(rows).toHaveCount(2);
+  // current, prior, and a mismatched-identity study sharing the MRN
+  await expect(rows).toHaveCount(3);
 
-  // Newest study is selected and its prior is pre-ticked
+  // Enter on a filter chip toggles the chip; it must not open a study
+  const ctChip = page.getByRole('button', { name: 'CT', exact: true });
+  await ctChip.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  await expect(page).not.toHaveURL(/\/reading/);
+  if (await ctChip.evaluate(el => el.className.includes('border-primary'))) {
+    await ctChip.click(); // turn the chip back off
+  }
+
+  // Same MRN with a different name/DOB is listed but flagged, never pre-ticked
+  await expect(page.locator('[data-cy=leniewer-prior-mismatch]')).toHaveCount(1);
+  await expect(page.locator('[data-cy=leniewer-prior-mismatch] input')).not.toBeChecked();
+
+  // Newest study is selected and its verified prior is pre-ticked
+  await expect(page.locator('[data-cy=leniewer-prior-verified]')).toHaveCount(1);
   await expect(page.locator('[data-cy=leniewer-worklist-priors] input:checked')).toHaveCount(1);
-  await page.locator('[data-cy=leniewer-worklist-search]').blur();
+  // Clicking the newest row moves focus off any control; Enter then opens it
+  await rows.first().click();
   await page.keyboard.press('Enter');
 
   await expect(page).toHaveURL(new RegExp(`/reading\\?StudyInstanceUIDs=${current},${prior}`));
