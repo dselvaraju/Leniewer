@@ -46,10 +46,11 @@ jobs:
           python3 tests/fixtures/generate_ct.py fixtures-pet --slices 80 --patient-id LENIEWER-SYN-PET | tee fixtures-pet.txt
           scripts/load-dicom.sh fixtures-pet
           echo "LENIEWER_PETCT_STUDY=$(grep current= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
-      - name: Start dev server
+      # Measure the shipped bundle, not a dev server that compiles on first request.
+      - name: Serve production build
         run: |
-          pnpm dev > dev.log 2>&1 &
-          npx wait-on -t 180000 http://localhost:3000
+          pnpm serve > serve.log 2>&1 &
+          npx wait-on -t 60000 http://localhost:3000
       - name: Performance smoke test
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
@@ -60,4 +61,4 @@ jobs:
       - name: End-to-end flows
         run: pnpm test:e2e
       - if: failure()
-        run: tail -100 dev.log
+        run: tail -100 serve.log
