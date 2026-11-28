@@ -5,7 +5,7 @@
  * Used by CI so performance is measured on the shipped bundle, not on a
  * dev server that is still compiling.
  *
- *   node scripts/serve-dist.mjs [--port 3000] [--pacs http://localhost:8042]
+ *   node scripts/serve-dist.mjs [--port 3000] [--pacs http://localhost:8042] [--dist <build dir>]
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -19,7 +19,9 @@ const opt = (name, dflt) => {
 };
 const port = Number(opt('port', 3000));
 const pacs = new URL(opt('pacs', 'http://localhost:8042'));
-const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)), 'ohif/platform/app/dist');
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+// --dist serves another build (CI serves main's build beside the PR's to compare them).
+const root = path.resolve(opt('dist', path.join(repoRoot, 'ohif/platform/app/dist')));
 
 if (!fs.existsSync(path.join(root, 'index.html'))) {
   console.error(`No build at ${root}. Run pnpm build first.`);
