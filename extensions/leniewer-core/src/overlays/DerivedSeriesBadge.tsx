@@ -48,7 +48,8 @@ function readState(servicesManager, viewportId: string): State {
     if (rep) {
       segmentationId = rep.segmentationId;
       repType = rep.type ?? null;
-      visible = rep.visible !== false;
+      // Same rule as the engine's toggle: visible while no segment is hidden.
+      visible = rep.visible !== false && Object.values(rep.segments ?? {}).every((sg: any) => sg?.visible !== false);
       const seg = segmentationService.getSegmentation(rep.segmentationId);
       segments = Object.values(seg?.segments ?? {})
         .filter(Boolean)
