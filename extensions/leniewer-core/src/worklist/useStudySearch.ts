@@ -64,15 +64,18 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
       limit: 200,
     };
     const text = filters.text.trim();
+    // Names match anywhere and case-insensitively (*text*), as readers type a
+    // fragment of a surname; MRN and accession stay exact.
+    const byName = { ...base, patientName: text, disableWildcard: false };
     const queries = !text
       ? [base]
       : /\d/.test(text)
         ? [
             { ...base, patientId: text },
             { ...base, accessionNumber: text },
-            { ...base, patientName: text },
+            byName,
           ]
-        : [{ ...base, patientName: text }];
+        : [byName];
     try {
       const results = await Promise.all(queries.map(q => dataSource.query.studies.search(q)));
       if (id !== requestId.current) return;
