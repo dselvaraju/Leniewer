@@ -18,10 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,10 +39,30 @@ jobs:
         env:
           LENIEWER_DEMO_BASE: /${{ github.event.repository.name }}/
         run: scripts/build-demo.sh
-      - name: Publish to gh-pages
+      - name: Keep the site for the publish job
         if: github.event_name != 'pull_request'
-        working-directory: demo-dist
+        run: tar -C demo-dist -cf demo-site.tar .
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-site
+          path: demo-site.tar
+          retention-days: 3
+
+  # Only this job can write to the repo, and it never runs for pull requests.
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: demo-site
+      - name: Publish to gh-pages
         run: |
+          mkdir demo-dist && tar -C demo-dist -xf demo-site.tar && cd demo-dist
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

@@ -72,6 +72,11 @@ Every push to `main` publishes a demo to GitHub Pages at
 `gh-pages`). It is the production viewer with a static, read-only DICOMweb export of freshly
 generated synthetic studies, so it needs no server. Synthetic data only; never real patient data.
 
+One-time setup: in the repo's Settings → Pages, set the source to "Deploy from a branch",
+branch `gh-pages`, folder `/ (root)`. Share the root link; GitHub Pages answers deep links such
+as `/Leniewer/reading?...` with HTTP 404 plus the app (the SPA fallback), so link checkers and
+chat previews may call them broken even though they open fine in a browser.
+
 ```bash
 LENIEWER_DEMO_BASE=/Leniewer/ scripts/build-demo.sh   # writes demo-dist/
 ```
