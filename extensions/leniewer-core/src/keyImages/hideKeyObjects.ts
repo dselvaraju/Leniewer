@@ -1,6 +1,8 @@
 import { KOS_SOP_CLASS_UID } from './kos';
+import { isLeniewerReport } from '../report/reportSr';
 
-const isKeyObject = (i: any) => i?.SOPClassUID === KOS_SOP_CLASS_UID || i?.Modality === 'KO';
+// Leniewer's own report SRs are read by the Report panel, not shown as a series either.
+const isKeyObject = (i: any) => i?.SOPClassUID === KOS_SOP_CLASS_UID || i?.Modality === 'KO' || isLeniewerReport(i);
 const WRAPPED = Symbol('leniewer.hideKeyObjects');
 
 /**
