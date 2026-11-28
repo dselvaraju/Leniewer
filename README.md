@@ -65,6 +65,20 @@ CHROME_PATH=/usr/bin/google-chrome pnpm test:perf
 Budgets are in `tests/perf/budgets.ts` (first image 1.5 s, full CT load 6 s) and can be
 overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceilings.
 
+## Hosted demo
+
+Every push to `main` publishes a demo to GitHub Pages at
+**https://dselvaraju.github.io/Leniewer/** (workflow `.github/workflows/demo.yml`, branch
+`gh-pages`). It is the production viewer with a static, read-only DICOMweb export of freshly
+generated synthetic studies, so it needs no server. Synthetic data only; never real patient data.
+
+```bash
+LENIEWER_DEMO_BASE=/Leniewer/ scripts/build-demo.sh   # writes demo-dist/
+```
+
+`scripts/export-static-dicomweb.py` writes the DICOMweb tree, and `config/demo/overrides.js` is
+appended to `config/leniewer.js` so the demo keeps the product config and its regulatory notice.
+
 ## Upgrading OHIF
 
 ```bash

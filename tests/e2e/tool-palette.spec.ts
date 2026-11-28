@@ -24,6 +24,14 @@ test('tool palette: labelled groups, fusion, MPR, MIP and 3D in one click each',
     timeout: 30_000,
   });
 
+  // Four-corner overlay: identity top-left, series and slice thickness top-right
+  const vp = page.locator('[data-cy=viewport-pane]').first();
+  await expect(vp).toContainText(/ID\s*LENIEWER-SYN-PET/);
+  await expect(vp).toContainText('Synthetic, Leniewer');
+  await expect(vp).toContainText(/CT Se \d+/);
+  await expect(vp).toContainText(/ST \d/);
+  await expect(vp).toContainText(/Zoom/);
+
   // MIP needs a volume view, so it starts disabled on the stack view
   await expect(tool(page, 'leniewer.mip')).toBeDisabled();
 
