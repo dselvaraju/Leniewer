@@ -17,6 +17,7 @@ import { CARD, cardWidth, STRIP, stripWidth } from './screenMath';
 import { FindingsCard, FindingsPill } from './FindingsCard';
 import { CommandPalette } from './CommandPalette';
 import { EmptySlots } from './EmptySlots';
+import { SliceRails } from './SliceRail';
 import { identifiedReport } from '../nonImage/NonImageViewport';
 import { ImageProblems } from '../nonImage/ImageProblems';
 import { guardedScreen, guardedViewport } from '../errors/ScreenBoundary';
@@ -174,6 +175,7 @@ function LeniewerLayout({
           />
           <EmptySlots servicesManager={servicesManager} />
           <ImageProblems servicesManager={servicesManager} />
+          <SliceRails servicesManager={servicesManager} hotkeysManager={hotkeysManager} />
         </div>
         {arrangement.card && (
           <div className="lw-card-col" style={{ width: cardW }}>
