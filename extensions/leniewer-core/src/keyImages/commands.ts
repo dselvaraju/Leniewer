@@ -10,7 +10,7 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
 
   const tell = (outcome: Held) => {
     if (outcome === 'planes') notify('Planes show the whole series. Go back to its images to see the flagged one.');
-    if (outcome === 'late') notify('The flagged image did not load. Try it again.', 'warning');
+    if (outcome === 'late') notify('That series did not open. Try it again.', 'warning');
   };
 
   return {
@@ -91,6 +91,13 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
       const viewportId = viewportGridService.getActiveViewportId();
       const { ds, index, imageId } = place;
       const displaySetInstanceUIDs = [ds.displaySetInstanceUID];
+      // Cine would carry on from the flagged image at once.
+      const { cineService } = servicesManager.services;
+      const pane = cornerstoneViewportService.getCornerstoneViewport(viewportId);
+      if (pane?.element && cineService?.getState().cines?.[viewportId]?.isPlaying) {
+        cineService.stopClip(pane.element, { viewportId });
+        cineService.setCine({ id: viewportId, isPlaying: false });
+      }
       const held = holdImage({ servicesManager, viewportId, displaySetInstanceUID: ds.displaySetInstanceUID, imageId });
       if (viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0] !== ds.displaySetInstanceUID) {
         // The engine opens a series where it was left; that place becomes the flagged image.

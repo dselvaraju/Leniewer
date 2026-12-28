@@ -1,5 +1,5 @@
 import { BrowserContext, expect, Page, test } from '@playwright/test';
-import { openCard } from './dock';
+import { openCard, pick } from './dock';
 
 /** A key image is the picture that was flagged, wherever it is opened from. */
 const { LENIEWER_MR_STUDY: mr, LENIEWER_CURRENT_STUDY: ct, LENIEWER_PETCT_STUDY: petct, LENIEWER_OTHER_PATIENT_STUDY: other } = process.env;
@@ -39,8 +39,8 @@ for (const [name, study] of [['MR', mr], ['CT', petct]])
     await expect(badge(page)).toBeVisible();
   });
 
-test('safety: of two key images clicked while their series loads, the last one stays; the reader can still move on', async ({ page }) => {
-  // Every image comes late, and none is kept from an earlier visit.
+/** One pane with a CT of two flagged images behind another series, nothing in memory, and images that come late. */
+async function twoFlagged(page: Page, delay: number) {
   await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
   await expect.poll(() => shown(page), { timeout: 30_000 }).not.toBe('');
   await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
@@ -61,19 +61,63 @@ test('safety: of two key images clicked while their series loads, the last one s
   await expect.poll(() => shown(page), { timeout: 20_000 }).not.toBe(flagged[1]);
   await page.waitForTimeout(1000);
   await page.evaluate(() => (window as any).cornerstone.cache.purgeCache());
-  await page.route(/\/frames\//, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); });
+  await page.route(/\/frames\//, async r => { await new Promise(f => setTimeout(f, delay)); await r.continue(); });
+  return { flagged, entry };
+}
+const middle = async (page: Page) => {
+  const box = (await page.locator('[data-cy=viewport-pane]').first().boundingBox())!;
+  return [box.x + box.width / 2, box.y + box.height / 2] as const;
+};
+
+for (const [name, press] of [
+  ['nothing', async () => undefined],
+  ['a click on the image', async (page: Page) => page.mouse.click(...(await middle(page)))],
+  ['Shift', async (page: Page) => page.keyboard.press('Shift')],
+] as [string, (page: Page) => Promise<unknown>][])
+  test(`safety: of two key images clicked while their series loads, the last one stays, also after ${name}`, async ({ page }) => {
+    const { flagged, entry } = await twoFlagged(page, 1500);
+    await entry.nth(0).click();
+    await page.waitForTimeout(400);
+    await entry.nth(1).click();
+    await page.waitForTimeout(300);
+    await press(page);
+    await expect.poll(() => shown(page), { timeout: 20_000 }).toBe(flagged[1]);
+    await page.waitForTimeout(5000);
+    expect(await shown(page)).toBe(flagged[1]);
+  });
+
+test('safety: a move the reader makes while a key image loads is kept', async ({ page }) => {
+  const { flagged, entry } = await twoFlagged(page, 1500);
   await entry.nth(0).click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(400);
   await entry.nth(1).click();
   await expect.poll(() => shown(page), { timeout: 20_000 }).toBe(flagged[1]);
-  await page.waitForTimeout(6000);
-  expect(await shown(page)).toBe(flagged[1]);
-
-  const box = (await page.locator('[data-cy=viewport-pane]').first().boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.waitForTimeout(200);
+  await page.mouse.move(...(await middle(page)));
   await page.mouse.wheel(0, 100);
-  await page.waitForTimeout(3000);
-  expect(await shown(page)).not.toBe(flagged[1]);
+  await expect.poll(() => shown(page)).not.toBe(flagged[1]);
+  await page.waitForTimeout(300);
+  const moved = await shown(page);
+  expect(flagged).not.toContain(moved);
+  await page.waitForTimeout(5000);
+  expect(await shown(page)).toBe(moved);
+});
+
+test('a key image clicked in planes says where to see it', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(`/reading?StudyInstanceUIDs=${mr}`);
+  await expect.poll(() => shown(page), { timeout: 30_000 }).not.toBe('');
+  await page.waitForTimeout(1000);
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('k');
+  await expect(badge(page).first()).toBeVisible();
+  await pick(page, 'leniewer.mpr');
+  await expect(page.locator('[data-part=plane]').first()).toBeVisible({ timeout: 30_000 });
+  await openCard(page, 'keyImages');
+  await page.locator('[data-cy=leniewer-key-image-entry]').click();
+  await expect(page.locator('body')).toContainText('Planes show the whole series', { timeout: 10_000 });
+  expect(errors).toEqual([]);
 });
 
 /** The stored files of a study, as a reader would have them on the device. */

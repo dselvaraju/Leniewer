@@ -543,3 +543,35 @@ Gate 5 approved it with conditions; gate 4 returned it for two key images clicke
 - **Files of two studies opened together from the reader's computer** gave an empty screen, on main too. They now open.
 - **Still so, from the engine:** a move made while a series opens can be taken back once, when its first image arrives. The image number is right throughout.
 - Tests: `key-images-place.spec.ts`.
+
+## Retest of 2661a8e
+
+**Gate 4, 28 Dec 2026. Only what changed since 3639e75. Decision: RETURN.** Two or three clicks now end on the last one, if the reader touches nothing else while the series loads. One unrelated click or key press brings the fault of 3639e75 back.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **The second key image is still lost if the reader clicks or presses any key before the first one arrives.** PET/CT in one pane, CT Im 11 and Im 61 flagged, PET shown, nothing cached. Click Im 11, then Im 61, then click once on the image: 61 shows, then 11 returns and stays, marked "Key image", nothing said. Seen with image answers delayed 1.5 s (clicks 0.4 s apart, click on the image 0.3 s later) and 3 s (1.5 s apart; Shift alone, or a click on the patient's name). The number on the pane is right. Expected: Im 61 stays, as nobody scrolled | `holdImage.ts`: any `pointerdown`, `keydown` or `wheel` counts as the reader's move, so the engine's own return to 11 is taken for it |
+| Minor | **Cine and the hold fight.** Cine running from its button, everything loaded, then a key image of that series clicked: the pane jumped between 11, 12 and 13 for the 8 seconds watched, while cine said it was playing. By the code it lasts up to a minute, or until a click, key or wheel. Pressing play during a hold works | `holdImage.ts`: cine is not seen as a move. The earlier code moved to the image once |
+
+**Checked, no fault**
+- Two clicks with answers delayed 0, 0.4, 1.5 and 3 s, and three with 0.4, 1.5 and 3 s: the last one stays. At 3 s the first shows again for about 0.1 s.
+- Series opened by its film, key image clicked 0.05 to 1.7 s later: the flagged image stays, also with an unrelated click after it.
+- Once the image is there: wheel, End and another film are not pulled back.
+- 2x2: no other pane moved. A second key image opened in another pane left the first pane alone.
+- Flagged image that fails to load: the pane says "CT image 11 of 80 could not be loaded" with Retry, no old picture. The reader can scroll on. The new "did not load" message does not come here, and is not needed.
+- Planes: the message comes once.
+- Local files, two studies of one patient, two with different IDs, and three mixed: all show, with the right name and ID, "Multiple patients" and "Different patient" where the patients differ clearly, "Patient not confirmed" for the same name with another ID. The same after going back to the worklist and opening them again.
+
+**Known, from the engine:** wheel, Home and slice-rail moves made while the first image is still on its way are taken back once when it arrives. As the builder noted.
+
+**Not tested:** fused panes, the number against the pixels, cine on 3639e75 for comparison, other widths, themes, phones, `test:perf`. No failing test was added, as no code was to be changed.
+
+**Public demo:** neither defect need stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files. The empty screen for files of several studies is gone. Fix the safety defect before any reading use.
+
+### After the retest and safety review of 2661a8e (builder)
+Both gates returned it: any press by the reader ended the hold, and the notice in planes was lost.
+- **The pane keeps its newest place while a series opens** (`holdImage.ts`, rewritten): the key image clicked last, or the image the reader has moved on to since. It no longer listens for presses; it looks only at where the pane is. A move made after a click is kept too, where the engine used to take it back. Opening another series, or a newer click, ends it. If an image can't be loaded, the pane itself says so.
+- **Planes** say again that they show the whole series, and the command never moves them.
+- **Cine** stops when a key image is opened in its pane.
+- **Still so, from the engine:** without a key image, a move made while a series opens can be taken back once.
+- Tests: `key-images-place.spec.ts` (two clicks followed by nothing, a click or Shift; a move while loading; planes).
