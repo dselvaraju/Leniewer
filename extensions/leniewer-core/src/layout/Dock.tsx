@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSystem, useToolbar } from '@ohif/core';
+import { Enums } from '@cornerstonejs/core';
 import { NOT_FOR_THIS_ITEM, toolApplies, useNonImageActive } from '../nonImage/active';
 import { SettingsMenu } from '../settings/SettingsMenu';
 import { prefs } from '../settings/prefs';
@@ -18,16 +19,44 @@ const lastUsed = new Map<string, string>();
 /** On at the start and seldom touched: they do not light up their group. */
 const QUIET = new Set(['Cine', 'ReferenceLines', 'ImageOverlayViewer', 'leniewer.cornerText']);
 
+/** What the picture itself says about being turned over or inverted. The engine never takes such a mark back. */
+const TURNED: Record<string, (viewport: any) => boolean> = {
+  flipHorizontal: v => !!v.getCamera?.().flipHorizontal,
+  invert: v => !!v.getProperties?.().invert,
+};
+
+/** Which of them are on in the active pane, followed as it is drawn. */
+function useTurned({ services }: any): string[] {
+  const { cornerstoneViewportService, viewportGridService } = services;
+  const read = () => {
+    const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportGridService.getActiveViewportId());
+    try {
+      return viewport ? Object.keys(TURNED).filter(id => TURNED[id](viewport)).join() : '';
+    } catch {
+      return ''; // no picture yet
+    }
+  };
+  const [, redraw] = useState('');
+  useEffect(() => {
+    const on = () => redraw(read());
+    const { IMAGE_RENDERED } = Enums.Events;
+    document.addEventListener(IMAGE_RENDERED, on, true);
+    return () => document.removeEventListener(IMAGE_RENDERED, on, true);
+  }, [services]); // eslint-disable-line react-hooks/exhaustive-deps
+  return read().split(',');
+}
+
 /** Every tool of the dock as it is now: on, off, and why. */
 function useTools(): Map<string, Tool> {
   const { servicesManager } = useSystem();
   const { toolbarButtons, onInteraction } = useToolbar({ buttonSection: DOCK_SECTION });
   const nonImage = useNonImageActive(servicesManager);
+  const turned = useTurned(servicesManager);
   const { cornerText } = useSyncExternalStore(prefs.subscribe as any, prefs.get);
   return new Map(
     toolbarButtons.filter(Boolean).map(({ id, componentProps: p }: any) => {
       const applies = toolApplies(id, nonImage);
-      const toggled = applies && (!!p.isToggled || (typeof p.className === 'string' && p.className.includes('!text-primary')));
+      const toggled = applies && (id in TURNED ? turned.includes(id) : !!p.isToggled || (typeof p.className === 'string' && p.className.includes('!text-primary')));
       const label = id === 'leniewer.cornerText' && !cornerText ? 'Show corner text' : (SHORT_LABELS[id] ?? p.label ?? id);
       const tool: Tool = {
         id,
@@ -128,7 +157,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
   const sectionsOf = (g: DockGroup): DockSectionOfMenu[] => {
     const own = g.tools.flatMap(entry);
     if (g.id === 'window') {
-      const { modality, list } = nonImage ? { modality: '', list: [] } : windowPresets({ servicesManager, commandsManager });
+      const { modality, list } = nonImage ? { modality: '', list: [] } : windowPresets({ servicesManager, commandsManager, hotkeysManager });
       return [
         { entries: own },
         ...(list.length

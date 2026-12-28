@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Button, Icon } from '../ui';
 import { noticeSlot } from '../errors/notices';
 import { BackToWorklist, warningsOf } from './IdentityCapsule';
@@ -27,8 +27,18 @@ export function IdentityLine({
   onShowPanels?: () => void;
   onWarning: () => void;
 }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const { style } = document.body;
+    const observer = new ResizeObserver(([entry]) => style.setProperty('--lw-line-h', `${Math.ceil(entry.contentRect.height)}px`));
+    observer.observe(ref.current!);
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--lw-line-h');
+    };
+  }, []);
   return (
-    <header className="lw-line lw-on-black" data-region="capsule">
+    <header ref={ref} className="lw-line lw-on-black" data-region="capsule">
       <div className="lw-line-row" data-cy={banner.patientName ? 'leniewer-patient-banner' : undefined}>
         {onWorklist && <BackToWorklist onClick={onWorklist} />}
         {banner.patientName ? (

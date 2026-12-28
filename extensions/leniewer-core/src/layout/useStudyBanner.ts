@@ -4,8 +4,6 @@ import { ageAndSex, ageAt, ageText } from './age';
 import { detailsDiffer, displayName, otherNames, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
 import { currentStudyUid, matchOf, onGridChanged, openStudy, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
 
-const DERIVED_MODALITIES = new Set(['SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'SR', 'KO', 'PR', 'DOC']);
-
 export type StudyBanner = {
   /** Missing values are said in words: "No name", "No ID", "No birth date". */
   patientName: string;
@@ -18,7 +16,6 @@ export type StudyBanner = {
   studyDescription: string;
   studyDate: string;
   accession: string;
-  modalities: string;
   priorsCount: number;
   mixedPatients: boolean;
   unconfirmedPatient: boolean;
@@ -40,7 +37,6 @@ const empty: StudyBanner = {
   studyDescription: '',
   studyDate: '',
   accession: '',
-  modalities: '',
   priorsCount: 0,
   mixedPatients: false,
   unconfirmedPatient: false,
@@ -60,8 +56,8 @@ export function useStudyBanner(servicesManager): StudyBanner {
 
   useEffect(() => {
     const compute = () => {
-      const displaySets = displaySetService.getActiveDisplaySets();
-      const instances = displaySets
+      const instances = displaySetService
+        .getActiveDisplaySets()
         .map(ds => ds?.instances?.[0] || ds?.instance)
         .filter(Boolean);
       // Between two studies nothing of the last one stays.
@@ -83,16 +79,6 @@ export function useStudyBanner(servicesManager): StudyBanner {
       const say = (tag: string) => [primary, ...sent].find(i => i[tag])?.[tag] ?? '';
       const date = say('StudyDate');
       const others = openStudyUids(displaySetService).map(uid => matchOf(displaySetService, uid).relation);
-      const primaryModalities = [
-        ...new Set(
-          displaySets
-            .filter(ds => (ds?.instances?.[0] || ds?.instance)?.StudyInstanceUID === primary.StudyInstanceUID)
-            .map(ds => ds.Modality)
-            // Derived objects (segmentations, reports, key images) are not how the study was acquired.
-            .filter(m => m && !DERIVED_MODALITIES.has(m))
-        ),
-      ];
-
       const next: StudyBanner = {
         patientName: displayName(patient.name) || NO_NAME,
         otherNames: otherNames(patient.name),
@@ -103,7 +89,6 @@ export function useStudyBanner(servicesManager): StudyBanner {
         studyDescription: say('StudyDescription'),
         studyDate: day(date),
         accession: say('AccessionNumber'),
-        modalities: primaryModalities.join('/'),
         priorsCount: others.filter(r => r === 'prior').length,
         mixedPatients: others.includes('different'),
         unconfirmedPatient: others.includes('unconfirmed'),

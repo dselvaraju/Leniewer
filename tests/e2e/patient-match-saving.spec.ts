@@ -302,7 +302,7 @@ test('leaving the study cancels the question, and nothing is sent', async ({ pag
   expect(stored).toHaveLength(0);
   // The draft is there on return, and can be saved.
   await inApp();
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await expect(findings(page)).toHaveValue('A finding');
   await expect(status(page)).toHaveText(DRAFT);
   await final(page).click();
@@ -355,7 +355,7 @@ test('two names that read the same are told apart, on screen and in print', asyn
 test('key images carry the ID issuer that the question names', async ({ page }) => {
   const stored = await open(page, { ...ANN, '00100021': lo('North') }, { ...ANN, '00100021': lo('South') });
   await flag(page);
-  await page.locator('[data-cy=keyImages-btn]').click();
+  await openCard(page, 'keyImages');
   await page.locator('[data-cy=leniewer-key-images-save]').click();
   await expect(question(page).locator('[data-cy=lw-saving-as]')).toContainText('ID issuer North');
   await page.locator('[data-cy=lw-saving-go]').click();

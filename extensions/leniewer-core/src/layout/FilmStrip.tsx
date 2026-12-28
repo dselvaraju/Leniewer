@@ -3,6 +3,7 @@ import { useDrag } from 'react-dnd';
 import { cache as csCache } from '@cornerstonejs/core';
 import { Icon, ScanLine, Tip } from '../ui';
 import { day } from '../ui/dates';
+import { Words } from '../ui/Words';
 import { RELATION_ICON } from '../overlays/studyTag';
 import { viewName } from '../overlays/viewName';
 import { onCannotShowChanged } from '../nonImage/item';
@@ -178,19 +179,41 @@ function useLoadedFraction(imageIds: string[]) {
   return fraction;
 }
 
+/** Without an answer for this long, the request has been lost: the engine drops waiting ones when a view needs others. */
+const LOST_MS = 5_000;
+const LONGEST_PAUSE_MS = 30_000;
+
+/** The middle image of a series. It is asked for again until it is drawn. */
 function useThumbnail(series: Series, getImageSrc?: (imageId: string) => Promise<string>) {
   const [src, setSrc] = useState<string | null>(null);
+  const id = series.supported ? series.imageIds[Math.floor(series.imageIds.length / 2)] : undefined;
   useEffect(() => {
-    let live = true;
-    const id = series.imageIds[Math.floor(series.imageIds.length / 2)];
-    if (!series.supported || !id || !getImageSrc) return;
-    getImageSrc(id)
-      .then(s => live && setSrc(s))
-      .catch(() => {});
-    return () => {
-      live = false;
+    if (!id || !getImageSrc) return;
+    let done = false;
+    let timer = 0;
+    const ask = (pause: number) => {
+      let gone = false;
+      const again = () => {
+        if (done || gone) return;
+        gone = true;
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => ask(Math.min(2 * pause, LONGEST_PAUSE_MS)), pause);
+      };
+      timer = window.setTimeout(again, LOST_MS);
+      getImageSrc(id).then(drawn => {
+        // Late is as good as in time.
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        setSrc(drawn);
+      }, again);
     };
-  }, [series, getImageSrc]);
+    ask(1_000);
+    return () => {
+      done = true;
+      window.clearTimeout(timer);
+    };
+  }, [id, getImageSrc]);
   return src;
 }
 
@@ -251,7 +274,7 @@ function Film({
           )}
         </span>
         <span className="lw-film-label">
-          <span className="lw-thumb-name">{name.split(/(?<=_)/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{part}</React.Fragment>)}</span>
+          <span className="lw-thumb-name"><Words text={name} /></span>
           {!series.itemName && <span className="lw-mono">{series.count}</span>}
         </span>
         {strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
@@ -303,7 +326,7 @@ export function FilmStrip({ servicesManager, commandsManager, extensionManager, 
   const otherRow = (o: OtherStudy) => {
     const line = (
       <>
-        <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+        <span className="lw-tray-row-desc" title={o.description}><Words text={o.description || o.modalities || 'Study'} /></span>
         <span className="lw-mono">{o.date ? day(o.date) : 'No date'}</span>
         <span className="lw-rel" data-relation={o.match.relation}>{relationText(o.match)}</span>
       </>
@@ -376,7 +399,7 @@ export function FilmStrip({ servicesManager, commandsManager, extensionManager, 
             <p>
               <span className="lw-strip-date">{day(g.date) || 'No date'}</span>
               {g.match.gap && <span data-cy="lw-tray-gap">{g.match.gap}</span>}
-              {g.description && <span>{g.description}</span>}
+              {g.description && <span className="lw-strip-desc" title={g.description}><Words text={g.description} /></span>}
             </p>
             <MatchNote match={g.match} />
             <div className="lw-films">

@@ -75,12 +75,6 @@ const protocolButton = (id: string, protocolId: string, icon: string, label: str
 
 export const leniewerToolbarButtons = [
   {
-    // Fused views: overlay blend and colour map.
-    id: 'leniewer.fusionControl',
-    uiType: 'leniewer.fusionControl',
-    props: { label: 'Fusion' },
-  },
-  {
     // SEG / RT / SR corner chip: load, then step through segments or findings.
     id: 'leniewer.derivedBadge',
     uiType: 'leniewer.derivedBadge',
@@ -147,7 +141,7 @@ export const leniewerToolbarSections = {
   // cover orientation, W/L, data overlays and tracking. SEG/RT/SR series get
   // Leniewer's own corner chip (overlays/DerivedSeriesBadge).
   'viewportActionMenu.topLeft': [],
-  'viewportActionMenu.topRight': ['leniewer.fusionControl', 'leniewer.derivedBadge'],
+  'viewportActionMenu.topRight': ['leniewer.derivedBadge'],
   'viewportActionMenu.bottomLeft': [],
   [DOCK_SECTION]: DOCK_GROUPS.flatMap(g => g.tools),
 };

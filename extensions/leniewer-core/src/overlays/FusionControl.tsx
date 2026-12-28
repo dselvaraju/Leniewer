@@ -8,8 +8,7 @@ import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger
  * chip shows the overlay's modality and blend, "PT 50%". It opens a small
  * menu with an opacity slider and the overlay colour map. Replaces the
  * engine's colour-bar and opacity corner menus.
- *
- * Registered as the toolbar component `leniewer.fusionControl`.
+ * It stands in the corner text, under the relation tag (CornerText).
  */
 
 const COLORMAPS = [

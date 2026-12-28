@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openCard, pick, setLayout } from './dock';
 
 /**
- * Darkroom reading shell: series tray, inspector, layout picker and command
+ * The reading screen: film strip, findings card, layout picker and command
  * palette are Leniewer's own, and the engine's study browser, panel strip and
  * layout selector are gone.
  */

@@ -21,6 +21,23 @@ function viewportElement(viewport: any): HTMLElement | undefined {
   return viewport?.element ?? undefined;
 }
 
+/** As thick as on screen (.svg-layer in componentCss), in the pixels of the screen. */
+const EDGE = 1.25;
+
+/** What is drawn on the image, over a black edge, so that it stays readable on white anatomy. */
+function drawEdged(ctx: CanvasRenderingContext2D, img: CanvasImageSource, width: number, height: number, edge: number) {
+  const shade = document.createElement('canvas');
+  shade.width = width;
+  shade.height = height;
+  const s = shade.getContext('2d')!;
+  s.drawImage(img, 0, 0, width, height);
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = '#000';
+  s.fillRect(0, 0, width, height);
+  for (const x of [-edge, 0, edge]) for (const y of [-edge, 0, edge]) if (x || y) ctx.drawImage(shade, x, y);
+  ctx.drawImage(img, 0, 0, width, height);
+}
+
 async function drawSvg(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, width: number, height: number) {
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -32,7 +49,7 @@ async function drawSvg(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, width:
     const img = new Image();
     img.src = url;
     await img.decode();
-    ctx.drawImage(img, 0, 0, width, height);
+    drawEdged(ctx, img, width, height, (EDGE * width) / svg.clientWidth);
   } finally {
     URL.revokeObjectURL(url);
   }

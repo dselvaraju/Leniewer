@@ -164,6 +164,8 @@ test('safety: a final report written on Bob’s images is not stored as Ann’s 
   await openCard(page, 'report');
   await page.locator('textarea').first().fill('Finding on the PET of Bob');
   await page.getByRole('button', { name: 'Mark final' }).click();
+  // It says so, and only then is what was sent looked at.
+  await expect(page.locator('[role=alert]', { hasText: 'more than one patient in this study. Nothing was sent' })).toBeVisible();
   await page.waitForTimeout(2_000);
   // Refused, asked about, stored as Bob's or stored with a warning: all are fine.
   const silent = stored.filter(s => s.includes('One^Ann') && !s.includes('Two^Bob') && !/more than one patient/i.test(s));
@@ -179,6 +181,7 @@ test('safety: key images of two people are not stored together as Ann’s', asyn
   await flag(page, 'CT', 1);
   await flag(page, 'PT', 2);
   await page.locator('[data-cy=leniewer-key-images-save]').click();
+  await expect(page.locator('[role=alert]', { hasText: 'more than one patient in this study' })).toBeVisible();
   await page.waitForTimeout(2_000);
   const pet: string = await page.evaluate(
     () => (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT').SeriesInstanceUID
@@ -194,7 +197,7 @@ test('minor: the ID issuer named in the question is in what is saved', async ({ 
   const stored = await keepStored(page);
   await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
   await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
   await page.locator('[data-cy=leniewer-report-final]').click();
   await expect(page.locator('[data-cy=lw-saving-as]')).toContainText('ID issuer North');
@@ -210,14 +213,14 @@ test('minor: a report that is in the archive is not called a draft when a second
   await keepStored(page);
   await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
   await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
   await page.locator('[data-cy=leniewer-report-final]').click();
   await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
   second = BOB;
   await page.reload();
   await expect(page.locator('[data-cy=lw-two-people]')).toBeVisible({ timeout: 30_000 });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
   await expect(page.locator('[data-cy=leniewer-report-panel]')).not.toContainText('The draft stays', { timeout: 3_000 });
   await expect(page.locator('[data-cy=lw-report-refused]')).toContainText('in the archive under one of their names and needs checking');

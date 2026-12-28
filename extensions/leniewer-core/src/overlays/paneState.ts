@@ -1,7 +1,7 @@
 import { Enums, metaData } from '@cornerstonejs/core';
 import { breastLaterality } from '../hangingProtocols/attributes';
 import { chestWallIsRight } from '../hangingProtocols/mammoOrientation';
-import { airSide, LINE_TEXT, Side, textPlace, zoomPercent } from './paneMath';
+import { airSide, LINE_TEXT, Side, SIDE_EDGES, sideNeed, textPlace, zoomPercent } from './paneMath';
 
 /** What the corner text of a pane needs to know about the picture in it. */
 export type PaneState = {
@@ -70,16 +70,21 @@ function read(viewport: any): PaneState {
   const image = viewport.getImageData?.();
   if (!image?.dimensions || !width || !height || viewport.type === Enums.ViewportType.VOLUME_3D) return NONE;
   const spacing = image.spacing ?? [1, 1, 1];
-  const state: PaneState = { zoom: zoomPercent(height, viewport.getCamera().parallelScale, spacing[0]) };
+  const state: PaneState = { zoom: zoomPercent(canvas.height, viewport.getCamera().parallelScale, spacing[0]) };
   if (!isStack(viewport)) return state;
   const instance = metaData.get('instance', viewport.getCurrentImageId?.());
   state.air = airOf(viewport, instance, image);
   if (FITTED.has(instance?.Modality)) {
     const size = { width: image.dimensions[0] * spacing[0], height: image.dimensions[1] * spacing[1] };
     const turned = Math.round((viewport.getRotation?.() ?? 0) / 90) % 2 === 1;
-    const lines = linesHeight(paneOf(viewport));
-    const { place, scale } = textPlace({ width, height }, turned ? { width: size.height, height: size.width } : size, lines);
+    const pane = paneOf(viewport);
+    const lines = linesHeight(pane);
+    const tags = [...(pane?.querySelectorAll<HTMLElement>('.lw-corner .lw-vp-tag') ?? [])].map(e => e.offsetWidth);
+    const { place, scale, free } = textPlace({ width, height }, turned ? { width: size.height, height: size.width } : size, lines, sideNeed(tags));
     state.place = place;
+    // Lines longer than the room beside the image are broken, never drawn over it.
+    pane?.style.setProperty('--lw-side', `${Math.floor(free) - SIDE_EDGES}px`);
+    pane?.style.setProperty('--lw-lines', `${lines / 2}px`);
     if (!turned) openShorter(viewport, scale, [width, height, size.width, size.height, scale].map(v => v.toFixed(3)).join());
   }
   return state;

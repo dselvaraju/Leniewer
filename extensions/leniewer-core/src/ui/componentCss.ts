@@ -80,6 +80,17 @@ ${B} .lw-menu-item[data-highlighted] { background: var(--lw-surface-3); }
 ${B} .lw-menu-item[data-disabled] { opacity: .4; cursor: not-allowed; }
 ${B} .lw-menu-item .lw-menu-hint { margin-left: auto; padding-left: 16px; font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-mid); }
 ${B} .lw-menu-item[aria-checked='true'] .lw-icon { color: var(--lw-accent); }
+/* The list of a right-click: two columns */
+${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - 8px); overflow-y: auto; }
+${B} .lw-vmenu-part + .lw-vmenu-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--lw-line); }
+${B} .lw-vmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
+${B} .lw-vmenu-item[data-focused='true'] { background: var(--lw-surface-3); }
+${B} .lw-vmenu-item[data-active='true'] { color: var(--lw-accent); font-weight: 650; }
+${B} .lw-vmenu-item[aria-disabled='true'] { color: var(--lw-text-mid); opacity: .45; background: transparent; cursor: not-allowed; }
+${B} .lw-vmenu-icon { display: grid; place-items: center; flex: none; width: 16px; color: var(--lw-text-mid); }
+${B} [data-active='true'] > .lw-vmenu-icon { color: inherit; }
+${B} .lw-vmenu-hint { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-mid); }
+${B} .lw-vmenu-hint kbd { min-width: 12px; font: inherit; text-align: center; color: var(--lw-text-high); }
 ${B} .lw-menu-sep { height: 1px; margin: 4px 6px; background: var(--lw-line); }
 
 /* Scan line: Leniewer's loading signature, used instead of any spinner */
@@ -149,12 +160,20 @@ ${B} .svg-layer:has(> :not(defs)) { filter: drop-shadow(1.25px 0 #000) drop-shad
 ${B} .svg-layer line:is(${Object.values(PLANE_COLOURS).map(c => `[stroke='${c}']`).join(', ')})[stroke-width='1'] { stroke-width: 1.5; }
 
 /* Dialog */
+/* Whose images these are and the regulatory label are never dimmed, and no dialog lies over them */
+${B} :is(.lw-cap, .lw-reg, .lw-line, .lw-wl-foot) { position: relative; z-index: 902; }
 ${B} .lw-dialog-overlay { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / .55); animation: lw-fade var(--lw-motion); }
 ${B} .lw-dialog {
-  position: fixed; z-index: 901; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  max-height: calc(100vh - 48px); display: flex; flex-direction: column; padding: 16px 20px 18px;
+  position: fixed; z-index: 901; left: calc(50% + var(--lw-column, 0px) / 2); top: calc(50% + var(--lw-line-h, 0px) / 2); transform: translate(-50%, -50%);
+  max-height: calc(100vh - var(--lw-line-h, 0px) - 64px); display: flex; flex-direction: column; padding: 16px 20px 18px;
   background: var(--lw-surface-2); color: var(--lw-text-high); border: 1px solid var(--lw-line); border-radius: var(--lw-radius-card);
   box-shadow: 0 14px 36px rgb(0 0 0 / .55); animation: lw-fade var(--lw-motion); outline: none;
+}
+/* The engine's own dialog (DICOM tags): beside the identity too, never over it */
+${B} > :has(+ [role='dialog']:not(.lw-dialog)).fixed.inset-0 { background: rgb(0 0 0 / .55); }
+${B} > [role='dialog']:not(.lw-dialog) {
+  left: calc(50% + var(--lw-column, 0px) / 2); top: calc(50% + var(--lw-line-h, 0px) / 2);
+  max-width: min(768px, calc(100vw - var(--lw-column, 0px) - 32px)); max-height: calc(100vh - var(--lw-line-h, 0px) - 32px); overflow: auto;
 }
 ${B} .lw-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 ${B} .lw-dialog-title { margin: 0; font: 650 16px/20px var(--lw-font-ui); }
@@ -195,7 +214,7 @@ ${B} .lw-select select:hover { border-color: var(--lw-text-mid); }
 ${B} .lw-select .lw-icon { position: absolute; right: 9px; pointer-events: none; color: var(--lw-text-mid); }
 
 /* Settings */
-${B} .lw-settings { display: flex; flex-direction: column; height: min(560px, calc(100vh - 140px)); }
+${B} .lw-settings { display: flex; flex-direction: column; height: min(560px, calc(100vh - var(--lw-line-h, 0px) - 156px)); }
 ${B} .lw-settings-main { display: flex; flex: 1; min-height: 0; }
 ${B} .lw-settings-nav { display: flex; flex-direction: column; gap: 2px; width: 184px; flex-shrink: 0; padding-right: 12px; border-right: 1px solid var(--lw-line); }
 ${B} .lw-settings-tab { height: 32px; padding: 0 10px; text-align: left; border: 0; border-radius: var(--lw-radius); background: transparent; color: var(--lw-text-mid); font: 500 13px/18px var(--lw-font-ui); cursor: pointer; }
@@ -212,6 +231,9 @@ ${B} .lw-set-lead { margin-bottom: 10px; }
 ${B} .lw-set-control { flex-shrink: 0; }
 ${B} .lw-shortcuts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
 ${B} .lw-shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--lw-line); font-size: 13px; }
+${B} .lw-shortcut-row { flex-wrap: wrap; }
+${B} .lw-shortcut-shared { display: flex; align-items: flex-start; gap: 6px; flex-basis: 100%; font-size: 12px; line-height: 16px; color: var(--lw-warning); }
+${B} .lw-shortcut-row[data-shared='true'] .lw-shortcut-key { border-color: var(--lw-warning); }
 ${B} .lw-shortcut-key {
   min-width: 84px; height: 26px; padding: 0 8px; border-radius: var(--lw-radius); cursor: pointer;
   font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-high); background: transparent; border: 1px solid var(--lw-control);
@@ -274,7 +296,11 @@ ${B} .lw-pill [data-unsaved='true'] { color: var(--lw-warning); }
 ${B} .lw-shell { display: flex; height: 100vh; height: 100dvh; background: #000; overflow: hidden; }
 ${B} .lw-main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 ${B} .lw-left { position: relative; display: flex; flex-direction: column; flex: none; min-height: 0; }
-${B} .lw-left-main { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; padding: 8px; overflow-y: auto; scrollbar-width: none; }
+/* The capsule keeps its height and never scrolls. The films give way first, then the messages, which scroll by themselves */
+${B} .lw-left-main { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; padding: 8px; overflow: clip; }
+${B} .lw-left .lw-notice-slot { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+${B} .lw-left .lw-notice-slot:has(.lw-notice) { min-height: 58px; }
+${B} .lw-left .lw-notice-slot:not(:has(.lw-notice)) { display: none; }
 ${B} .lw-reg { flex: none; display: flex; align-items: center; min-height: 40px; margin-bottom: 14px; padding: 2px 8px 2px 16px; color: var(--lw-i-warning); font: 650 12.5px/16px var(--lw-font-ui); }
 ${B} .lw-left[data-wide='true'] .lw-reg { min-height: 44px; }
 ${B} .lw-grip { position: absolute; top: 0; bottom: 0; z-index: 5; width: 8px; cursor: col-resize; touch-action: none; outline-offset: -2px; }
@@ -291,8 +317,13 @@ ${B} .lw-cap h1 button { display: block; width: 100%; padding: 0; border: 0; bor
 ${B} .lw-cap h1 button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 ${B} .lw-cap b { font-weight: 600; color: var(--lw-text-high); }
 ${B} .lw-cap .lw-id { font-family: var(--lw-font-id); letter-spacing: .01em; }
-${B} .lw-cap dl { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--lw-line); font-size: 12px; line-height: 16px; }
+${B} .lw-cap dl { max-height: max(96px, 100vh - 560px); overflow-y: auto; overscroll-behavior: contain; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--lw-line); font-size: 12px; line-height: 16px; }
 ${B} .lw-cap dd { margin: 0 0 6px; color: var(--lw-text-high); }
+@media (max-height: 699px) {
+  ${B} .lw-cap { padding: 9px 11px; }
+  ${B} .lw-cap h1 { font-size: 16px; line-height: 19px; }
+  ${B} .lw-warn-chip { margin-top: 5px; padding: 4px 8px; font-size: 12px; line-height: 15px; }
+}
 ${B} .lw-cap-empty { margin: 0; font: 600 14px/20px var(--lw-font-ui); color: var(--lw-text-high); }
 ${B} .lw-warn-chip { display: flex; align-items: flex-start; gap: 7px; width: 100%; margin-top: 8px; padding: 6px 9px; border: 0; border-radius: 9px; background: var(--lw-chip); color: var(--lw-chip-ink); font: 700 12.5px/16px var(--lw-font-ui); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 ${B} .lw-warn-chip span { min-width: 0; }
@@ -323,7 +354,7 @@ ${B} .lw-dock-btn i { position: absolute; top: 2px; right: 6px; min-width: 16px;
 @media (max-width: 1023px) { ${B} .lw-band { display: flex; justify-content: center; } }
 ${B} .lw-dock-btn [data-unsaved='true'] { color: var(--lw-warning); }
 
-${B} .lw-strip { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--lw-radius-card); background: var(--lw-surface-1); box-shadow: inset 0 0 0 1px var(--lw-line); }
+${B} .lw-strip { flex: 0 1000 auto; min-height: 48px; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--lw-radius-card); background: var(--lw-surface-1); box-shadow: inset 0 0 0 1px var(--lw-line); }
 ${B} .lw-strip-scroll { padding: 10px 8px; overflow-y: auto; }
 ${B} .lw-strip-none { margin: 0; padding: 4px; font-size: 13px; line-height: 18px; color: var(--lw-text-mid); }
 ${B} .lw-strip-study + .lw-strip-study { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--lw-line); }
@@ -331,7 +362,7 @@ ${B} .lw-strip h2 { display: flex; align-items: center; gap: 6px; margin: 0; pad
 ${B} .lw-strip-study[data-relation='prior'] h2 { color: var(--lw-prior); }
 ${B} .lw-strip-study:is([data-relation='different'], [data-relation='unconfirmed']) h2 { color: var(--lw-warning); }
 ${B} .lw-strip-count { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--lw-surface-3); color: var(--lw-text-high); font: 600 12px/18px var(--lw-font-id); text-align: center; }
-${B} .lw-strip-study > p { display: flex; flex-direction: column; margin: 0 0 7px; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--lw-text-mid); overflow-wrap: anywhere; }
+${B} .lw-strip-study > p { display: flex; flex-direction: column; margin: 0 0 7px; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--lw-text-mid); }
 ${B} .lw-films { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 ${B} .lw-strip[data-wide='true'] .lw-films { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
 ${B} .lw-film { position: relative; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; border: 0; border-radius: var(--lw-radius-lg); overflow: hidden; background: var(--lw-surface-2); color: var(--lw-text-high); text-align: left; cursor: pointer; transition: background var(--lw-motion); }
@@ -349,7 +380,9 @@ ${B} .lw-film-label { display: flex; justify-content: space-between; gap: 6px; p
 ${B} .lw-film-label .lw-mono { flex: none; font: 500 12px/16px var(--lw-font-id); color: var(--lw-text-mid); }
 ${B} .lw-film[data-active='true'] :is(.lw-film-label, .lw-mono, .lw-match-note) { color: var(--lw-accent-ink); }
 ${B} .lw-film > .lw-match-note { padding: 0 8px 6px; }
-${B} .lw-thumb-name { min-width: 0; overflow-wrap: anywhere; word-spacing: .12em; }
+${B} .lw-thumb-name { word-spacing: .12em; }
+/* These break at a space or a joining mark. A longer word ends in an ellipsis; the tooltip has it whole */
+${B} :is(.lw-thumb-name, .lw-strip-desc, .lw-tray-row-desc) { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 ${B} .lw-thumb-notice { position: absolute; top: 6px; right: 6px; color: var(--lw-i-warning); }
 ${B} .lw-tray-gap { display: block; }
 ${B} .lw-tray-row { display: flex; flex-direction: column; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; border-radius: var(--lw-radius-lg); background: var(--lw-surface-2); color: var(--lw-text-high); font: 500 12px/16px var(--lw-font-ui); cursor: pointer; text-align: left; }
@@ -361,7 +394,7 @@ ${B} .lw-match-note { padding: 0 4px 6px; overflow-wrap: anywhere; font-size: 12
 ${B} .lw-rel { font-size: 12px; white-space: nowrap; color: var(--lw-text-mid); }
 ${B} .lw-rel[data-relation='prior'] { color: var(--lw-prior); }
 ${B} :is(.lw-match-note, .lw-rel):is([data-relation='different'], [data-relation='unconfirmed']) { color: var(--lw-warning); }
-${B} .lw-tray-row-desc { overflow-wrap: anywhere; font-weight: 600; }
+${B} .lw-tray-row-desc { font-weight: 600; }
 
 /* Layout picker */
 ${B} .lw-grid-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 6px; }
@@ -374,7 +407,7 @@ ${B} .lw-cmdk { padding: 0; overflow: hidden; }
 ${B} .lw-cmdk .lw-dialog-head { display: none; }
 ${B} .lw-cmdk-input { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 14px; border-bottom: 1px solid var(--lw-line); color: var(--lw-text-mid); }
 ${B} .lw-cmdk-input input { flex: 1; height: 100%; border: 0; outline: none; background: transparent; color: var(--lw-text-high); font: 500 15px/20px var(--lw-font-ui); }
-${B} .lw-cmdk-list { max-height: min(420px, calc(100vh - 200px)); overflow-y: auto; padding: 6px; }
+${B} .lw-cmdk-list { max-height: min(420px, calc(100vh - var(--lw-line-h, 0px) - 200px)); overflow-y: auto; padding: 6px; }
 ${B} .lw-cmdk-group { padding: 8px 10px 4px; font: 600 12px/14px var(--lw-font-ui); color: var(--lw-text-mid); }
 ${B} .lw-cmdk-item { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: var(--lw-radius); background: transparent; color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
 ${B} .lw-cmdk-item[data-selected='true'] { background: var(--lw-surface-3); box-shadow: inset 2px 0 0 var(--lw-accent); }

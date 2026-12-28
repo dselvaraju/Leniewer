@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { airSide, textPlace, zoomPercent } from '../../extensions/leniewer-core/src/overlays/paneMath';
-import { withoutTakenKeys } from '../../extensions/leniewer-core/src/toolbar/keys';
+import { airSide, sideNeed, textPlace, zoomPercent } from '../../extensions/leniewer-core/src/overlays/paneMath';
+import { sharedKeys, withoutTakenKeys } from '../../extensions/leniewer-core/src/toolbar/keys';
 
 test('air side: across from the chest wall, also when turned', () => {
   expect(airSide([600, 200], [100, 200])).toBe('left');
@@ -29,4 +29,26 @@ test('zoom: 100% is one screen pixel for one image pixel', () => {
 test('a new key does not take one the reader already uses', () => {
   const ours = [{ commandName: 'a', keys: 't' }, { commandName: 'b', keys: 'k' }];
   expect(withoutTakenKeys(ours, { x: 'T', y: ['ctrl', 'k'] })).toEqual([{ commandName: 'a', keys: '' }, { commandName: 'b', keys: 'k' }]);
+});
+
+test('what is kept for our own commands does not take their usual keys', () => {
+  const ours = [{ commandName: 'a', keys: 't' }, { commandName: 'b', keys: 'k' }];
+  // The reader swapped nothing with the engine: only the two of ours have been saved.
+  expect(withoutTakenKeys(ours, { ownA: 'k', ownB: 't' }, ['ownA', 'ownB'])).toEqual(ours);
+  expect(withoutTakenKeys(ours, { ownA: 'g', engine: 'k' }, ['ownA', 'ownB'])).toEqual([ours[0], { commandName: 'b', keys: '' }]);
+});
+
+test('shortcuts that share a key are named to each other', () => {
+  const defs = { a: { label: 'Zoom', keys: ['z'] }, b: { label: 'Cine', keys: 'Z' }, c: { label: 'Undo', keys: 'ctrl+z' }, d: { label: 'None', keys: '' }, e: { label: 'Off' } };
+  expect(sharedKeys(defs)).toEqual({ a: ['Cine'], b: ['Zoom'] });
+  expect(sharedKeys({ c: defs.c, d: defs.d, e: defs.e })).toEqual({});
+});
+
+test('X-ray: beside the image only when a tag that cannot break has room', () => {
+  expect(sideNeed([])).toBe(160);
+  expect(sideNeed([90])).toBe(160);
+  expect(sideNeed([171.2, 90])).toBe(190);
+  // 170 px free: enough for text that breaks, not for that tag.
+  expect(textPlace({ width: 1040, height: 700 }, { width: 100, height: 100 }, 56, sideNeed([])).place).toBe('sides');
+  expect(textPlace({ width: 1040, height: 700 }, { width: 100, height: 100 }, 56, sideNeed([171.2])).place).toBe('lines');
 });

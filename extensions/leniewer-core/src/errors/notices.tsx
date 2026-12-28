@@ -41,6 +41,8 @@ export function LeniewerNotices({ options = [] }: { options?: Raised[] }) {
   const shown = [...byText.values()].slice(-MAX_SHOWN);
 
   const slot = useNoticeSlot();
+  // The column may have to scroll: what has just been said stands at the top.
+  if (slot) shown.reverse();
   const list = (
     <div className="lw-notices" data-in-column={!!slot} aria-live="polite">
       {shown.map(o => (

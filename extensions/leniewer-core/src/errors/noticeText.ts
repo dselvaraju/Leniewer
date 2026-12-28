@@ -1,17 +1,26 @@
+export type Notice = { title: string; message: string };
+
 /** Text meant for engineers: names of the engine, addresses, exceptions, UIDs, status codes. */
 const TECHNICAL = [
   /ohif|cornerstone|vtk|webgl|github|something went wrong|https?:|status \d{3}|\d+(?:\.\d+){5,}/i,
   /[A-Z]\w*(?:Error|Exception)\b|\bundefined\b|\bnull\b|\bat \w+[.(]/,
 ];
 
-const isTechnical = (text: string) => TECHNICAL.some(t => t.test(text));
+/** Messages of the engine that say something true in words a reader does not use. */
+const PLAIN: [RegExp, Notice][] = [
+  [/no more applicable stages/i, { title: 'Arrangement', message: 'There is no other arrangement of these studies in that direction.' }],
+  [/hanging protocol could not be applied/i, { title: 'Arrangement', message: 'The images could not be arranged that way. Choose another arrangement or layout.' }],
+  [/while setting hotkeys/i, { title: 'Keyboard shortcuts', message: 'The shortcuts could not be set. Check them in Settings.' }],
+];
 
-export type Notice = { title: string; message: string };
+const isTechnical = (text: string) => TECHNICAL.some(t => t.test(text));
 
 /** What the reader is shown for a message raised by the engine or by Leniewer. */
 export function noticeText(n: { id?: unknown; title?: unknown; message?: unknown; type?: string }): Notice {
   const title = typeof n.title === 'string' ? n.title : '';
   const message = typeof n.message === 'string' ? n.message : '';
+  const plain = PLAIN.find(([words]) => words.test(message));
+  if (plain) return plain[1];
   const crash = typeof n.id === 'string' && n.id.startsWith('error-');
   if (crash || isTechnical(`${title} ${message}`)) {
     // "Could not save the report: <exception>" still says what matters.

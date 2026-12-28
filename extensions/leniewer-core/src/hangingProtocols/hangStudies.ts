@@ -28,6 +28,12 @@ function studiesToHang(displaySetService: any): any[] {
 
 const volumeRule = { attribute: VOLUME_SERIES, required: true, constraint: { equals: { value: true } } };
 
+/** The engine leaves everything off a volume seen from outside, also whose it is. */
+const sayWhose = (viewport: any) => {
+  const { hideOverlays, ...rest } = viewport.viewportOptions?.customViewportProps ?? {};
+  return hideOverlays ? { ...viewport, viewportOptions: { ...viewport.viewportOptions, customViewportProps: rest } } : viewport;
+};
+
 /** The engine's own arrangements choose among all open studies. Volume views take the reader's series, others the study being read. */
 function bindProtocol(protocol: any, volume: boolean) {
   const bind = (selector: any) =>
@@ -37,6 +43,7 @@ function bindProtocol(protocol: any, volume: boolean) {
   return {
     ...protocol,
     [WRAPPED]: true,
+    stages: protocol.stages?.map((stage: any) => ({ ...stage, viewports: stage.viewports?.map(sayWhose) })),
     displaySetSelectors: Object.fromEntries(Object.entries(protocol.displaySetSelectors ?? {}).map(([id, s]) => [id, bind(s)])),
   };
 }

@@ -22,7 +22,6 @@ import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
-import FusionControl from './overlays/FusionControl';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
@@ -208,7 +207,6 @@ const leniewerCoreExtension = {
 
   getToolbarModule: ({ servicesManager }) => [
     { name: 'leniewer.derivedBadge', defaultComponent: DerivedSeriesBadge },
-    { name: 'leniewer.fusionControl', defaultComponent: FusionControl },
     {
       // Lit while the active viewport shows a flagged key image.
       name: 'evaluate.leniewer.keyImageActive',

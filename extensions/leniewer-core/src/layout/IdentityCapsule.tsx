@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Icon } from '../ui';
+import { Words } from '../ui/Words';
 import { keepFromImage } from './focus';
 import { StudyBanner } from './useStudyBanner';
 
@@ -74,7 +75,7 @@ export function IdentityCapsule({ banner, opening, onWorklist, hotkeysManager }:
               {more.map(([label, value]) => (
                 <React.Fragment key={label + value}>
                   <dt>{label}</dt>
-                  <dd>{value}</dd>
+                  <dd><Words text={value} /></dd>
                 </React.Fragment>
               ))}
             </dl>

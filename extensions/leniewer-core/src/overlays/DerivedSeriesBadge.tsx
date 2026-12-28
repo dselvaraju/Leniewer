@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSystem } from '@ohif/core';
 import { segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { Icon, Tip } from '../ui';
+import { useChipSlot } from './chipSlot';
 
 /**
  * Derived-series badge: the viewport corner control for
@@ -82,6 +84,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
   const { servicesManager, commandsManager } = useSystem();
   const [state, setState] = useState<State>(() => readState(servicesManager, viewportId));
   const [srIndex, setSrIndex] = useState(-1);
+  const slot = useChipSlot(viewportId);
 
   useEffect(() => {
     const { segmentationService, displaySetService, viewportGridService } = servicesManager.services;
@@ -173,7 +176,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
         ? `${name}: step through its findings`
         : name;
 
-  return (
+  const chip = (
     <div className="lw-dsb" data-cy={`lw-derived-badge-${viewportId}`} data-modality={modality} data-loaded={hydrated}>
       <Tip content={tip}>
         <span className="lw-dsb-tag">{SHORT[modality] ?? modality}</span>
@@ -210,4 +213,5 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
       )}
     </div>
   );
+  return slot ? createPortal(chip, slot) : chip;
 }

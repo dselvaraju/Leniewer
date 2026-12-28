@@ -6,6 +6,8 @@ import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { prefs, LeniewerPrefs, DateRangePref } from './prefs';
+import { sharedKeys } from '../toolbar/keys';
+import { noteCornerKey } from '../toolbar/labels';
 import { getPerfSnapshot } from '../perf/perfTelemetry';
 
 export type SettingsTab = 'general' | 'viewing' | 'shortcuts' | 'about';
@@ -18,9 +20,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
 ];
 
 /** Inherited segmentation shortcuts that Leniewer does not expose yet. */
-const HIDDEN_COMMANDS = new Set([
-  'nextStage',
-  'previousStage',
+const NOT_OFFERED = new Set([
   'acceptPreview',
   'interpolateScrollForMarkerLabelmap',
   'increaseBrushSize',
@@ -28,6 +28,9 @@ const HIDDEN_COMMANDS = new Set([
   'addNewSegment',
 ]);
 const HIDDEN_LABELS = new Set(['Brush', 'Eraser']);
+const offered = (d: any) => !NOT_OFFERED.has(d.commandName) && !HIDDEN_LABELS.has(d.label);
+/** Offered with other tools, but not in this list; still named when another shortcut takes its key. */
+const NOT_LISTED: Record<string, string> = { nextStage: 'Next arrangement', previousStage: 'Previous arrangement' };
 
 const RANGES: { id: DateRangePref | 'site'; label: string }[] = [
   { id: 'site', label: 'Site default' },
@@ -96,8 +99,13 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   const sortedHotkeys = useMemo(
     () =>
       Object.entries(hotkeys)
-        .filter(([, d]: [string, any]) => !HIDDEN_COMMANDS.has(d.commandName) && !HIDDEN_LABELS.has(d.label))
+        .filter(([, d]: [string, any]) => offered(d) && !NOT_LISTED[d.commandName])
         .sort(([, a], [, b]) => String(a.label).localeCompare(String(b.label))),
+    [hotkeys]
+  );
+
+  const shared = useMemo(
+    () => sharedKeys(Object.fromEntries(Object.entries(hotkeys).filter(([, d]) => offered(d)).map(([id, d]: [string, any]) => [id, { ...d, label: NOT_LISTED[d.commandName] ?? d.label }]))),
     [hotkeys]
   );
 
@@ -114,6 +122,9 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
     prefs.replace(draft);
     if (room !== getLeniewerTheme()) setLeniewerTheme(room);
     hotkeysManager.setHotkeys(hotkeys);
+    // The engine lets go of a changed key without asking who else has it, so all are taken up again.
+    Object.values(hotkeysManager.hotkeyDefinitions).forEach((d: any) => hotkeysManager._bindHotkeys(d.commandName, d.commandOptions, d.context, d.keys));
+    noteCornerKey(hotkeysManager);
     hotkeysModule.stopRecord?.();
     hotkeysModule.unpause?.();
     if (language !== i18n.currentLanguage().value) {
@@ -229,6 +240,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                     label={def.label}
                     value={def.keys}
                     hotkeys={hotkeysModule}
+                    sharedWith={shared[id]}
                     onChange={keys => setHotkeys(h => ({ ...h, [id]: { ...h[id], keys } }))}
                   />
                 ))}

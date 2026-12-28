@@ -142,3 +142,10 @@ test('modality tags: three at most, the rest counted', () => {
   expect(shortModalities('RTSTRUCT\\RTPLAN\\RTDOSE')).toMatchObject({ shown: ['RTSTRUCT', 'RTPLAN'], more: 1 });
   expect(shortModalities(undefined)).toEqual({ shown: [], more: 0, all: [] });
 });
+
+test('the engine’s words for arrangements are not shown to a reader', () => {
+  for (const message of ['The hanging protocol has no more applicable stages', 'The hanging protocol could not be applied.', 'Error while setting hotkeys']) {
+    const said = noticeText({ title: 'Change Stage', message, type: 'info' });
+    expect(`${said.title} ${said.message}`).not.toMatch(/hanging|protocol|stage|hotkey/i);
+  }
+});

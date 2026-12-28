@@ -46,8 +46,9 @@ ${B} .lw-panes[data-rails='narrow'] .lw-rail-thumb { left: 4px; width: 9px; }
 ${PANE} .viewport-wrapper { container-type: size; }
 
 /* Corner text */
-${PANE} .viewport-overlay { max-width: 48%; color: var(--lw-i-text); font: 500 12.5px/16px var(--lw-font-id); font-variant-numeric: tabular-nums; ${OUTLINE} }
-${PANE} .viewport-overlay span { max-width: none; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+${PANE} .viewport-overlay { max-width: calc(50% - 20px); color: var(--lw-i-text); font: 500 12.5px/16px var(--lw-font-id); font-variant-numeric: tabular-nums; ${OUTLINE} }
+${PANE} .viewport-overlay :is([data-part], .lw-fusion-badge > span) { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+${PANE} .orientation-marker-value { color: var(--lw-i-text); ${OUTLINE} }
 ${PANE} .viewport-overlay.overlay-top { top: 8px; }
 ${PANE} .viewport-overlay.overlay-bottom { bottom: 7px; }
 ${PANE} .viewport-overlay.left-viewport { left: 9px; }
@@ -59,14 +60,32 @@ ${B} .lw-corner [data-part='plane'] { font: 650 14px/18px var(--lw-font-ui); }
 ${B} .lw-corner [data-part='view'] { font: 600 15px/19px var(--lw-font-id); }
 ${B} .lw-corner [data-part='mini'] { display: none; font-size: 11px; line-height: 14px; }
 ${B} .lw-corner > :is(.lw-vp-tag, .lw-key-badge, .lw-fusion-badge) { margin-bottom: 4px; }
+${B} .lw-chips { display: flex; flex-direction: column; align-items: inherit; gap: 4px; text-shadow: none; }
+${B} .lw-chips > span { display: contents; }
+${B} .lw-chips .lw-dsb { margin-bottom: 4px; }
 
 /* X-ray and ultrasound: a line above and a line below, clear of the image */
 ${PANE}[data-place='lines'] .viewport-overlay:has(.lw-corner--line) { max-width: calc(100% - 18px); }
+${PANE}[data-place='sides'] .viewport-overlay { max-width: var(--lw-side, calc(50% - 20px)); }
+${PANE}[data-place='lines'] .ViewportOrientationMarkers .top-mid { top: calc(var(--lw-lines) + 2px); }
 ${PANE}[data-place='lines'] .overlay-top { top: 4px; }
 ${PANE}[data-place='lines'] .overlay-bottom { bottom: 4px; }
 ${B} .lw-corner--line { flex-flow: row wrap; align-items: center; gap: 0 14px; }
-${B} .lw-corner--line > :is(.lw-vp-tag, .lw-key-badge, .lw-fusion-badge) { margin: 0; height: 20px; }
+${B} .lw-corner--line > :is(.lw-vp-tag, .lw-key-badge, .lw-fusion-badge) { margin: 0; min-height: 20px; }
+${B} .lw-corner--line .lw-chips .lw-dsb { margin: 0; }
 ${B} .lw-corner--line > .lw-fusion-badge { flex-direction: row; }
+
+/* Narrow planes: the plane, the name and the ID in one line each, clear of the head. The capsule has the name
+   whole; with more than one person open the capsule may name another, so then it wraps here */
+@container (max-width: 640px) {
+  ${B} .lw-corner--plane :is([data-part='date'], [data-part='born'], [data-part='place'], [data-part='series'], [data-part='desc'], [data-part='thick'], [data-part='tech']) { display: none; }
+  ${PANE} .viewport-overlay:has(> * > .lw-corner--plane.lw-corner--tl) { max-width: calc(100% - 18px); }
+  ${PANE} .viewport-overlay .lw-corner--plane [data-part='name'] { max-width: calc(50cqw - 29px); }
+  ${B}:not(.lw-several-people) [data-cy='viewport-pane'] .viewport-overlay .lw-corner--plane [data-part='name'] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container (max-width: 380px) {
+  ${B} .lw-corner .lw-vp-tag { height: auto; min-height: 22px; padding-block: 3px; line-height: 14px; white-space: normal; }
+}
 
 /* Small panes give up the least needed first; name, ID and tag stay */
 @container (max-width: 520px) or (max-height: 380px) {
@@ -82,7 +101,7 @@ ${B} .lw-corner--line > .lw-fusion-badge { flex-direction: row; }
   ${B} .lw-corner { font-size: 11px; line-height: 14px; }
   ${B} .lw-corner :is([data-part='series'], [data-part='date'], [data-part='wl'], [data-part='zoom'], [data-part='n']) { display: none; }
   ${B} .lw-corner [data-part='mini'] { display: inline; }
-  ${B} .lw-corner .lw-vp-tag { height: 18px; padding: 0 6px; font-size: 11px; }
+  ${B} .lw-corner .lw-vp-tag { min-height: 18px; padding: 1px 6px; font-size: 11px; }
 }
 @container (max-width: 149px) or (max-height: 119px) {
   ${B} .lw-corner [data-part='mini'] { display: none; }
@@ -100,10 +119,10 @@ ${B} .lw-fusion-badge-dim { color: var(--lw-i-mid); }
 
 /* T: corner text off. The tag stays, and whose image it is while another patient is open */
 ${B}.leniewer-no-corner-text .viewport-overlay { visibility: hidden; }
-${B}.leniewer-no-corner-text .viewport-overlay :is(.lw-vp-tag, [data-part='plane']),
+${B}.leniewer-no-corner-text .viewport-overlay :is(.lw-vp-tag, .lw-chips, [data-part='plane']),
 ${B}.leniewer-no-corner-text.lw-several-people .viewport-overlay :is([data-part='name'], [data-part='id']) { visibility: visible; }
 ${B}.leniewer-no-corner-text .viewport-wrapper::after {
-  content: 'Corner text off (T)'; position: absolute; left: 9px; bottom: 7px; z-index: 5; pointer-events: none;
+  content: 'Corner text off' var(--lw-corner-key, ''); position: absolute; left: 9px; bottom: 7px; z-index: 5; pointer-events: none;
   font: 500 12px/16px var(--lw-font-ui); color: var(--lw-i-mid); ${OUTLINE}
 }
 

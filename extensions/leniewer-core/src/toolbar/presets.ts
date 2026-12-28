@@ -1,7 +1,9 @@
+import { presetKeyOf } from './labels';
+
 export type Preset = { id: string; name: string; detail: string; key: string; apply: () => void };
 
-/** Window presets for the picture in the active pane. Keys 1 to 9 are the engine's own order. */
-export function windowPresets({ servicesManager, commandsManager }: any): { modality: string; list: Preset[] } {
+/** Window presets for the picture in the active pane, each with the key that applies it, if there is one. */
+export function windowPresets({ servicesManager, commandsManager, hotkeysManager }: any): { modality: string; list: Preset[] } {
   const { customizationService, viewportGridService, displaySetService } = servicesManager.services;
   const all = customizationService.getCustomization('cornerstone.windowLevelPresets') ?? {};
   const viewportId = viewportGridService.getActiveViewportId();
@@ -13,7 +15,7 @@ export function windowPresets({ servicesManager, commandsManager }: any): { moda
       id: `preset-${p.id}`,
       name: p.description,
       detail: `W ${p.window} L ${p.level}`,
-      key: i < 4 ? `${i + 1}` : '',
+      key: presetKeyOf(hotkeysManager, i),
       apply: () => commandsManager.run('setWindowLevelPreset', { presetName: modality, presetIndex: i }),
     })),
   };

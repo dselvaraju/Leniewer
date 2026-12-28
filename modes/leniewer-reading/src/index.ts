@@ -4,6 +4,7 @@ import {
   NON_IMAGE_HANDLER,
   NON_IMAGE_VIEWPORT,
 } from '@leniewer/extension-core/src/nonImage/sopClassHandler';
+import { HotkeysManager } from '@ohif/core';
 import { styleCrosshair } from '@leniewer/extension-core/src/overlays/planes';
 import { leniewerHotkeys } from '@leniewer/extension-core/src/toolbar/keys';
 import { id } from './id';
@@ -62,7 +63,7 @@ function onModeEnter(this: any, args: withAppTypes) {
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
     'ohif.hotkeyBindings': {
-      $push: leniewerHotkeys(),
+      $push: leniewerHotkeys(def => HotkeysManager.prototype.generateHash(def)),
     },
     // Right-click opens the Leniewer tool menu (annotation menu on annotations);
     // left-click anywhere closes it.

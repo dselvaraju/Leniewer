@@ -25,7 +25,8 @@ import { identifiedReport } from '../nonImage/NonImageViewport';
 import { ImageProblems } from '../nonImage/ImageProblems';
 import { guardedScreen, guardedViewport } from '../errors/ScreenBoundary';
 import { MissingStudies, StudyProblem, useOpenState } from '../errors/StudyProblems';
-import { keyOf } from '../toolbar/labels';
+import { keyOf, noteCornerKey } from '../toolbar/labels';
+import { prefs } from '../settings/prefs';
 import { noticeSlot } from '../errors/notices';
 import { markOpened } from '../worklist/worklistStores';
 
@@ -88,6 +89,19 @@ function LeniewerLayout({
     const t = window.setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
     return () => window.clearTimeout(t);
   }, [strip, cardW, showStrip, showCard, inLine]);
+
+  // Dialogs keep to the right of the column and below the line (.lw-dialog): neither is ever covered.
+  useEffect(() => {
+    document.body.style.setProperty('--lw-column', `${inLine ? 0 : strip}px`);
+    return () => void document.body.style.removeProperty('--lw-column');
+  }, [inLine, strip]);
+
+  // The keys are known after the first drawing, and can be changed in Settings.
+  useEffect(() => noteCornerKey(hotkeysManager));
+  useEffect(() => {
+    const stop = prefs.subscribe(() => noteCornerKey(hotkeysManager));
+    return () => void stop();
+  }, [hotkeysManager]);
 
   // Anything that activates a Leniewer panel (for example the key image tool)
   // opens the inspector on that tab.

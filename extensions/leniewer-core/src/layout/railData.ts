@@ -2,7 +2,7 @@ import { cache, utilities as csUtils } from '@cornerstonejs/core';
 import { annotation } from '@cornerstonejs/tools';
 import { keyImageStore } from '../keyImages/keyImageStore';
 import { failed } from '../nonImage/imageState';
-import { runsOf, sliceOfPoint } from './railMath';
+import { runsOf, shareRun, sliceOfPoint } from './railMath';
 
 export type RailData = {
   count: number;
@@ -68,8 +68,7 @@ function readVolume(viewport: any, measurementService: any): RailData | undefine
   const found = { count, index, findings: unique(findings.filter(within(count))) };
   if (!asAcquired) {
     // Every slice crosses all images, so the part that has come is a share of the whole.
-    const share = ids.filter(isLoaded).length / ids.length;
-    return { ...found, loaded: share ? [[0, Math.round(share * (count - 1))]] : [], failed: [], keys: [] };
+    return { ...found, loaded: shareRun(ids.filter(isLoaded).length, ids.length, count), failed: [], keys: [] };
   }
   const sliceOf = (i: number) => sliceAt([0, 1, 2].map(a => volume.origin[a] + k[a] * volume.spacing[2] * i));
   const flags = new Array<boolean>(count).fill(false);

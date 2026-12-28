@@ -51,7 +51,7 @@ function buildActions({ servicesManager, commandsManager, hotkeysManager, extras
   for (const g of DOCK_GROUPS) {
     tools(g.tools, g.label);
     if (g.id !== 'window') continue;
-    const { modality, list: presets } = windowPresets({ servicesManager, commandsManager });
+    const { modality, list: presets } = windowPresets({ servicesManager, commandsManager, hotkeysManager });
     for (const p of presets) {
       list.push({ id: p.id, group: g.label, label: `${p.name} (${p.detail})`, icon: 'presets', hint: p.key, keywords: `${modality} preset window level`, off: imagesOnly, run: p.apply });
     }

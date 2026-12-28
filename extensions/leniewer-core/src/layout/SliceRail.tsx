@@ -56,7 +56,8 @@ function Rail({ pane, active, number, servicesManager, hotkeysManager }: { pane:
     let later = 0;
     // Hundreds of images can come in a second.
     const inAWhile = () => void (later ||= window.setTimeout(() => ((later = 0), soon()), 200));
-    const onPane = (e: Event) => (e as CustomEvent).detail?.viewportId === pane.id && soon();
+    // Scrolling is told by the pane itself, before the image is there; that event does not name the pane.
+    const onPane = (e: Event) => [(e as CustomEvent).detail?.viewportId, (e.target as HTMLElement)?.dataset?.viewportid].includes(pane.id) && soon();
     const E = Enums.Events;
     const paneEvents = [E.IMAGE_RENDERED, E.STACK_NEW_IMAGE, E.STACK_VIEWPORT_SCROLL, E.VOLUME_NEW_IMAGE, E.VIEWPORT_NEW_IMAGE_SET];
     paneEvents.forEach(name => document.addEventListener(name, onPane, true));

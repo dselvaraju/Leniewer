@@ -55,6 +55,16 @@ export function keyOf(hotkeysManager: any, id: string): string {
   return formatKeys(def?.keys);
 }
 
+/** The key of the nth window preset: only the first few have one. */
+export const presetKeyOf = (hotkeysManager: any, index: number): string =>
+  formatKeys((Object.values(hotkeysManager?.hotkeyDefinitions ?? {}) as any[]).find(d => d.commandName === 'setWindowLevelPreset' && d.commandOptions?.presetIndex === index)?.keys);
+
+/** The note in a pane without corner text names the key that brings it back (paneCss). */
+export function noteCornerKey(hotkeysManager: any) {
+  const key = keyOf(hotkeysManager, 'leniewer.cornerText');
+  document.body.style.setProperty('--lw-corner-key', key ? `" (${key.replace(/["\\]/g, '\\$&')})"` : '""');
+}
+
 const GLYPHS: Record<string, string> = {
   up: '↑',
   down: '↓',

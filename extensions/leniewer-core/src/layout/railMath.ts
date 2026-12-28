@@ -32,6 +32,10 @@ export function runsOf(flags: boolean[]): [number, number][] {
   return runs;
 }
 
+/** A share of the images as a part of the rail; the whole rail only when every one of them has come. */
+export const shareRun = (have: number, all: number, count: number): [number, number][] =>
+  have ? [[0, have >= all ? count - 1 : Math.min(count - 2, Math.floor((have / all) * (count - 1)))]] : [];
+
 /** What a key does on the rail, or undefined when it is not one of its keys. */
 export function keyToIndex(key: string, index: number, count: number): number | undefined {
   const to = { ArrowUp: index - 1, ArrowDown: index + 1, PageUp: index - 10, PageDown: index + 10, Home: 0, End: count - 1 }[key];

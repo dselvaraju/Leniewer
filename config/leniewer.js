@@ -6,12 +6,12 @@ window.config = {
   // OHIF's study list is replaced by the Leniewer worklist (customization below).
   showStudyList: false,
   customizationService: ['@leniewer/extension-core.customizationModule.worklist'],
-  // Leniewer shows its regulatory status in the reading status bar instead of
+  // Leniewer keeps its regulatory status on every screen instead of
   // OHIF's investigational-use pop-up.
   investigationalUseDialog: { option: 'never' },
   // Measurements are tracked on the first series measured, without the engine's
   // "Track measurements for this series?" viewport prompt; they all appear in
-  // the inspector's Findings.
+  // the findings card.
   measurementTrackingMode: 'simplified',
   leniewer: {
     regulatoryLabel: 'Not cleared for diagnostic use',

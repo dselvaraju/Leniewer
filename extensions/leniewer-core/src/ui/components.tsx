@@ -153,7 +153,7 @@ export function Dialog({
         <RadixDialog.Overlay className="lw-dialog-overlay" />
         <RadixDialog.Content
           className={['lw-dialog', className].filter(Boolean).join(' ')}
-          style={{ width: `min(${width}px, calc(100vw - 32px))` }}
+          style={{ width: `min(${width}px, calc(100vw - var(--lw-column, 0px) - 32px))` }}
           {...rest}
         >
           <div className="lw-dialog-head">

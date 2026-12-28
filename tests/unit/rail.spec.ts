@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { indexToY, keyToIndex, pressedIndex, runsOf, sliceOfPoint, yToIndex } from '../../extensions/leniewer-core/src/layout/railMath';
+import { indexToY, keyToIndex, pressedIndex, runsOf, shareRun, sliceOfPoint, yToIndex } from '../../extensions/leniewer-core/src/layout/railMath';
 
 test('rail: first image at the top, last at the bottom, and back', () => {
   expect([0, 50, 100].map(i => indexToY(i, 101, 228))).toEqual([14, 114, 214]);
@@ -29,4 +29,13 @@ test('rail: the slice a point lies on, in either direction', () => {
   const view = { focalPoint: [0, 0, 100], viewPlaneNormal: [0, 0, -1] };
   expect(sliceOfPoint([5, 9, 85], view, 40, 2.5)).toBe(46);
   expect(sliceOfPoint([5, 9, 110], view, 40, 2.5)).toBe(36);
+});
+
+test('rail: a share of the images never fills it before the last one has come', () => {
+  expect(shareRun(0, 200, 100)).toEqual([]);
+  expect(shareRun(1, 200, 100)).toEqual([[0, 0]]);
+  expect(shareRun(100, 200, 101)).toEqual([[0, 50]]);
+  expect(shareRun(199, 200, 100)).toEqual([[0, 98]]);
+  expect(shareRun(200, 200, 100)).toEqual([[0, 99]]);
+  expect(shareRun(999, 1000, 2)).toEqual([[0, 0]]);
 });

@@ -23,8 +23,9 @@ outside. A scan line stands in for spinners. Tokens, icons and components live i
 [the feature's design](docs/features/focus-reading-screen.md#tokens).
 
 The reading screen has one left column (who is on screen, the films, the "not cleared" label) and one
-dock of tools above the images; nothing lies over the anatomy. **S** shows or hides the films, **P** the
-card with findings, key images and report, **F** the focus view, and **F6** moves between the parts.
+dock of tools below the images; no panel lies over the anatomy. **S** narrows or widens the films, **P**
+opens and closes the card with findings, key images and report, **F** is the focus view, and **F6** moves
+between the parts.
 Windows narrower than 1024 px keep the patient on one line and open films and findings from the dock.
 
 `pnpm check:no-ohif` (in CI) fails on any import of the engine's UI components in Leniewer code, and
