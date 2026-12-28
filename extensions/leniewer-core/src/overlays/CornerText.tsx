@@ -5,7 +5,7 @@ import { Words } from '../ui/Words';
 import { chipSlot } from './chipSlot';
 import { FusionBadge } from './fusionBadge';
 import FusionControl from './FusionControl';
-import { paneState, paneTextMoved } from './paneState';
+import { PaneState, paneState, paneTextMoved } from './paneState';
 import { headerTexts } from './paneTexts';
 import { Plane, planeOf } from './planes';
 import { windowText } from './windowText';
@@ -22,20 +22,22 @@ function kindOf(p: any): string | undefined {
 }
 
 /** Everything a pane can say about its picture, by name. `null` when there is nothing to say. */
-function partsOf(p: any, kind: string | undefined, zoom?: number) {
-  const total = p.imageSliceData?.numberOfSlices ?? 0;
+function partsOf(p: any, kind: string | undefined, { zoom, index, count }: PaneState) {
+  // The engine's own number is wrong after a slab, and is not told again.
+  const total = count ?? p.imageSliceData?.numberOfSlices ?? 0;
+  const number = (index ?? p.imageSliceData?.imageIndex ?? 0) + 1;
   const text: Record<string, [string, React.ReactNode]> = {
     ...headerTexts(p.referenceInstance ?? {}),
     wl: ['Window width and level', windowText(p)],
     zoom: ['Zoom, 100% is the size of the stored image', zoom ? `Zoom ${zoom}%` : ''],
-    n: ['Image number', total ? `${(p.imageSliceData?.imageIndex ?? 0) + 1} / ${total}` : ''],
+    n: ['Image number', total ? `${number} / ${total}` : ''],
   };
   return (name: string) => {
     if (name === 'tag') return <StudyTag key="tag" instance={p.referenceInstance} servicesManager={p.servicesManager} />;
     if (name === 'key') return <KeyImageBadge key="key" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
     if (name === 'fused') return <FusionBadge key="fused" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
     if (name === 'mini') {
-      const line = [text.wl[1], zoom && `${zoom}%`, total && `${(p.imageSliceData?.imageIndex ?? 0) + 1}/${total}`].filter(Boolean).join(/^W/.test(text.wl[1]) ? ' ' : ' · ');
+      const line = [text.wl[1], zoom && `${zoom}%`, total && `${number}/${total}`].filter(Boolean).join(/^W/.test(text.wl[1]) ? ' ' : ' · ');
       return line ? <span key="mini" data-part="mini">{line}</span> : null;
     }
     if (name === 'chips') {
@@ -81,7 +83,8 @@ const BREAST: Record<string, Partial<Record<Corner, string[]>>> = {
 
 /** One corner of a pane. Identity stays on every pane, so a screenshot is never without it. */
 export function CornerText({ at, ...p }: any) {
-  const { zoom, air, place } = useSyncExternalStore(paneState.subscribe, () => paneState.get(p.viewportId));
+  const state = useSyncExternalStore(paneState.subscribe, () => paneState.get(p.viewportId));
+  const { air, place } = state;
   const inLines = place === 'lines';
   const { hangingProtocolService } = p.servicesManager.services;
   useLayoutEffect(() => {
@@ -93,8 +96,8 @@ export function CornerText({ at, ...p }: any) {
   if (!names.length) return null;
   // Several views of one series: what they share is said by the largest.
   const views = kind && isVolumeProtocol(hangingProtocolService, hangingProtocolService.getState().protocolId);
-  const several = (p.imageSliceData?.numberOfSlices ?? 0) > 1;
-  const part = partsOf(p, kind, zoom);
+  const several = (state.count ?? p.imageSliceData?.numberOfSlices ?? 0) > 1;
+  const part = partsOf(p, kind, state);
   return (
     <div className={`lw-corner lw-corner--${at}${inLines ? ' lw-corner--line' : ''}${views ? ' lw-corner--plane' : ''}`}>
       {names.map(part)}

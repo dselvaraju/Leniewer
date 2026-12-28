@@ -606,3 +606,37 @@ Both gates returned it: the pane was put back when the reader scrolled onto a fl
 - **Key images** (`keyImages/showImage.ts`, replaces `holdImage.ts`): the pane is moved once, as soon as it has the series. After that it is the reader's. The newest click wins; another series ends it.
 - This also ends the known fault "a move made while a series opens can be taken back once", with or without a key image.
 - Tests: `key-images-place.spec.ts`: moves while loading, back onto and past the flagged image; a move while a series opens without a key image; the zoom is put back.
+
+## Retest of a0304cf
+
+**Gate 4, 28 Dec 2026. Only what changed since 459cb7e. Decision: PASS.** Cases (a), (b) and (c) of the last retest are gone: the reader's move stays. No defect found in this change. Checked on synthetic studies at 1440 x 900, archive answers held back 1.5 s where "slow" is said.
+
+**Checked, no fault**
+- (a) one notch down and back: stays on 11. (b) Im 11 and 13 flagged, 13 held for 12 s: four notches up went from 13 to 9, and it stayed there when 13 came. (c) Home 0.15 s after the click: stays on 1.
+- A series opening slowly without a key image: wheel, Home, End and rail are kept; cine runs on without a jump back, with and without a key image.
+- Three quick clicks, and a double click followed by one on the other: the last stays.
+- CT at Im 34, zoom 2, moved, own window: all back after another series (cached and slow), 2x2 and back, window resize, focus view. After planes: place, zoom and position back (window: see below). Resize while the series loads, with wheel moves: kept.
+- Length in the findings list: goes to its image from the same series, from another (cached and slow), and in 1x2. End after a slow jump: kept.
+- CT beside its prior: each keeps its place, also after a resize. Linked CT and PET of one study scroll together.
+- Key image in planes, fused pane and MIP: one message, nothing moved. Flagged image that fails: "Could not be loaded" with Retry, no old picture; wheel and Retry work.
+- Another film 0.12, 0.25, 0.5 and 0.9 s after the click: it stays, no message.
+
+**Existing, outside this change** (all four are the same with `keepPlace` switched off in the page)
+
+| Severity | Defect |
+| --- | --- |
+| Safety | **Wrong image number after MIP.** PET/CT in one pane, CT Im 61, PET/CT fusion on and off, MIP on and off: the pane says 9 / 80, the slice and the rail are still at 61 |
+| Should-fix | Turn and mirror are lost when a series is left and reopened; zoom and position are kept |
+| Should-fix | "Link scrolling" between the synthetic CT and its prior (other frame of reference) is on but moves nothing, and nothing says so |
+| Minor | An own window is lost after planes and back |
+
+**Not tested:** real samples, multi-frame files, visitors' own files, other widths, themes, phones, "That series did not open" on a series that never comes, `test:perf`, pixels against the number. Another film opened by script 0.03 s after a key image click gave a needless "That series did not open"; not reachable by hand. No failing test added, as no code was to be changed.
+
+**Public demo:** nothing in this change stops a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files. The number after MIP is wrong information on screen; fix it soon, and before any reading use.
+
+### After the retest and safety review of a0304cf (builder)
+Gate 4 passed it. Gate 5 returned it for an older engine fault that key images can reach, and gate 4 recorded a wrong number after MIP. Both are fixed.
+- **A late series on top of the next one:** opening a series replaces the pane's viewport, but both draw in the same place. An image of the first, arriving late, was drawn over the second, and the first's window, zoom and position were set on it. `rendering/replacedPanes.ts` makes a replaced viewport of images do nothing more.
+- **The number after MIP:** the engine's own number is another one while a slab is shown, and is not told again after it. The corner now takes the number from the image or slice drawn (`overlays/paneState.ts`), counted as the rail counts.
+- Tests: `late-series.spec.ts` (new). They look at the drawn pixels, the window and the number, and all three failed on a0304cf.
+- **Open, should-fix:** turn and mirror are lost when a series is left and reopened; "Link scrolling" between two frames of reference is on but moves nothing. Minor: an own window is lost after planes and back.

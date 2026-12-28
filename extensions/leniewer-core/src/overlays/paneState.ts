@@ -1,4 +1,4 @@
-import { Enums, metaData } from '@cornerstonejs/core';
+import { Enums, metaData, utilities as csUtils } from '@cornerstonejs/core';
 import { breastLaterality } from '../hangingProtocols/attributes';
 import { chestWallIsRight } from '../hangingProtocols/mammoOrientation';
 import { airSide, LINE_TEXT, Side, SIDE_EDGES, sideNeed, textPlace, zoomPercent } from './paneMath';
@@ -6,6 +6,9 @@ import { airSide, LINE_TEXT, Side, SIDE_EDGES, sideNeed, textPlace, zoomPercent 
 /** What the corner text of a pane needs to know about the picture in it. */
 export type PaneState = {
   zoom?: number;
+  /** Which image or slice is drawn, and of how many. */
+  index?: number;
+  count?: number;
   /** Mammograms: the side away from the chest wall. */
   air?: Side;
   /** X-ray and ultrasound: text beside the image, or a line above and below it. */
@@ -71,7 +74,14 @@ function read(viewport: any): PaneState {
   if (!image?.dimensions || !width || !height || viewport.type === Enums.ViewportType.VOLUME_3D) return NONE;
   const spacing = image.spacing ?? [1, 1, 1];
   const state: PaneState = { zoom: zoomPercent(canvas.height, viewport.getCamera().parallelScale, spacing[0]) };
-  if (!isStack(viewport)) return state;
+  if (!isStack(viewport)) {
+    // As the rail counts. The engine's own number is another one when a slab is shown.
+    const slices = csUtils.getImageSliceDataForVolumeViewport(viewport);
+    return slices ? { ...state, index: slices.imageIndex, count: slices.numberOfSlices } : state;
+  }
+  const ids: string[] = viewport.getImageIds();
+  const drawn = ids.indexOf(viewport.getCornerstoneImage?.()?.imageId);
+  if (drawn >= 0) Object.assign(state, { index: drawn, count: ids.length });
   const instance = metaData.get('instance', viewport.getCurrentImageId?.());
   state.air = airOf(viewport, instance, image);
   if (FITTED.has(instance?.Modality)) {
@@ -101,7 +111,7 @@ function apply(viewport: any) {
     if (next.place) pane.dataset.place = next.place;
     else delete pane.dataset.place;
   }
-  if (old.zoom === next.zoom && old.air === next.air && old.place === next.place) return;
+  if ((['zoom', 'index', 'count', 'air', 'place'] as const).every(k => old[k] === next[k])) return;
   states.set(id, next);
   listeners.forEach(l => l());
 }

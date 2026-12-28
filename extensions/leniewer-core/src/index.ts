@@ -1,6 +1,7 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
+import { installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { cache, Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
@@ -76,6 +77,7 @@ const leniewerCoreExtension = {
     installLeniewerAppShell();
     installPerfTelemetry();
     installVoiLutFunctionFix();
+    installReplacedPanes();
   },
 
   // After the engine has registered its loaders: honour VOI LUT Function
