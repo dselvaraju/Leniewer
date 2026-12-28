@@ -31,7 +31,7 @@ export function uptakeRamp(range?: Range | null): RampPoint[] | undefined {
 }
 
 export type OverlayColours = { name: string; opacity: number };
-type Layer = OverlayColours & { applied?: string };
+type Layer = OverlayColours & { applied?: string; opened?: Range };
 
 // What each fused layer should look like. The engine stamps its own rainbow on
 // a layer whenever it mounts it, so what the reader chose is kept here.
@@ -70,13 +70,39 @@ function painted(vp: any, volumeId: string) {
   return JSON.stringify([actorOf(vp, volumeId)?.slabThickness, vp.getBlendMode?.(), colormap?.name, colormap?.opacity, colormap?.opacityMapping, voiRange?.lower, voiRange?.upper]);
 }
 
+/**
+ * Sets properties of one layer. The first call on a viewport makes its
+ * properties the ones Reset gives every layer, which would paint the CT in the
+ * PET's colours, so that is undone.
+ */
+function setLayer(vp: any, volumeId: string, properties: any) {
+  const defaults = vp.globalDefaultProperties;
+  vp.setProperties(properties, volumeId);
+  if (defaults == null) vp.globalDefaultProperties = defaults;
+}
+
+/** The window of a fused layer, and the one it opened with. */
+export function overlayWindow(vp: any, volumeId: string): { now?: Range; opened?: Range } {
+  const now = vp.getProperties(volumeId)?.voiRange;
+  return { now, opened: layers.get(keyOf(vp, volumeId))?.opened ?? now };
+}
+
+/** Moves the top of a fused layer's window; its colours follow. */
+export function setOverlayTop(vp: any, volumeId: string, upper: number) {
+  const { now } = overlayWindow(vp, volumeId);
+  if (!now || upper <= now.lower) return;
+  setLayer(vp, volumeId, { voiRange: { lower: now.lower, upper } });
+  setOverlayColours(vp, volumeId);
+}
+
 /** Paints a fused layer; what is left out stays as it is. */
 export function setOverlayColours(vp: any, volumeId: string, next: Partial<OverlayColours> = {}) {
   const { name, opacity } = { ...overlayColours(vp, volumeId), ...next };
-  const layer: Layer = { name, opacity };
+  const range = vp.getProperties(volumeId)?.voiRange;
+  const layer: Layer = { name, opacity, opened: layers.get(keyOf(vp, volumeId))?.opened ?? range };
   layers.set(keyOf(vp, volumeId), layer);
-  const opacityMapping = uptakeRamp(vp.getProperties(volumeId)?.voiRange);
-  vp.setProperties({ colormap: { name, opacity, ...(opacityMapping && { opacityMapping }) } }, volumeId);
+  const opacityMapping = uptakeRamp(range);
+  setLayer(vp, volumeId, { colormap: { name, opacity, ...(opacityMapping && { opacityMapping }) } });
   trueStrength(vp, volumeId);
   layer.applied = painted(vp, volumeId);
   vp.render();

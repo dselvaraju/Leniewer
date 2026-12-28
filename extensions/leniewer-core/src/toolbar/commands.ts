@@ -1,6 +1,7 @@
 import { toggleCard, toggleFocus, toggleStrip } from '../layout/screen';
 import { Enums } from '@cornerstonejs/core';
-import { fusionPartner, TWO_PEOPLE_FUSION } from './fusion';
+import { fusionPartner } from './fusion';
+import { volumeRefusal } from './volumeTools';
 import { prefs } from '../settings/prefs';
 import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
@@ -92,11 +93,16 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
       const base = inView[0];
       const { pet, refused } = fusionPartner(displaySetService, base);
       if (refused) {
-        notify('Fusion', TWO_PEOPLE_FUSION, 'warning');
+        notify('Fusion', refused, 'warning');
         return;
       }
       if (!base || !pet) {
         notify('Fusion', 'No PET series on the same frame of reference as this view.');
+        return;
+      }
+      const reason = volumeRefusal(servicesManager, viewportId);
+      if (reason) {
+        notify('Fusion', reason, 'warning');
         return;
       }
       commandsManager.runCommand('addDisplaySetAsLayer', {

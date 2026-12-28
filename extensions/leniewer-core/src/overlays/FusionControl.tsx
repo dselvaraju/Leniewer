@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useSystem } from '@ohif/core';
 import { Enums as csEnums, eventTarget } from '@cornerstonejs/core';
-import { overlayColours, setOverlayColours } from './petColours';
+import { overlayColours, overlayWindow, setOverlayColours, setOverlayTop } from './petColours';
+import { hasSuv, isUptake, uptakeText } from './windowText';
 import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger, Tip } from '../ui';
 
 /**
@@ -13,13 +14,13 @@ import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger
  */
 
 const COLORMAPS = [
-  { name: 'hot_iron', label: 'Hot iron' },
+  { name: 'hot_iron', label: 'Blue to white' },
   { name: 'hsv', label: 'Rainbow' },
   { name: 'Black-Body Radiation', label: 'Black body' },
   { name: 'Grayscale', label: 'Grayscale' },
 ];
 
-type Layer = { volumeId: string; modality: string; base: string };
+type Layer = { volumeId: string; modality: string; base: string; uptake: boolean; suv: boolean };
 
 function findLayer(servicesManager, viewportId: string): Layer | null {
   const { viewportGridService, displaySetService, cornerstoneViewportService } = servicesManager.services;
@@ -31,7 +32,7 @@ function findLayer(servicesManager, viewportId: string): Layer | null {
   const vp = cornerstoneViewportService.getCornerstoneViewport(viewportId);
   const actor = vp?.getActors?.().find(a => String(a.referencedId ?? a.uid).includes(fg.displaySetInstanceUID));
   if (!actor) return null;
-  return { volumeId: actor.referencedId ?? actor.uid, modality: fg.Modality, base: sets[0]?.Modality ?? '' };
+  return { volumeId: actor.referencedId ?? actor.uid, modality: fg.Modality, base: sets[0]?.Modality ?? '', uptake: isUptake(fg), suv: hasSuv(fg) };
 }
 
 export default function FusionControl({ viewportId }: { viewportId: string }) {
@@ -39,6 +40,7 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
   const [layer, setLayer] = useState<Layer | null>(null);
   const [opacity, setOpacity] = useState(1);
   const [colormap, setColormap] = useState<string | undefined>();
+  const [, redraw] = useState(0);
 
   useEffect(() => {
     const { cornerstoneViewportService, viewportGridService, displaySetService } = servicesManager.services;
@@ -78,6 +80,14 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
     setColormap(colours.name);
   };
 
+  const viewport = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
+  const { now, opened } = layer.uptake && viewport ? overlayWindow(viewport, layer.volumeId) : { now: undefined, opened: undefined };
+  const step = opened ? (opened.upper - opened.lower) / 10 : 0;
+  const moveTop = (upper: number) => {
+    setOverlayTop(viewport, layer.volumeId, upper);
+    redraw(n => n + 1);
+  };
+
   const pct = Math.round(opacity * 100);
   return (
     <Menu>
@@ -105,6 +115,26 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
           />
           <span>{layer.modality}</span>
         </div>
+        {now && opened && step > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>{layer.modality} window</MenuLabel>
+            <div className="lw-fusion-slider" onKeyDown={e => e.stopPropagation()}>
+              <input
+                type="range"
+                min={opened.lower + step}
+                max={opened.lower + 40 * step}
+                step={step}
+                value={now.upper}
+                onChange={e => moveTop(Number(e.target.value))}
+                aria-label={`Top of the ${layer.modality} window`}
+                aria-valuetext={uptakeText(now, layer.suv)}
+                data-cy="lw-fusion-top"
+              />
+              <span className="lw-mono">{uptakeText(now, layer.suv)}</span>
+            </div>
+          </>
+        )}
         <MenuSeparator />
         <MenuLabel>Colour map</MenuLabel>
         {COLORMAPS.map(c => (

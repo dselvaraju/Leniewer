@@ -253,10 +253,61 @@ surface, real touch devices, a lost archive connection. The old build was compar
 
 - The engine painted a fused PET with a flat rainbow, so tissue without uptake got a dark red veil, and a
   blend shown as 60% was painted at about 11%.
-- A fused PET or NM now starts in hot iron at 60%. Its strength follows the uptake: nothing at the bottom of
+- A fused PET or NM now starts in a blue, red, yellow and white map at 60%. Low uptake, such as muscle, is tinted
+  blue. Its strength follows the uptake: nothing at the bottom of
   the PET window, the full blend from 40% of the window up. The ramp follows the PET window. The four colour
   maps and the blend slider stay, and the reader's choice survives a layout change.
 - The blend shown is the blend painted (30, 60 and 90% measured within 5 points, also after MIP).
+- The lower corner names the window of each layer, the PET as "SUV 0 to 5". The top of the PET window can be moved
+  in the fusion menu. Window drag and preset keys change the CT.
+- A CT, MR or PET with missing or uneven slices (any slice more than half a slice from an even grid) is read slice
+  by slice: fusion, planes and 3D are refused, with the reason, because the engine would draw findings out of place.
 - For this the layer is sampled 2 mm deep instead of 0.1 mm. Slice counts and the CT are not affected.
-- Needs a radiologist: hot iron at 60% and full strength from 40% of the window as the starting values.
+- Needs a radiologist: this map at 60% and full strength from 40% of the window as the starting values.
 - Tests: `tests/e2e/fusion-colours.spec.ts`. Code: `extensions/leniewer-core/src/overlays/petColours.ts`.
+
+## Test report, final round
+
+**Gate 4, 28 Dec 2026. Commit f2b31b6, build on :3000. Decision: RETURN.** Two safety defects are open; the first is new in this commit.
+"Old" means the build of a3d3353 did the same when run beside this one, unless it says otherwise. Defects marked * have a failing test
+in `tests/e2e/fusion-defects.spec.ts`.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| **Safety** * | **Reset on a fused pane paints the CT in the PET's colours.** Open the PET/CT, click the CT film, Planes > Fusion, scroll, press Space. The CT goes from grey to hot iron with the uptake ramp: soft tissue and aorta turn dark red as if they took up tracer, and everything at or below 0 HU (lung, fat) goes transparent. In MIP the whole body is red and orange. The chip still says "PT 60%" and nothing warns. It stays until fusion is switched off, and can come back when fusion is switched on again. Seen on the public and the synthetic study, and in one of two fused panes. Not after More > Reset in MPR | New. In a3d3353 the CT stayed grey. Likely cause (read, not proven): `setOverlayColours` is the first `setProperties` call on the viewport, so the engine keeps the PET's colours as the default that Reset applies to every layer |
+| **Safety** * | **PET slices absent from the archive move the uptake, with no warning.** With 17 of 239 PET slices left out of the metadata, the engine spreads the other 222 evenly (4.58 mm in place of 4.25). The hottest point is drawn at z -656.1 in place of -683.3, 27 mm from its place on the CT. MPR of that PET says nothing either. Slices that are listed but fail to load are handled well: gap left empty, warning, Retry | Old |
+| Should-fix * | A fused pane says "W/L shown: PT", but after a W/L drag or a preset key the number is the CT's ("W 1500 L -600"). Those two only change the CT; no way to window the PET in the fused pane was found | Label and drag code unchanged; not run on the old build |
+| Should-fix | PET window is shown rounded and 1 too wide: SUV 0 to 5 reads "W 6 L 3", 0 to 3.9 reads "W 5 L 2" | Old |
+| Minor | MIP is meant to be 20 mm (brief) but the drawn PET matches a slab of 20 mm to each side, 40 mm in all | Slab setting is the same in the old build |
+| Minor | Reset moves a fused pane to the middle slice. Fusion switched off and on after a Reset went to slice 1 | Old |
+
+**1. Points of the last round: fixed.** All 30 tests of `tide-review`, `tide-defects` and `fusion-colours` pass. Also seen by hand: name, ID
+and "Different patient" on all four 3D panes beside another patient; four long warnings at 1366 x 650 with capsule and label whole; W/L, zoom
+and image number in 4 x 4 panes for CR, US and CT; chip apart from the tag; no text on the public CR and DX. The other points rest on the tests.
+
+**2. Save question: fixed.** Browser Back closes it, nothing is sent, it does not appear over the next study; Esc works. The 52 tests of
+`patient-match-saving`, `patient-match-defects` and `image-safety` pass.
+
+**3. Fusion, apart from the defects above.**
+- *Is real uptake hidden?* Not found. The fused picture was compared, at blends of 60 and 100% in the grey map, with one calculated from the
+  DICOM files. Median difference 0.5 of 255 or less, on both studies, in all three planes, and on the first and last axial slice. Differences
+  at steep edges fit a shift of about 1 mm, a quarter of a PET slice. In MIP nothing at SUV 2 or more was lost.
+- By design, uptake under 40% of the PET window (SUV 2 at the opening window) is painted fainter: SUV 1 at 30%. For the radiologist.
+- Position agrees between the PET files, PET alone and fused; at blend 0 the CT stays in place under it.
+- Highest SUV 39.91 in the probe, 39.91 calculated, unchanged by fusion. A probe set on a fused pane gives the CT's HU only.
+- Sound: fusion off and on, 1 x 2 and back, two fused panes with their own blends, MIP on and off, leaving and reopening, PET without a
+  weight (falls back to stored units).
+
+**4. Smoke test: passed.** Tide at 1366 x 768 and Studio at 1920 x 1080 (not the other two pairings): CT, MR, CR, DX, US, mammogram, ECG, PDF,
+video, current with prior (public and synthetic), length (70.1 and 49.1 mm, as calculated from the image geometry), key image, picture export.
+No OHIF name, no page error. Console errors came only with the study that holds deliberately damaged files.
+
+**Not tested:** `test:perf` against main, the whole suite (CI runs it; its result was not looked at), phones and touch, keyboard-only use, DICOM
+export, printing, NM fusion, oblique planes, a real sign-in, other browsers.
+
+**Public demo:** hold this build for the first defect. It takes one key on the public PET/CT, and the "Not cleared" label does not tell a
+visitor that the colour is false. The second does not arise there: every public stack in the test archive is evenly spaced. No other finding should stop it.
+
+**After this round (for the retest):** the first four rows are fixed, and the PET window has its own control in the fusion menu.
+`tests/e2e/fusion-defects.spec.ts` and `tests/unit/even-slices.spec.ts` hold the tests. The three minor rows stay open: MIP depth
+(20 mm to each side), Reset going to the middle slice, and fusion off and on after a Reset.

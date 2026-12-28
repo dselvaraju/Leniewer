@@ -20,9 +20,9 @@ test.describe('Leniewer viewport chips', () => {
     await chip.click();
     await page.locator('[data-cy=lw-fusion-opacity]').fill('40');
     await expect(chip).toContainText('40%');
-    await page.getByRole('menuitemcheckbox', { name: 'Hot iron' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Blue to white' }).click();
     await chip.click();
-    await expect(page.getByRole('menuitemcheckbox', { name: 'Hot iron' })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitemcheckbox', { name: 'Blue to white' })).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
     await expect(page.locator('body')).not.toContainText('OHIF');
   });

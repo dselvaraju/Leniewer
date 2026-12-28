@@ -3,6 +3,8 @@ import { canDrawImages, noGraphics } from '../nonImage/graphics';
 /** MPR, 3D and the like build a volume. A single projection has none. */
 export const NO_VOLUME = 'Needs a CT, MR or other series of parallel slices. This series can’t be turned into a volume.';
 
+export const UNEVEN_VOLUME = 'Slices are missing or unevenly spaced, so planes and 3D would show findings in the wrong place. Read this series slice by slice.';
+
 const activeDisplaySets = (servicesManager: any, viewportId?: string): any[] => {
   const { viewportGridService, displaySetService } = servicesManager.services;
   const id = viewportId ?? viewportGridService.getActiveViewportId();
@@ -29,6 +31,7 @@ export function volumeRefusal(servicesManager: any, viewportId?: string): string
   if (!canDrawImages()) return noGraphics().message;
   const series = volumeSeries(servicesManager, viewportId);
   if (!series) return 'Open an image series first.';
+  if (series.unevenSlices) return UNEVEN_VOLUME;
   return series.isReconstructable ? undefined : NO_VOLUME;
 }
 

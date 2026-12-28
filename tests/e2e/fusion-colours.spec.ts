@@ -57,7 +57,7 @@ const setPetWindow = (page: Page, lower: number, upper: number) =>
 
 /** Scrolls to a slice through the hot spot. */
 async function toHotSpot(page: Page) {
-  // Hot iron ends in white: a wider window keeps the hot spot orange.
+  // This map ends in white: a wider window keeps the hot spot orange.
   await setPetWindow(page, 0, 10);
   await page.locator('.lw-pane, [data-cy=viewport-pane]').first().hover();
   for (let i = 0; i < 80; i++) {
@@ -86,7 +86,7 @@ test('every colour map leaves tissue without uptake grey, and the blend is kept'
   await chip.click();
   await page.locator('[data-cy=lw-fusion-opacity]').fill('40');
   await page.keyboard.press('Escape');
-  for (const label of ['Rainbow', 'Black body', 'Grayscale', 'Hot iron']) {
+  for (const label of ['Rainbow', 'Black body', 'Grayscale', 'Blue to white']) {
     await chip.click();
     await page.getByRole('menuitemcheckbox', { name: label }).click();
     await expect.poll(async () => (await look(page)).opacity, { message: label }).toBeCloseTo(0.4);
@@ -112,7 +112,7 @@ test('the ramp follows the PET window, and the chosen colours stay when the engi
 });
 
 test('the blend in the chip is the blend on the image, also after MIP was on', async ({ page }) => {
-  // Everything above the window's top is white in hot iron.
+  // Everything above the window's top is white in this map.
   await setPetWindow(page, -1, 0.0001);
   const chip = page.locator('.lw-fusion-chip').first();
   const middle = () =>
@@ -149,4 +149,18 @@ test('the blend in the chip is the blend on the image, also after MIP was on', a
   await pick(page, 'leniewer.mip');
   await page.waitForTimeout(1000);
   await check();
+});
+
+test('the top of the PET window can be moved, and each layer’s window is named', async ({ page }) => {
+  const text = page.locator('[data-cy=viewport-pane]').first().locator('[data-part=wl]');
+  await expect(text).toHaveText(/^CT W \d+ L -?\d+ · PT SUV 0 to 5$/);
+  await page.locator('.lw-fusion-chip').first().click();
+  await page.locator('[data-cy=lw-fusion-top]').fill('10');
+  await page.keyboard.press('Escape');
+  await expect(text).toHaveText(/PT SUV 0 to 10$/);
+  expect((await look(page)).ramp?.map(p => p.value)).toEqual([0, 4, 10]);
+  // A preset changes the CT only, and says so.
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('2');
+  await expect(text).toHaveText(/^CT W 1500 L -600 · PT SUV 0 to 10$/);
 });

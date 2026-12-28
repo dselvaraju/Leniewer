@@ -23,7 +23,8 @@ import { getLeniewerViewingActions } from './toolbar/commands';
 import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
-import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
+import { fusionPartner } from './toolbar/fusion';
+import { markUnevenSeries } from './toolbar/evenSlices';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
@@ -51,6 +52,7 @@ let stopKeyImageImport: (() => void) | undefined;
 let stopReportImport: (() => void) | undefined;
 let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
+let stopMarkingUneven: (() => void) | undefined;
 let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
@@ -82,6 +84,9 @@ const leniewerCoreExtension = {
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
     keepGridTargets(services.viewportGridService);
+    // Before the study is arranged: a series with missing slices is never built into a volume.
+    stopMarkingUneven?.();
+    stopMarkingUneven = markUnevenSeries(services.displaySetService);
     stopStudyHanging?.();
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });
@@ -134,6 +139,8 @@ const leniewerCoreExtension = {
     stopReportImport = undefined;
     stopMammoOrientation?.();
     stopMammoOrientation = undefined;
+    stopMarkingUneven?.();
+    stopMarkingUneven = undefined;
     stopPetColours?.();
     stopPetColours = undefined;
     stopSegRefresh?.();
@@ -272,12 +279,10 @@ const leniewerCoreExtension = {
         const uids = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
         const modalities = uids.map(uid => displaySetService.getDisplaySetByUID(uid)?.Modality);
         const hasPet = displaySetService.getActiveDisplaySets().some(ds => ds.Modality === 'PT');
-        const refused = uids.length === 1 && fusionPartner(displaySetService, displaySetService.getDisplaySetByUID(uids[0])).refused;
+        const refused = uids.length === 1 ? fusionPartner(displaySetService, displaySetService.getDisplaySetByUID(uids[0])).refused : undefined;
         const reason = !hasPet
           ? 'Fusion needs a PET series in this study'
-          : refused
-            ? TWO_PEOPLE_FUSION
-            : volumeRefusal(servicesManager, viewportId);
+          : (refused ?? volumeRefusal(servicesManager, viewportId));
         return {
           disabled: !!reason,
           disabledText: reason,

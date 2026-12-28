@@ -8,6 +8,7 @@ import FusionControl from './FusionControl';
 import { paneState, paneTextMoved } from './paneState';
 import { headerTexts } from './paneTexts';
 import { Plane, planeOf } from './planes';
+import { windowText } from './windowText';
 import { StudyTag } from './studyTag';
 import { isVolumeProtocol } from '../toolbar/volumeTools';
 
@@ -21,11 +22,10 @@ function kindOf(p: any): string | undefined {
 
 /** Everything a pane can say about its picture, by name. `null` when there is nothing to say. */
 function partsOf(p: any, kind: string | undefined, zoom?: number) {
-  const { windowWidth, windowCenter } = p.voi ?? {};
   const total = p.imageSliceData?.numberOfSlices ?? 0;
   const text: Record<string, [string, React.ReactNode]> = {
     ...headerTexts(p.referenceInstance ?? {}),
-    wl: ['Window width and level', typeof windowWidth === 'number' && typeof windowCenter === 'number' ? `W ${windowWidth.toFixed(0)} L ${windowCenter.toFixed(0)}` : ''],
+    wl: ['Window width and level', windowText(p)],
     zoom: ['Zoom, 100% is the size of the stored image', zoom ? `Zoom ${zoom}%` : ''],
     n: ['Image number', total ? `${(p.imageSliceData?.imageIndex ?? 0) + 1} / ${total}` : ''],
   };

@@ -43,7 +43,7 @@ jobs:
           cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-pr"
       # Perf is judged against main built on the same runner: hosted runners vary
       # too much for an absolute budget. Main's app sources are swapped in, built
-      # with the same OHIF pin and installed dependencies, then restored.
+      # with the same OHIF pin and main's own dependencies, then restored.
       - name: Build main for performance comparison
         if: github.event_name == 'pull_request'
         run: |
@@ -53,11 +53,13 @@ jobs:
             rm -rf "$d" && cp -a "$RUNNER_TEMP/base-src/$d" "$d"
           done
           node scripts/link-ohif.mjs
+          pnpm -C ohif install --no-frozen-lockfile
           pnpm build
           cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-main"
           git checkout HEAD -- extensions modes config
           git clean -fdq extensions modes config
           node scripts/link-ohif.mjs
+          pnpm -C ohif install --no-frozen-lockfile
           echo "PERF_BASELINE_URL=http://localhost:3001" >> "$GITHUB_ENV"
       - name: Record-only performance on main
         if: github.event_name != 'pull_request'

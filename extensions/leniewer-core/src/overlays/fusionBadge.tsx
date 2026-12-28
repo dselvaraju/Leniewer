@@ -1,8 +1,8 @@
 import React from 'react';
 
 /**
- * Names the layers of a fused view, so a
- * reader never mistakes the overlaid PET's window/level for the CT's.
+ * Names the layers of a fused view. The window of each stands under its own
+ * name in the lower corner (windowText).
  */
 export function FusionBadge({ viewportId, servicesManager }: { viewportId: string; servicesManager: any }) {
   const { viewportGridService, displaySetService } = servicesManager.services;
@@ -17,13 +17,11 @@ export function FusionBadge({ viewportId, servicesManager }: { viewportId: strin
     <div
       data-cy="leniewer-fusion-badge"
       className="lw-fusion-badge"
-      title="Window/level and the colour bar apply to the overlaid layer"
     >
       <span className="lw-fusion-badge-tag">
         {top.Modality} on {base.Modality}
       </span>
       <span>{top.SeriesDescription || top.Modality} (overlay)</span>
-      <span className="lw-fusion-badge-dim">W/L shown: {top.Modality}</span>
     </div>
   );
 }
