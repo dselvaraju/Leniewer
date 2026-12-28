@@ -116,6 +116,7 @@ jobs:
             "http://localhost:3000/pacs/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances/$INSTANCE/frames/1" > /dev/null
           echo "warm-up done"
       - name: Performance smoke test
+        id: perf
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
           # On PRs: fail if >20 % slower than main on this runner (PERF_BASELINE_URL).
@@ -126,7 +127,14 @@ jobs:
           PERF_MAX_FULL_REGRESSION: '0.25'
           PERF_MIN_FULL_REGRESSION_MS: '1500'
         run: pnpm test:perf
+      - name: Where the time went, when the speed test failed
+        if: failure() && steps.perf.outcome == 'failure'
+        env:
+          PERF_PROFILE: '1'
+        run: npx playwright test --config tests/perf/playwright.config.ts tests/perf/profile.spec.ts
+      # Also after a slow run: the flows say something else.
       - name: End-to-end flows
+        if: success() || steps.perf.outcome == 'failure'
         run: pnpm test:e2e
       - if: failure()
         run: tail -100 serve.log
