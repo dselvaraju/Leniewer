@@ -1,0 +1,77 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Button } from '../ui';
+import { explainedElsewhere, FAULT, noticeText } from './noticeText';
+
+type Raised = { id: string | number; title?: string; message?: string; type?: string; duration?: number };
+
+const MAX_SHOWN = 4;
+let notify: ((n: Omit<Raised, 'id'>) => void) | undefined;
+
+/**
+ * Short messages, bottom right. Takes the place of the engine's own, which
+ * offers technical details and a link to report the fault to the engine's
+ * makers. The engine never removes an entry from `options`, so this does.
+ */
+export function LeniewerNotices({ options = [] }: { options?: Raised[] }) {
+  const [gone, setGone] = useState<Set<unknown>>(new Set());
+  const timers = useRef(new Map<unknown, number>());
+  const dismiss = (...ids: unknown[]) => setGone(old => new Set([...old, ...ids]));
+
+  // A repeated id is one message, latest wording.
+  const current = [...new Map(options.map(o => [o.id, o])).values()].filter(o => !gone.has(o.id) && o.type !== 'loading');
+  useEffect(() => {
+    current.forEach(o => {
+      if (timers.current.has(o.id)) return;
+      const ms = Math.max(o.type === 'error' ? 10_000 : 3_000, o.duration || 0);
+      timers.current.set(o.id, window.setTimeout(() => dismiss(o.id), ms));
+    });
+  });
+  useEffect(() => () => timers.current.forEach(t => window.clearTimeout(t)), []);
+
+  // Several faults with the same words are one message to the reader.
+  const byText = new Map<string, Raised & { ids: unknown[] }>();
+  current.forEach(o => {
+    const text = noticeText(o);
+    const key = `${text.title} ${text.message}`;
+    byText.set(key, { ...o, ...text, ids: [...(byText.get(key)?.ids ?? []), o.id] });
+  });
+  const shown = [...byText.values()].slice(-MAX_SHOWN);
+
+  return (
+    <div className="lw-notices" aria-live="polite">
+      {shown.map(o => (
+        <div key={o.id} className="lw-notice" data-type={o.type} role={o.type === 'error' ? 'alert' : 'status'} data-cy="lw-notice">
+          <div>
+            {o.title && <strong>{o.title}</strong>}
+            {o.message && <div>{o.message}</div>}
+          </div>
+          <Button size="icon" icon="close" aria-label="Dismiss" onClick={() => dismiss(...o.ids)} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+let installed = false;
+
+/** Before the engine draws anything: its notices and its catch-all for faults become Leniewer's. */
+export function installNotices(uiNotificationService: any) {
+  uiNotificationService.setServiceImplementation({ customComponent: LeniewerNotices });
+  notify = n => uiNotificationService.show(n);
+  if (installed) return;
+  installed = true;
+  const report = (error: unknown) => {
+    if (!explainedElsewhere(error)) notify?.({ ...FAULT, type: 'error' });
+  };
+  // First in line, so the engine's own listener never hears of it. The browser still logs the fault.
+  window.addEventListener('error', e => {
+    e.stopImmediatePropagation();
+    report(e.error);
+  });
+  window.addEventListener('unhandledrejection', e => {
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    console.warn('Unhandled rejection', e.reason);
+    report(e.reason);
+  });
+}

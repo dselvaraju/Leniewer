@@ -31,6 +31,13 @@ import { openExportDialog } from './export/ExportDialog';
 import { getReportActions } from './report/commands';
 import { startReportImport } from './report/reportSync';
 import { startKeyImageImport } from './keyImages/keyImageSync';
+import { installNotices } from './errors/notices';
+import { guardedScreen } from './errors/ScreenBoundary';
+import { StudyNotFoundPage } from './errors/StudyProblems';
+import { hangLoadedStudies, trackStudyLoad } from './errors/studyLoad';
+import { guardCommands } from './nonImage/active';
+import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
+import { getViewportModule } from './nonImage/NonImageViewport';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
@@ -49,6 +56,7 @@ const leniewerCoreExtension = {
   id,
 
   preRegistration: ({ servicesManager, appConfig }: any = {}) => {
+    installNotices(servicesManager.services.uiNotificationService);
     registerLeniewerHpAttributes(servicesManager.services.hangingProtocolService);
     installLeniewerTheme(appConfig?.leniewer?.theme);
     installLeniewerAppShell();
@@ -58,7 +66,10 @@ const leniewerCoreExtension = {
 
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
-  onModeEnter: ({ servicesManager, extensionManager }) => {
+  onModeEnter: ({ servicesManager, extensionManager, commandsManager }) => {
+    trackStudyLoad(extensionManager.getActiveDataSource?.()?.[0]);
+    hangLoadedStudies(servicesManager.services.hangingProtocolService);
+    guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
     installDarkroomAnnotationStyle(extensionManager);
     stopDropDegenerate?.();
@@ -102,6 +113,10 @@ const leniewerCoreExtension = {
   },
 
   getLayoutTemplateModule,
+
+  // ECG, PDF, video and everything that cannot be shown (nonImage/).
+  getSopClassHandlerModule,
+  getViewportModule,
 
   getPanelModule: () => [
     {
@@ -147,9 +162,11 @@ const leniewerCoreExtension = {
         'routes.customRoutes': {
           routes: {
             $push: [
-              { path: '/', private: true, children: LeniewerWorklist },
+              { path: '/', private: true, children: guardedScreen(LeniewerWorklist) },
               // Leniewer's own page for opening local files, ahead of the engine's stock /local.
-              { path: '/local', children: LocalImportPage },
+              { path: '/local', children: guardedScreen(LocalImportPage) },
+              // In place of the engine's plain page for a study the archive did not confirm.
+              { path: '/notfoundstudy', children: StudyNotFoundPage },
             ],
           },
         },

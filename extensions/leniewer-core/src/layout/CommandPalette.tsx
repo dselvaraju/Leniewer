@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, Icon, THEME_LABELS, THEME_NAMES, setLeniewerTheme } from '../ui';
 import { leniewerToolbarSections } from '../toolbar/toolbarButtons';
 import { SHORT_LABELS, SHORTCUTS } from '../toolbar/labels';
+import { EDITS, isNonImageViewport, toolApplies } from '../nonImage/active';
 import { openSettings } from '../settings/SettingsMenu';
 
 /**
@@ -126,7 +127,16 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const actions = useActions({ servicesManager, commandsManager, extras });
-  const shown = useMemo(() => actions.filter(a => matches(a, q)), [actions, q]);
+  // Tools that do nothing on an ECG, PDF, video or message are left out.
+  const shown = useMemo(() => {
+    const nonImage = open && isNonImageViewport(servicesManager);
+    return actions.filter(
+      a =>
+        matches(a, q) &&
+        !(nonImage && EDITS.has(a.id)) &&
+        (!a.id.startsWith('tool:') || toolApplies(a.id.slice(5), nonImage))
+    );
+  }, [actions, q, open, servicesManager]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

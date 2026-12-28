@@ -1,0 +1,103 @@
+import React, { useEffect, useState } from 'react';
+import { useViewportRef } from '@ohif/core';
+import { darkroomVars, PALETTES } from '../ui';
+import { OpenProblem } from './data/problem';
+import { EcgView } from './EcgView';
+import { Content, disposeContent, markCannotShow, NonImageDisplaySet, openItem } from './item';
+import { Identity, LoadingState, MessageState } from './MessageState';
+import { PdfView } from './PdfView';
+import { VideoView } from './VideoView';
+
+/** Product choice from the brief: after this long without data, say that loading failed. */
+const NO_DATA_MS = 30_000;
+
+type State = { phase: 'loading' } | { phase: 'ready'; content: Content } | { phase: 'problem'; problem: OpenProblem };
+
+/** One item from loading to shown or explained. Mounted afresh for every item, so nothing carries over. */
+function Item({ ds, managers }: { ds: NonImageDisplaySet; managers: any }) {
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<State>({ phase: 'loading' });
+  const { name, kind } = ds.leniewerItem;
+
+  const showProblem = (e: unknown) => {
+    const problem = e instanceof OpenProblem ? e : new OpenProblem('failed', 'It could not be opened.');
+    if (!(e instanceof OpenProblem)) console.warn('Opening a non-image item failed', e);
+    if (problem.kind !== 'failed') markCannotShow(ds, problem.message);
+    setState({ phase: 'problem', problem });
+  };
+
+  useEffect(() => {
+    let live = true;
+    let content: Content | undefined;
+    let timer = 0;
+    const abort = new AbortController();
+    const settle = (next: () => void) => {
+      window.clearTimeout(timer);
+      if (live) next();
+    };
+    const waitForData = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        settle(() => showProblem(new OpenProblem('failed', 'The archive sent nothing for 30 seconds.')));
+        live = false;
+        abort.abort();
+      }, NO_DATA_MS);
+    };
+    setState({ phase: 'loading' });
+    waitForData();
+    openItem(ds, managers, { signal: abort.signal, onProgress: () => live && waitForData() }).then(
+      c => {
+        if (!live) return disposeContent(c);
+        content = c;
+        settle(() => setState({ phase: 'ready', content: c }));
+      },
+      e => settle(() => showProblem(e))
+    );
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+      abort.abort();
+      if (content) disposeContent(content);
+    };
+  }, [ds, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (state.phase === 'loading') return <LoadingState kind={kind} />;
+  if (state.phase === 'problem') {
+    return <MessageState name={name} problem={state.problem} onRetry={() => setAttempt(a => a + 1)} />;
+  }
+  const { content } = state;
+  if (content.kind === 'ecg') return <EcgView name={name} groups={content.groups} />;
+  if (content.kind === 'pdf') return <PdfView pdf={content.pdf} bytes={content.bytes} onProblem={showProblem} />;
+  return <VideoView url={content.url} duration={content.duration} onProblem={showProblem} />;
+}
+
+function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers }) {
+  const ds: NonImageDisplaySet = displaySets[0];
+  const viewportRef = useViewportRef(viewportId);
+  useEffect(() => {
+    onElementEnabled?.();
+    return () => viewportRef.unregister();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div
+      ref={el => el && viewportRef.register(el)}
+      className="lw-item"
+      style={darkroomVars(PALETTES.reading) as React.CSSProperties}
+      data-viewport-id={viewportId}
+      data-cy="lw-item-viewport"
+    >
+      <Identity instance={ds.instance} servicesManager={managers.servicesManager} />
+      <Item key={ds.displaySetInstanceUID} ds={ds} managers={managers} />
+    </div>
+  );
+}
+
+export function getViewportModule(managers: any) {
+  return [
+    {
+      name: 'nonImage',
+      component: (props: any) => <NonImageViewport {...props} managers={managers} />,
+      isReferenceViewable: () => false,
+    },
+  ];
+}

@@ -13,9 +13,9 @@ const Field = ({ label, value }: { label: string; value: string }) =>
  * Always-visible patient and study identification. Clinical viewers keep this
  * on screen at all times so the reader never loses track of whose images are open.
  */
-export function PatientBanner({ banner }: { banner: StudyBanner }) {
+export function PatientBanner({ banner, opening }: { banner: StudyBanner; opening: boolean }) {
   if (!banner.patientName) {
-    return <div className="text-muted-foreground text-[13px]">Opening study…</div>;
+    return <div className="text-muted-foreground text-[13px]">{opening ? 'Opening study…' : 'No study open'}</div>;
   }
   return (
     <div className="flex min-w-0 items-center gap-5 overflow-hidden" data-cy="leniewer-patient-banner">

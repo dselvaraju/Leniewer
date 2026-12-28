@@ -3,6 +3,7 @@ import { useDrag } from 'react-dnd';
 import { cache as csCache } from '@cornerstonejs/core';
 import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
+import { onCannotShowChanged } from '../nonImage/item';
 import { isSamePatient } from '../worklist/patientMatch';
 
 const { formatDate } = utils;
@@ -24,6 +25,10 @@ type Series = {
   count: number;
   imageIds: string[];
   supported: boolean;
+  /** Not an image: what it is called, e.g. "12-lead ECG". */
+  itemName?: string;
+  /** Why it cannot be shown, when that is known. */
+  cannotShow?: string;
 };
 
 type StudyGroup = {
@@ -91,7 +96,9 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
           seriesNumber: ds.SeriesNumber,
           count: ds.numImageFrames ?? ds.instances?.length ?? imageIds.length,
           imageIds,
-          supported: !ds.unsupported && !NO_IMAGE.has(ds.Modality),
+          itemName: ds.leniewerItem?.name,
+          cannotShow: ds.leniewerItem?.notice ?? ds.leniewerItem?.cannotShow,
+          supported: !ds.leniewerItem && !ds.unsupported && !NO_IMAGE.has(ds.Modality),
         });
         byStudy.set(studyUid, entry);
       }
@@ -119,7 +126,11 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
       displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_CHANGED, compute),
       displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_REMOVED, compute),
     ];
-    return () => subs.forEach(s => s.unsubscribe());
+    const stopNotices = onCannotShowChanged(compute);
+    return () => {
+      stopNotices();
+      subs.forEach(s => s.unsubscribe());
+    };
   }, [displaySetService, dataSource]);
 
   return groups;
@@ -211,8 +222,11 @@ function SeriesThumb({
     item: { type: 'displayset', displaySetInstanceUID: series.uid },
   });
   const name = [series.modality, series.description].filter(Boolean).join(' ');
+  const tip = series.cannotShow
+    ? `${series.itemName}: cannot be shown. ${series.cannotShow}`
+    : `${name || 'Series'} · ${series.itemName ?? `${series.count} images`}. Click to show in the active viewport, or drag onto a viewport.`;
   return (
-    <Tip content={`${name || 'Series'} · ${series.count} images. Click to show in the active viewport, or drag onto a viewport.`} side="right">
+    <Tip content={tip} side="right">
       <button
         ref={drag}
         type="button"
@@ -222,15 +236,17 @@ function SeriesThumb({
         data-shown={onScreen}
         data-prior={isPrior}
         data-cy="lw-series-thumb"
-        aria-label={`Show ${name || 'series'} in the active viewport`}
+        data-cannot-show={!!series.cannotShow}
+        aria-label={series.cannotShow ? `${name}: ${tip}` : `Show ${name || 'series'} in the active viewport`}
       >
         <span className="lw-thumb-img">
-          {src ? <img src={src} alt="" draggable={false} /> : <span className="lw-thumb-empty">{series.modality || '—'}</span>}
+          {src ? <img src={src} alt="" draggable={false} /> : <span className="lw-thumb-empty">{series.itemName ?? (series.modality || '—')}</span>}
+          {series.cannotShow && <Icon name="info" size={16} className="lw-thumb-notice" />}
         </span>
         {!compact && (
           <span className="lw-thumb-label">
             <span className="lw-thumb-name">{name || 'Series'}</span>
-            <span className="lw-mono">{series.count}</span>
+            {!series.itemName && <span className="lw-mono">{series.count}</span>}
           </span>
         )}
         {series.imageIds.length > 0 && loaded < 1 && (

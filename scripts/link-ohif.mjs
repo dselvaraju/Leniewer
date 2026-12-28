@@ -63,6 +63,14 @@ if (!process.env.LENIEWER_KEEP_OHIF_MODES) {
   }
 }
 
+// Fonts and character maps PDF reports may rely on without embedding them.
+for (const folder of ['cmaps', 'standard_fonts']) {
+  const to = `/pdfjs/${folder}/`;
+  if (!pluginConfig.public.some(entry => entry.to === to)) {
+    pluginConfig.public.push({ directory: `./node_modules/pdfjs-dist/${folder}`, to });
+  }
+}
+
 fs.writeFileSync(pluginConfigPath, JSON.stringify(pluginConfig, null, 2) + '\n');
 
 const configSrc = path.join(root, 'config');

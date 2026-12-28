@@ -53,6 +53,8 @@ python3 tests/fixtures/generate_ct.py fixtures-out     # prints current/prior St
 pnpm data:load fixtures-out
 python3 tests/fixtures/generate_hanging.py fixtures-hp  # mammography, chest X-ray, MR (hanging protocols)
 pnpm data:load fixtures-hp
+python3 tests/fixtures/generate_nonimage.py fixtures-nonimage  # ECG, PDF, video, unsupported objects (needs ffmpeg)
+pnpm data:load fixtures-nonimage
 
 pnpm dev                # http://localhost:3000
 ```

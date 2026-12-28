@@ -22,6 +22,7 @@
     "build": "pnpm -C ohif/platform/app exec cross-env NODE_ENV=production APP_CONFIG=config/leniewer.js pnpm run build",
     "check:no-ohif": "node scripts/check-no-ohif-ui.mjs",
     "test:perf": "playwright test --config tests/perf/playwright.config.ts tests/perf",
+    "test:unit": "playwright test --config tests/perf/playwright.config.ts tests/unit",
     "test:e2e": "playwright test --config tests/perf/playwright.config.ts tests/e2e",
     "test:no-ohif": "playwright test --config tests/perf/playwright.config.ts tests/e2e/no-ohif.spec.ts",
     "test": "playwright test --config tests/perf/playwright.config.ts"

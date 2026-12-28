@@ -43,8 +43,12 @@ window.config = {
   },
   extensions: [],
   modes: [],
+  // A failed image is explained in its own viewport; without a handler here the engine throws.
+  httpErrorHandler: () => {},
+  // Never offer the engine's technical details dialog.
+  showErrorDetails: 'dev',
   showWarningMessageForCrossOrigin: true,
-  showCPUFallbackMessage: true,
+  showCPUFallbackMessage: false,
   showLoadingIndicator: true,
   strictZSpacingForVolumeViewport: true,
   // Prefetch neighbouring series so priors are ready when the hanging protocol needs them

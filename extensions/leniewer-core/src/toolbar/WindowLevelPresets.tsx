@@ -3,7 +3,7 @@ import { Icon, Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger } from '../ui
 import { useSystem } from '@ohif/core';
 
 /** Labelled W/L preset menu for the active viewport's modality. */
-export default function WindowLevelPresets({ label = 'Presets', icon = 'tool-window-level' }) {
+export default function WindowLevelPresets({ label = 'Presets', icon = 'tool-window-level', disabled = false }) {
   const { servicesManager, commandsManager } = useSystem();
   const { customizationService, viewportGridService, displaySetService } = servicesManager.services;
   const presets = customizationService.getCustomization('cornerstone.windowLevelPresets') ?? {};
@@ -18,7 +18,7 @@ export default function WindowLevelPresets({ label = 'Presets', icon = 'tool-win
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" className="lw-tool" data-cy="leniewer.wlPresets">
+        <button type="button" className="lw-tool" disabled={disabled} data-cy="leniewer.wlPresets">
           <Icon name={icon === 'tool-window-level' ? 'presets' : icon} />
           <span className="lw-tool-label">{label}</span>
         </button>

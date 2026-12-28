@@ -1,4 +1,9 @@
 import { leniewerOverlayCustomizations } from '@leniewer/extension-core/src/overlays/cornerOverlays';
+import {
+  CANNOT_SHOW_HANDLER,
+  NON_IMAGE_HANDLER,
+  NON_IMAGE_VIEWPORT,
+} from '@leniewer/extension-core/src/nonImage/sopClassHandler';
 import { id } from './id';
 import longitudinalMode, {
   extensionDependencies as longitudinalDependencies,
@@ -24,6 +29,10 @@ export const readingLayout = {
   id: `${LENIEWER_CORE}.layoutTemplateModule.leniewerLayout`,
   props: {
     ...longitudinalInstance.props,
+    viewports: [
+      { namespace: NON_IMAGE_VIEWPORT, displaySetsToDisplay: [NON_IMAGE_HANDLER, CANNOT_SHOW_HANDLER] },
+      ...longitudinalInstance.props.viewports,
+    ],
     rightPanels: [
       ...longitudinalInstance.props.rightPanels,
       `${LENIEWER_CORE}.panelModule.keyImages`,
@@ -72,6 +81,11 @@ export const modeInstance = {
   displayName: 'Reading',
   extensions: extensionDependencies,
   routes: [readingRoute],
+  // Leniewer's own handler takes ECG, PDF and video, ahead of the image handlers.
+  sopClassHandlers: [
+    NON_IMAGE_HANDLER,
+    ...longitudinalModeInstance.sopClassHandlers.filter(h => !/\.(dicom-video|dicom-pdf|DicomEcgSopClassHandler)$/.test(h)),
+  ],
   // Leniewer's protocols, best match wins: modality-specific layouts
   // (mammography, radiographs, MR) outrank current vs prior; the engine's
   // default single viewport is the fallback.

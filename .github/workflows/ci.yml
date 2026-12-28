@@ -35,6 +35,8 @@ jobs:
         run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
       - name: Product rule, no OHIF UI in Leniewer code
         run: pnpm check:no-ohif
+      - name: Unit tests
+        run: pnpm test:unit
       - name: Production build
         run: |
           pnpm build
@@ -81,6 +83,12 @@ jobs:
           for k in mg mg_prior cr cr_prior mr; do
             echo "LENIEWER_$(echo $k | tr a-z A-Z)_STUDY=$(grep "^$k=" fixtures-hp.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           done
+          # ECG, PDF, video and unsupported objects (video clips need ffmpeg)
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 tests/fixtures/generate_nonimage.py fixtures-nonimage | tee fixtures-nonimage.txt
+          scripts/load-dicom.sh fixtures-nonimage
+          echo "LENIEWER_NONIMAGE_STUDY=$(grep "^nonimage=" fixtures-nonimage.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_NONIMAGE_OTHER_STUDY=$(grep "^nonimage_other=" fixtures-nonimage.txt | cut -d= -f2)" >> "$GITHUB_ENV"
       # Measure the shipped bundle, not a dev server that compiles on first request.
       - name: Serve production builds
         run: |

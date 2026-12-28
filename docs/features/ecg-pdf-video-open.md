@@ -97,3 +97,68 @@ Interim, in today's kit, because the whole look is about to be replaced. Only th
   acceptable if they carry no engine styling.
 - **Series list:** an item that cannot be shown keeps its place, with a small notice icon and the reason
   in its tooltip.
+
+## Test report
+
+Gate 4, 2026-12-28, uncommitted working tree on `d52213f`, production build. **Result: RETURN.**
+Tests that fail because of defects 1 to 6: `tests/e2e/nonimage-defects.spec.ts`.
+
+**Safety**
+
+1. **Unreadable or zero correction factor.** An ECG whose Correction Factor is `2,00` (decimal comma)
+   is drawn at half height on a calibrated grid. A factor of 0 draws twelve flat calibrated lines.
+   Expected: "Amplitude not calibrated". From the code, an unreadable baseline becomes 0 the same way.
+2. **PDF form values vanish.** A filled text field with neither a stored appearance nor
+   `NeedAppearances` is left out, with no notice. Poppler draws it ("EF 25 percent").
+3. **Missing slices in MPR are drawn as tissue.** With one CT slice refused (500), MPR shows it as flat
+   grey, and as a grey band in the other planes. With all refused, all planes are flat grey. No message.
+   The slice's voxels are empty, not 0 HU. `ImageProblems.tsx` skips MPR on purpose.
+
+**Blocker**
+
+4. **Retry leaves the message over an image that has arrived.** Refuse one image of a stack, restore
+   it, press Retry: the image loads, but "Could not be loaded" stays, even after reopening the series.
+   Cause: covers are recomputed only while another failure is listed, so a second failed image hides it.
+
+**Major**
+
+5. With the network off, an image is called "Damaged or incomplete", with no Retry (rule 8).
+6. With an ECG active, Backspace deletes the selected measurement in the other viewport. Undo restores it.
+7. A failed image also raises the engine's own toast ("Something went wrongfalse."), over an ECG or PDF
+   too. Its details link to the OHIF issue page. Same with the new error handler removed.
+8. In a very narrow viewport (390 px, series list open, long lead name) no trace is drawn, only lead
+   names, and the range reads "0.0–-0.3 s".
+
+**Minor**
+
+9. Channel Time Skew and Sample Skew are ignored without a notice. The brief does not mention them.
+10. A lead moved off 0 mV to fit (tested at +9 mV) does not say so.
+11. Worklist up to 1440 px: long modality tags overrun their box into Description (`RTSTRUCT`), rows
+    grow to five lines, and tags of adjacent rows touch.
+
+**Outside this change's code, for the lead**
+
+- At 1024 and 390 px the header hides the patient's name (0 px wide). The viewport strip shows it.
+- If study metadata fails (401, 404, 500, offline), the screen stays on "Opening study…" for ever.
+- A text SR opens with no identity on the viewport and image tools enabled. Its handler is unchanged.
+- With two patients open, the second is tagged "Prior", on CT as well.
+
+**Passed**
+
+- Drawn traces against values computed with pydicom: within 0.02 mV on every lead of a real public ECG
+  (pydicom's `waveform_ecg.dcm`) and of eight synthetic ones. Grid spacing measured from pixels is right.
+- One uncalibrated channel, zero sensitivity, pressure channel, label conflict, padding, 24 h recording.
+- Hostile PDF (scripts, links, launch, remote image): nothing ran, no request left. 300 pages; locked PDF.
+- 342 MB video opens in 3.5 s; memory returns after leaving, four times over. H.265 and MPEG-TS explained.
+- 40 random switches between two patients with slow replies: no stale content or wrong identity.
+- Every default shortcut on ECG, PDF and video beside a CT: no error; the CT's view never changed.
+- Search failures are reported, though a refused sign-in reads the same as any other failure.
+
+**Leads below the fold.** At 1024 and 1366 x 768, V3 to V6 of the real ECG start off screen; at 1080,
+V6. The footer says "12 leads: scroll down to see all" in quiet text. A reader could miss it.
+
+**Design section.** Matches: message and loading arrangement, trace and grid, scale, notice icon, black
+viewports in all three themes. Does not match: the engine toast (7) and the narrow viewport (8).
+
+**Not tested:** `test:perf` against main (this build passes its budget: first image 567 ms), local
+files, a real sign-in server, other browsers, screen readers, big-endian files, a real PDF or video.

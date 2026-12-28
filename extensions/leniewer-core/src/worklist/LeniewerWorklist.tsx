@@ -12,6 +12,7 @@ import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { DateRange, WorklistStudy, useStudyDetails, useStudySearch } from './useStudySearch';
 import { LocalImportControls } from '../localImport/LocalImport';
 import { pickRelevantPrior } from './relevantPrior';
+import { shortModalities } from './modalities';
 
 const { formatDate } = utils;
 
@@ -41,8 +42,17 @@ const Chip = ({ active, onClick, children }) => (
   </button>
 );
 
-/** 'CT\\PT' (DICOM multi-value) -> 'CT PT'. */
-const mods = (m?: string) => (m || '').split(/[\\,]/).filter(Boolean).join(' ');
+/** The study's modalities on one line; the rest are counted, and named in the tooltip. */
+function Modalities({ value }: { value?: string }) {
+  const { shown, more, all } = shortModalities(value);
+  const tag = (
+    <span className="lw-wl-mod" data-cy="lw-modalities">
+      {shown.join(' ')}
+      {more > 0 && ` +${more}`}
+    </span>
+  );
+  return more > 0 ? <Tip content={all.join(', ')}>{tag}</Tip> : tag;
+}
 
 type SortKey = 'date' | 'patient' | 'modality';
 const COLUMNS: { label: string; sort?: SortKey; className?: string }[] = [
@@ -386,7 +396,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                         {formatDate(s.date)} <span className="lw-wl-dim">{fmtTime(s.time)}</span>
                       </td>
                       <td>
-                        <span className="lw-wl-mod">{mods(s.modalities)}</span>
+                        <Modalities value={s.modalities} />
                       </td>
                       <td className="lw-wl-desc" title={s.description}>{s.description}</td>
                       <td className="lw-wl-dim lw-mono lw-nowrap">{s.accession}</td>
@@ -415,7 +425,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   {selected.patientBirthDate && ` · DOB ${formatDate(selected.patientBirthDate)} (${ageAt(selected.patientBirthDate, selected.date)})`}
                 </div>
                 <div className="lw-wl-preview-study">
-                  <span className="lw-wl-mod">{mods(selected.modalities)}</span> {selected.description}
+                  <Modalities value={selected.modalities} /> {selected.description}
                 </div>
                 <div className="lw-wl-dim">
                   {formatDate(selected.date)} {fmtTime(selected.time)} · Acc <span className="lw-mono">{selected.accession}</span>
@@ -453,7 +463,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                               }
                             />
                             <span className="lw-nowrap">{formatDate(p.date)}</span>
-                            <span className="lw-wl-mod">{mods(p.modalities)}</span>
+                            <Modalities value={p.modalities} />
                             <span className="lw-truncate">{p.description}</span>
                           </label>
                           {!verified && (

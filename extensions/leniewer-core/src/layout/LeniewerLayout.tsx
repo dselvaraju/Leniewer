@@ -15,6 +15,10 @@ import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
 import { EmptySlots } from './EmptySlots';
+import { ImageProblems } from '../nonImage/ImageProblems';
+import { guardedScreen, guardedViewport } from '../errors/ScreenBoundary';
+import { MissingStudies, StudyProblem, useOpenState } from '../errors/StudyProblems';
+import { useNonImageActive } from '../nonImage/active';
 import { markOpened } from '../worklist/worklistStores';
 import { SettingsMenu } from '../settings/SettingsMenu';
 
@@ -100,6 +104,21 @@ function Grip({ width, min, max, side, onChange, label }) {
   );
 }
 
+/** Off while an ECG, PDF, video or message is active: they change images in other viewports. */
+function UndoRedo({ servicesManager, commandsManager }) {
+  const off = useNonImageActive(servicesManager);
+  return (
+    <>
+      <Tip content={<>Undo<kbd className="lw-kbd">Ctrl Z</kbd></>}>
+        <Button size="icon" icon="undo" aria-label="Undo" disabled={off} onClick={() => commandsManager.run('undo')} />
+      </Tip>
+      <Tip content={<>Redo<kbd className="lw-kbd">Ctrl Y</kbd></>}>
+        <Button size="icon" icon="redo" aria-label="Redo" disabled={off} onClick={() => commandsManager.run('redo')} />
+      </Tip>
+    </>
+  );
+}
+
 /**
  * Leniewer reading layout.
  *
@@ -124,6 +143,7 @@ function LeniewerLayout({
   const banner = useStudyBanner(servicesManager);
 
   const [loading, setLoading] = useState(true);
+  const openState = useOpenState(loading);
   const sides = useSides(!rightPanelClosed);
   const [inspectorTab, setInspectorTab] = useState('findings');
   const leniewerPanels = useLeniewerPanels(servicesManager);
@@ -172,7 +192,7 @@ function LeniewerLayout({
       throw new Error(`Viewport ${vc.namespace} is not registered by any loaded extension`);
     }
     return {
-      component: entry.component,
+      component: guardedViewport(entry.component),
       isReferenceViewable: entry.isReferenceViewable,
       displaySetsToDisplay: vc.displaySetsToDisplay,
     };
@@ -212,14 +232,9 @@ function LeniewerLayout({
         )}
         <span className="bg-border h-6 w-px" />
         <div className="min-w-0 flex-1">
-          <PatientBanner banner={banner} />
+          <PatientBanner banner={banner} opening={openState === 'opening'} />
         </div>
-        <Tip content={<>Undo<kbd className="lw-kbd">Ctrl Z</kbd></>}>
-          <Button size="icon" icon="undo" aria-label="Undo" onClick={() => commandsManager.run('undo')} />
-        </Tip>
-        <Tip content={<>Redo<kbd className="lw-kbd">Ctrl Y</kbd></>}>
-          <Button size="icon" icon="redo" aria-label="Redo" onClick={() => commandsManager.run('redo')} />
-        </Tip>
+        <UndoRedo servicesManager={servicesManager} commandsManager={commandsManager} />
         <Tip content={<>Search tools and commands<kbd className="lw-kbd">Ctrl K</kbd></>}>
           <Button
             size="icon"
@@ -242,12 +257,12 @@ function LeniewerLayout({
         <ToolPalette />
       </div>
 
+      {openState === 'open' && <MissingStudies extensionManager={extensionManager} />}
+
       {/* Workspace */}
-      <div
-        className="relative flex w-full flex-row overflow-hidden"
-        style={{ height: `calc(100vh - ${HEADER_H + TOOLBAR_H + STATUS_H}px)` }}
-      >
-        {loading && <LoadingScreen />}
+      <div className="relative flex min-h-0 w-full flex-1 flex-row overflow-hidden">
+        {openState === 'opening' && <LoadingScreen />}
+        <StudyProblem state={openState} onWorklist={goToWorklist} />
         <div className="lw-side lw-side--left" style={{ width: trayWidth }}>
           <SeriesTray
             servicesManager={servicesManager}
@@ -277,6 +292,7 @@ function LeniewerLayout({
             commandsManager={commandsManager}
           />
           <EmptySlots servicesManager={servicesManager} />
+          <ImageProblems servicesManager={servicesManager} />
         </div>
         {sides.inspectorOpen ? (
           <div className="lw-side lw-side--right" style={{ width: sides.inspectorW }}>
@@ -355,8 +371,9 @@ function LeniewerLayout({
 }
 
 export default function getLayoutTemplateModule({ servicesManager, extensionManager, commandsManager, hotkeysManager }) {
+  const Guarded = guardedScreen(LeniewerLayout);
   function LeniewerLayoutWithServices(props) {
-    return LeniewerLayout({ servicesManager, extensionManager, commandsManager, hotkeysManager, ...props });
+    return <Guarded {...{ servicesManager, extensionManager, commandsManager, hotkeysManager }} {...props} />;
   }
   return [{ name: 'leniewerLayout', id: 'leniewerLayout', component: LeniewerLayoutWithServices }];
 }

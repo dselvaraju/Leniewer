@@ -3,6 +3,7 @@ import { useSystem, useToolbar } from '@ohif/core';
 import { Icon, Menu, MenuContent, MenuItem, MenuTrigger, Tip } from '../ui';
 import { LENIEWER_GROUPS } from './toolbarButtons';
 import { SHORT_LABELS, SHORTCUTS } from './labels';
+import { NOT_FOR_THIS_ITEM, toolApplies, useNonImageActive } from '../nonImage/active';
 import { LayoutPicker } from './LayoutPicker';
 
 const SIMPLE_TYPES = new Set(['ohif.toolButton']);
@@ -104,10 +105,21 @@ function Group({ id, label, fold = 0 }) {
   const { toolbarService } = servicesManager.services;
   const { toolbarButtons, onInteraction, isItemOpen, openItem, closeItem, isItemLocked, toggleLock } =
     useToolbar({ buttonSection: id });
+  const nonImage = useNonImageActive(servicesManager);
 
   if (!toolbarButtons.length) return null;
 
-  const defs = toolbarButtons.filter(Boolean);
+  // On an ECG, PDF, video or message only a few buttons do anything.
+  const defs = toolbarButtons
+    .filter(Boolean)
+    .map(d =>
+      toolApplies(d.id, nonImage)
+        ? d
+        : {
+            ...d,
+            componentProps: { ...d.componentProps, disabled: true, disabledText: NOT_FOR_THIS_ITEM, isActive: false, className: '' },
+          }
+    );
   // Only plain tool buttons can fold; menus and pickers always stay visible.
   const folded =
     fold > 0
