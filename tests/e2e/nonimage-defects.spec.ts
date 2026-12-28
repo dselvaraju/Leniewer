@@ -114,7 +114,8 @@ test('blocker: Retry shows an image that has since arrived', async ({ page }) =>
       const id = cornerstoneViewportService && cornerstoneViewportService.getCornerstoneViewport(viewportGridService.getActiveViewportId())?.getCurrentImageId?.();
       return id?.split('/instances/')[1]?.split('/')[0] ?? '';
     });
-  await expect.poll(shown, { timeout: 30_000 }).not.toBe('');
+  // While the page starts, the viewer's services exist before they can answer.
+  await expect.poll(() => shown().catch(() => ''), { timeout: 30_000 }).not.toBe('');
   const sop = await shown();
   let down = true;
   await page.route(
