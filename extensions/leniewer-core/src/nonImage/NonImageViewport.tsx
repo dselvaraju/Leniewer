@@ -30,6 +30,7 @@ function Item({ ds, managers }: { ds: NonImageDisplaySet; managers: any }) {
     let live = true;
     let content: Content | undefined;
     let timer = 0;
+    let arrived = false;
     const abort = new AbortController();
     const settle = (next: () => void) => {
       window.clearTimeout(timer);
@@ -38,14 +39,18 @@ function Item({ ds, managers }: { ds: NonImageDisplaySet; managers: any }) {
     const waitForData = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        settle(() => showProblem(new OpenProblem('failed', 'The archive sent nothing for 30 seconds.')));
+        settle(() => showProblem(new OpenProblem('failed', arrived ? 'The file arrived, but opening it took longer than 30 seconds.' : 'The archive sent nothing for 30 seconds.')));
         live = false;
         abort.abort();
       }, NO_DATA_MS);
     };
+    const onArrived = () => {
+      arrived = true;
+      if (live) waitForData();
+    };
     setState({ phase: 'loading' });
     waitForData();
-    openItem(ds, managers, { signal: abort.signal, onProgress: () => live && waitForData() }).then(
+    openItem(ds, managers, { signal: abort.signal, onProgress: () => live && waitForData(), onArrived }).then(
       c => {
         if (!live) return disposeContent(c);
         content = c;

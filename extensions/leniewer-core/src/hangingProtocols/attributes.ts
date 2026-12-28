@@ -1,3 +1,5 @@
+import { studyOrder } from '../worklist/patientMatch';
+
 /**
  * Attributes Leniewer's hanging protocols match on, normalised from the many
  * ways modalities record them (coded sequences, free-text descriptions,
@@ -94,10 +96,14 @@ export function studyKind(study: any): string | undefined {
 }
 
 export function registerLeniewerHpAttributes(hangingProtocolService: any) {
-  const add = (id: string, name: string, fn: (x: any) => unknown) =>
+  const add = (id: string, name: string, fn: (x: any, options?: any) => unknown) =>
     hangingProtocolService.addCustomAttribute(id, name, fn);
   add('leniewerBreastImage', 'Breast laterality and view (RCC, LMLO …)', breastImage);
   add('leniewerXrayView', 'Radiograph view (PA, AP, LAT)', xrayView);
   add('leniewerMrSequence', 'MR sequence family', mrSequence);
+  add('leniewerStudyOrder', 'Current study 0, priors of the same patient 1, 2 …', (study, options) => studyOrder(study, options?.studies));
+  add('leniewerHasPrior', 'Another study of the same patient is open', (_, options) =>
+    (options?.studies ?? []).some((s: any) => studyOrder(s, options.studies) > 0)
+  );
   add('leniewerStudyKind', 'Study kind (MG, XR, MR, CT …)', studyKind);
 }

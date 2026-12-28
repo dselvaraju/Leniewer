@@ -1,10 +1,7 @@
 import React from 'react';
+import { RELATION_LABEL } from '../worklist/patientMatch';
+import { useStudyRelation } from './useStudyRelation';
 
-/**
- * Top-right viewport tag that says which study the viewport shows: Current in
- * Iris, Prior in the prior colour. Shown only when more than one study is open,
- * so a comparison can never be read the wrong way round.
- */
 /**
  * Right-breast mammograms hang chest wall on the right of the pane, so the
  * top-right corner is over tissue: there the tag moves to the top-left, over air.
@@ -12,20 +9,23 @@ import React from 'react';
 const isRightBreast = (ri: any) =>
   ri?.Modality === 'MG' && String(ri?.ImageLaterality ?? ri?.Laterality ?? '').toUpperCase() === 'R';
 
-function tag({ referenceInstance, servicesManager }) {
-  const studyUid = referenceInstance?.StudyInstanceUID;
-  if (!studyUid) return null;
-  const { displaySetService } = servicesManager.services;
-  const studies = new Set(displaySetService.getActiveDisplaySets().map(ds => ds.StudyInstanceUID));
-  if (studies.size < 2) return null;
-  const current = new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
-  const isPrior = !!current && studyUid !== current;
+/**
+ * Top-right viewport tag that says which study the viewport shows: Current in
+ * Iris, Prior in the prior colour, and Different patient as a warning. Shown
+ * only when more than one study is open, so a comparison can never be read the
+ * wrong way round.
+ */
+export function StudyTag({ instance, servicesManager }: { instance: any; servicesManager: any }) {
+  const relation = useStudyRelation(servicesManager, instance);
+  if (!relation) return null;
   return (
-    <span className="lw-vp-tag" data-prior={isPrior} data-cy="lw-viewport-study-tag">
-      {isPrior ? 'Prior' : 'Current'}
+    <span className="lw-vp-tag" data-prior={relation !== 'current'} data-relation={relation} data-cy="lw-viewport-study-tag">
+      {RELATION_LABEL[relation]}
     </span>
   );
 }
+
+const tag = ({ referenceInstance, servicesManager }) => <StudyTag instance={referenceInstance} servicesManager={servicesManager} />;
 
 export const studyTagItem = {
   id: 'LeniewerStudyTag',

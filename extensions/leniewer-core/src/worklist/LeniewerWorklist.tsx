@@ -75,6 +75,14 @@ function sortStudies(list: WorklistStudy[], key: SortKey, asc: boolean) {
   return asc ? sorted : sorted.reverse();
 }
 
+/** `verified`: for each study ticked, whether it is confirmed to be the same patient. */
+function openLabel(verified: boolean[]) {
+  const priors = verified.filter(Boolean).length;
+  const others = verified.length - priors;
+  const parts = [priors && `${priors} prior${priors > 1 ? 's' : ''}`, others && `${others} not confirmed as this patient`].filter(Boolean);
+  return parts.length ? `Open with ${parts.join(' and ')}` : 'Open';
+}
+
 /**
  * Leniewer worklist: one search box, quick date ranges, modality chips, a dense
  * sortable-by-date table, and a study panel with series and priors to pick
@@ -445,7 +453,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   ))}
                 </ul>
 
-                <div className="lw-set-title">Priors to compare ({priors.length})</div>
+                <div className="lw-set-title">{priors.every(isSamePatient) ? 'Priors to compare' : 'Studies with this MRN'} ({priors.length})</div>
                 {priors.length ? (
                   <ul className="lw-wl-priors" data-cy="leniewer-worklist-priors">
                     {priors.map(p => {
@@ -490,7 +498,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   onClick={() => open(selected)}
                   data-cy="leniewer-worklist-open"
                 >
-                  Open{priorUids.length ? ` with ${priorUids.length} prior${priorUids.length > 1 ? 's' : ''}` : ''}
+                  {openLabel(priors.filter(p => priorUids.includes(p.studyInstanceUid)).map(isSamePatient))}
                 </Button>
               </div>
             </>

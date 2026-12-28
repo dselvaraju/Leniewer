@@ -100,65 +100,57 @@ Interim, in today's kit, because the whole look is about to be replaced. Only th
 
 ## Test report
 
-Gate 4, 2026-12-28, uncommitted working tree on `d52213f`, production build. **Result: RETURN.**
-Tests that fail because of defects 1 to 6: `tests/e2e/nonimage-defects.spec.ts`.
+Gate 4 retest, 2026-12-28, commit `a8825b6`, production build, compared with a build of `4eabbde`.
+**Result: RETURN.** Tests that fail because of defects 1 to 5: `tests/e2e/nonimage-retest.spec.ts`.
 
 **Safety**
 
-1. **Unreadable or zero correction factor.** An ECG whose Correction Factor is `2,00` (decimal comma)
-   is drawn at half height on a calibrated grid. A factor of 0 draws twelve flat calibrated lines.
-   Expected: "Amplitude not calibrated". From the code, an unreadable baseline becomes 0 the same way.
-2. **PDF form values vanish.** A filled text field with neither a stored appearance nor
-   `NeedAppearances` is left out, with no notice. Poppler draws it ("EF 25 percent").
-3. **Missing slices in MPR are drawn as tissue.** With one CT slice refused (500), MPR shows it as flat
-   grey, and as a grey band in the other planes. With all refused, all planes are flat grey. No message.
-   The slice's voxels are empty, not 0 HU. `ImageProblems.tsx` skips MPR on purpose.
+1. **Slices whose request hangs are drawn as grey, while the message says "The gap is drawn as
+   empty".** Open the CT, hold back the answers for images 101 to 112, press MPR, wait 30 s. All three
+   panes fill the gap with solid grey (102 of 255) inside and outside the body. Only slices with a
+   failed request are blanked (`blankMissing`), not stalled ones. The grey is old, the false sentence new.
+2. **Exporting a failed image saves the previous image under the failed one's number.** Real CT: image
+   41 fails and its message covers the pane. Export image gives `..._im41.png`, byte for byte the export
+   of image 40. With the study label on, "Im 41" is burned in. Existed before.
+3. **An exported view with missing slices carries no warning.** With 40 of 200 slices missing, the
+   sagittal PNG shows a black band and no words. The export window says nothing either. Export had no
+   warning before.
 
-**Blocker**
+**Blocker, existed before**
 
-4. **Retry leaves the message over an image that has arrived.** Refuse one image of a stack, restore
-   it, press Retry: the image loads, but "Could not be loaded" stays, even after reopening the series.
-   Cause: covers are recomputed only while another failure is listed, so a second failed image hides it.
-
-**Major**
-
-5. With the network off, an image is called "Damaged or incomplete", with no Retry (rule 8).
-6. With an ECG active, Backspace deletes the selected measurement in the other viewport. Undo restores it.
-7. A failed image also raises the engine's own toast ("Something went wrongfalse."), over an ECG or PDF
-   too. Its details link to the OHIF issue page. Same with the new error handler removed.
-8. In a very narrow viewport (390 px, series list open, long lead name) no trace is drawn, only lead
-   names, and the range reads "0.0–-0.3 s".
+4. **MPR on an X-ray or mammogram ends in a black page.** Press MPR: three blank panes, no message.
+   Press it again: "The hanging protocol could not be applied." Click a series: the whole page goes
+   black, with no name, message or way back but reload. The new screen boundary does not catch it.
 
 **Minor**
 
-9. Channel Time Skew and Sample Skew are ignored without a notice. The brief does not mention them.
-10. A lead moved off 0 mV to fit (tested at +9 mV) does not say so.
-11. Worklist up to 1440 px: long modality tags overrun their box into Description (`RTSTRUCT`), rows
-    grow to five lines, and tags of adjacent rows touch.
+5. "A step did not finish" appears in ordinary mammogram reading: click a slot marked "No R MLO" and
+   press a window preset key (1 or 2). The fault is old; it used to be silent.
+6. A refused sign-in (401, 403) for a study or image reads "did not arrive" and "Try again". Only ECG,
+   PDF and video name the sign-in.
+7. With two priors open and one failed, the line says "The prior study could not be loaded" beside the
+   other prior. It does not say which one is missing.
 
-**Outside this change's code, for the lead**
+**The 13 fixes**
 
-- At 1024 and 390 px the header hides the patient's name (0 px wide). The viewport strip shows it.
-- If study metadata fails (401, 404, 500, offline), the screen stays on "Opening study…" for ever.
-- A text SR opens with no identity on the viewport and image tools enabled. Its handler is unchanged.
-- With two patients open, the second is tagged "Prior", on CT as well.
+- Confirmed: 1, 2, 4 to 6 and 8 to 13. For 1, 2, 9 and 10, altered files were opened as local files.
+- 3 is confirmed for failed requests (single slices, slow load, block of 40; MPR, MIP, 3D, Retry, then
+  switching views). It fails for hanging requests (defect 1).
+- 7 is confirmed: no engine toast or dialog was seen in any probe. See defect 5.
 
-**Passed**
+**Also passed**
 
-- Drawn traces against values computed with pydicom: within 0.02 mV on every lead of a real public ECG
-  (pydicom's `waveform_ecg.dcm`) and of eight synthetic ones. Grid spacing measured from pixels is right.
-- One uncalibrated channel, zero sensitivity, pressure channel, label conflict, padding, 24 h recording.
-- Hostile PDF (scripts, links, launch, remote image): nothing ran, no request left. 300 pages; locked PDF.
-- 342 MB video opens in 3.5 s; memory returns after leaving, four times over. H.265 and MPEG-TS explained.
-- 40 random switches between two patients with slow replies: no stale content or wrong identity.
-- Every default shortcut on ECG, PDF and video beside a CT: no error; the CT's view never changed.
-- Search failures are reported, though a refused sign-in reads the same as any other failure.
+- Complete volumes: a one-image pause of 36 s was announced and the message cleared itself. Leaving for
+  31 s and fast MPR/3D switching gave no false message.
+- With an ECG active: layout, double click, jump to a finding, showing and saving key images, saving a
+  report. Then a CT pane, and an MR opened from the worklist: tools, undo and MPR work.
+- CT, MR, X-ray, mammogram and PET/CT, synthetic and public: scroll, keys, length, undo and redo.
+- `test:perf`, two runs each: first image 498 and 443 ms, `4eabbde` 419 and 459 ms. All images 4.5 and
+  4.4 s, against 4.3 and 4.7 s.
 
-**Leads below the fold.** At 1024 and 1366 x 768, V3 to V6 of the real ECG start off screen; at 1080,
-V6. The footer says "12 leads: scroll down to see all" in quiet text. A reader could miss it.
+**Not tested:** time to clear after Retry in 3D (49 s here, on software graphics, about 7 s per redraw),
+a real sign-in server, SEG or SR loading with an ECG active, a missing slice in fusion, room themes,
+other browsers, screen readers, a real PDF or video.
 
-**Design section.** Matches: message and loading arrangement, trace and grid, scale, notice icon, black
-viewports in all three themes. Does not match: the engine toast (7) and the narrow viewport (8).
-
-**Not tested:** `test:perf` against main (this build passes its budget: first image 567 ms), local
-files, a real sign-in server, other browsers, screen readers, big-endian files, a real PDF or video.
+**Still open from the first test, outside this change:** at 1024 and 390 px the header hides the patient's
+name (the pane shows it); a text SR opens with no identity on its pane; a second patient is tagged "Prior".

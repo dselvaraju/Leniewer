@@ -34,9 +34,14 @@ async function request(access: ArchiveAccess, instance: any, signal: AbortSignal
       // As stored: video cannot be converted, and converting anything else gains nothing.
       headers: { ...access.headers, Accept: 'multipart/related; type="application/dicom"; transfer-syntax=*' },
       signal,
+      // The user's sign-in goes to the configured archive and nowhere else.
+      redirect: 'manual',
     });
   } catch {
     throw new OpenProblem('failed', 'The archive could not be reached.');
+  }
+  if (response.type === 'opaqueredirect') {
+    throw new OpenProblem('failed', 'The archive passed the request on to another address, which Leniewer does not follow.');
   }
   if (!response.ok || !response.body) throw new OpenProblem('failed', refusal(response.status));
   return response;

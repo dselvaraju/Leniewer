@@ -1,5 +1,15 @@
 import { OpenProblem } from './problem';
 
+export const SIGN_IN_AGAIN = 'Sign in again, then try again. If it is still refused, ask who may open this patient’s studies.';
+
+/** Whether the archive answered that the user may not have it (401 or 403), in any shape the engine reports it. */
+export function isRefusal(error: any): boolean {
+  const cause = error?.error ?? error;
+  // The streaming reader puts the answer in words only.
+  if (/got status 40[13]\b/.test(String(cause?.message ?? ''))) return true;
+  return [error?.status, cause?.status, error?.request?.status, cause?.request?.status].some(s => s === 401 || s === 403);
+}
+
 /** What the engine's reader says when the data arrived and is itself at fault. */
 const BAD_DATA =
   /decod|pixel data is missing|invalid response|same length|no image frame|codestream|marker|out of bounds|outside the bounds|invalid typed array/i;
@@ -11,12 +21,22 @@ const BAD_DATA =
 export function imageProblem(error: any): OpenProblem {
   const cause = error?.error ?? error;
   const text = String(cause?.message ?? cause ?? '');
+  if (isRefusal(error)) return new OpenProblem('failed', 'The archive did not accept your sign-in for this image.', SIGN_IN_AGAIN);
   if (/no decoder/i.test(text)) return new OpenProblem('unsupported', 'The image is stored in a format Leniewer does not read.');
   if (BAD_DATA.test(text)) return new OpenProblem('damaged', 'The image cannot be read.');
   return new OpenProblem('failed', 'The image did not arrive from the archive.');
 }
 
-export type VolumeCount = { name: string; total: number; have: number; failed: number; stalled: boolean };
+export type VolumeCount = {
+  name: string;
+  total: number;
+  have: number;
+  /** Failed, or given up on and drawn as empty. */
+  failed: number;
+  stalled: boolean;
+  /** Every image that is not there is really drawn as empty. */
+  blanked: boolean;
+};
 
 /**
  * What to say about one series drawn as a volume.
@@ -47,3 +67,9 @@ export function volumeText(v: VolumeCount): string {
     }
   }
 }
+
+/** What the gap looks like, claimed only when it is so. */
+export const gapText = (counts: VolumeCount[]): string =>
+  counts.filter(c => volumeState(c) !== 'complete').every(c => c.blanked)
+    ? 'The gap is drawn as empty. Do not read or measure across it.'
+    : 'The gap may look like tissue. Do not read or measure on this view.';

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { commandApplies } from './data/allowedCommands';
+import { activeProtocolId, isVolumeProtocol, nothingHung, volumeRefusal } from '../toolbar/volumeTools';
 
 /** Ribbon buttons that still make sense on an ECG, PDF, video or message. */
 const STILL_APPLY = new Set(['Layout', 'leniewer.export', 'TagBrowser']);
@@ -42,11 +43,37 @@ export function guardCommands({ servicesManager, commandsManager }: any) {
   if (guarded.has(commandsManager)) return;
   guarded.add(commandsManager);
   const original = commandsManager.runCommand;
+  if (!original) return; // named by the startup check
+  const { hangingProtocolService, viewportGridService, cornerstoneViewportService, uiNotificationService } =
+    servicesManager.services;
+  let before = 'default'; // the arrangement a volume view was opened from
   let inside = 0; // an allowed command may use others to do its work
   commandsManager.runCommand = function (name: unknown, ...rest: unknown[]) {
     // A function is a wrapper whose own commands come through here by name.
     if (typeof name !== 'string') return original.call(this, name, ...rest);
+    // The engine's own capture window knows nothing of images that did not load.
+    if (name === 'showDownloadViewportModal') return this.runCommand('leniewerOpenExport');
     if (!inside && !commandApplies(name, isNonImageViewport(servicesManager))) return undefined;
+    const options: any = rest[0] ?? {};
+    if (name === 'setWindowLevelPreset') {
+      // An empty pane has no image for a preset to act on.
+      const viewport = cornerstoneViewportService.getCornerstoneViewport(options.viewportId ?? viewportGridService.getActiveViewportId());
+      if (!viewport?.getImageData?.()) return undefined;
+    }
+    if ((name === 'toggleHangingProtocol' || name === 'setHangingProtocol') && isVolumeProtocol(hangingProtocolService, options.protocolId)) {
+      const current = activeProtocolId(hangingProtocolService);
+      if (current !== options.protocolId) {
+        const reason = volumeRefusal(servicesManager);
+        if (reason) {
+          uiNotificationService?.show({ title: 'Volume view', message: reason, type: 'info', duration: 6000 });
+          return undefined;
+        }
+        if (current && !isVolumeProtocol(hangingProtocolService, current)) before = current;
+      } else if (name === 'toggleHangingProtocol' && nothingHung(viewportGridService)) {
+        // Nothing to go back from: arrange the study afresh.
+        return this.runCommand('setHangingProtocol', { protocolId: before, reset: true });
+      }
+    }
     inside++;
     try {
       return original.call(this, name, ...rest);

@@ -1,4 +1,4 @@
-import { eventTarget, Enums } from '@cornerstonejs/core';
+import { cache, eventTarget, Enums, getEnabledElementByViewportId } from '@cornerstonejs/core';
 
 /**
  * Lightweight performance telemetry for the Leniewer viewer.
@@ -35,10 +35,21 @@ function publish() {
   (window as any).__LENIEWER_PERF__ = { ...state };
 }
 
-function onImageRendered() {
+/** The engine also reports the drawing of an empty viewport. */
+function showsImage(viewportId?: string): boolean {
+  const viewport: any = viewportId && getEnabledElementByViewportId(viewportId)?.viewport;
+  if (!viewport) return false;
+  if (viewport.getCornerstoneImage) return !!viewport.getCornerstoneImage();
+  return (viewport.getAllVolumeIds?.() ?? []).some((id: string) =>
+    (cache.getVolume(id) as any)?.imageIds?.some((imageId: string) => cache.isLoaded(imageId))
+  );
+}
+
+function onImageRendered(evt: Event) {
   if (state.modeEnteredAt === null || state.firstImageMs !== null) {
     return;
   }
+  if (!showsImage((evt as CustomEvent).detail?.viewportId)) return;
   state.firstImageMs = Math.round(performance.now() - state.modeEnteredAt);
   performance.mark('leniewer:first-image');
   publish();

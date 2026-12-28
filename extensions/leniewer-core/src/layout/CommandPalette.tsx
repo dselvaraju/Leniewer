@@ -11,7 +11,7 @@ import { openSettings } from '../settings/SettingsMenu';
  * away. Arrow keys move, Enter runs, Esc closes.
  */
 
-type Action = { id: string; group: string; label: string; icon?: string; hint?: string; keywords?: string; run: () => void };
+type Action = { id: string; group: string; label: string; icon?: string; hint?: string; keywords?: string; run: () => void; off?: () => string | undefined };
 
 const GROUP_NAMES: Record<string, string> = {
   'leniewer.navigate': 'Navigate',
@@ -50,6 +50,10 @@ function useActions({ servicesManager, commandsManager, extras }): Action[] {
           icon: props.icon,
           hint: SHORTCUTS[id],
           keywords: [props.label, props.tooltip, id].filter(Boolean).join(' '),
+          off: () => {
+            const now: any = toolbarService.getButtonProps(id);
+            return now?.disabled ? now.disabledText || 'Not available here' : undefined;
+          },
           run: () => {
             const viewportId = viewportGridService.getActiveViewportId();
             // The same commands the ribbon button runs (see useToolbar's onInteraction).
@@ -162,7 +166,7 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
   }, [sel]);
 
   const run = (a?: Action) => {
-    if (!a) return;
+    if (!a || a.off?.()) return;
     setOpen(false);
     // Let the dialog close and focus return before the action runs.
     window.setTimeout(a.run, 0);
@@ -207,6 +211,7 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
         {shown.map((a, i) => {
           const head = a.group !== lastGroup ? <div className="lw-cmdk-group">{a.group}</div> : null;
           lastGroup = a.group;
+          const off = a.off?.();
           return (
             <React.Fragment key={a.id}>
               {head}
@@ -215,9 +220,11 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
                 id={`lw-cmdk-${a.id}`}
                 role="option"
                 aria-selected={i === sel}
+                aria-disabled={!!off}
                 data-selected={i === sel}
                 data-index={i}
                 data-cy="lw-command"
+                title={off}
                 className="lw-cmdk-item"
                 onMouseMove={() => setSel(i)}
                 onClick={() => run(a)}
@@ -225,7 +232,7 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
               >
                 {a.icon && <Icon name={a.icon} size={16} />}
                 <span>{a.label}</span>
-                {a.hint && <span className="lw-menu-hint">{a.hint}</span>}
+                {(off || a.hint) && <span className="lw-menu-hint">{off ?? a.hint}</span>}
               </button>
             </React.Fragment>
           );

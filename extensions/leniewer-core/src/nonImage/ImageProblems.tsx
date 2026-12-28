@@ -1,22 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { Enums, eventTarget } from '@cornerstonejs/core';
+import { markExplained } from '../errors/noticeText';
 import { Button, darkroomVars, PALETTES } from '../ui';
-import { imageProblem, VolumeCount, volumeState, volumeText } from './data/imageProblem';
+import { gapText, imageProblem, VolumeCount, volumeState, volumeText } from './data/imageProblem';
 import { OpenProblem } from './data/problem';
+import { canDrawImages, noGraphics } from './graphics';
+import { askAgain, failed, forgetImages, heardFrom, imageName, onlyWanted, stackProgress, stackState, stopWaiting } from './imageState';
 import { Identity, LoadingState, MessageState } from './MessageState';
 import { adoptArrived, blankMissing, countVolume, forgetArrived, retryVolume, volumesOf } from './volumeGaps';
 
 /**
- * Images that did not load. The engine leaves the viewport black, keeps the
- * previous slice on screen, or draws the gap in a volume as tissue. A single
- * image is covered by the same message as every other item that cannot be
- * shown; a view drawn from a volume says how much of it is missing.
+ * Images that did not load, or have not come yet. The engine leaves the
+ * viewport black, keeps the previous slice on screen, or draws the gap in a
+ * volume as tissue. A single image is covered by the same message as every
+ * other item that cannot be shown; a view drawn from a volume says how much of
+ * it is missing.
  */
-const failed = new Map<string, OpenProblem>();
-/** Images asked for again, and when. */
-const retrying = new Map<string, number>();
-const RETRY_MS = 30_000;
-
 type Notice = {
   viewportId: string;
   /** Changes when what is on screen should. */
@@ -25,41 +24,31 @@ type Notice = {
   instance: any;
   cover?: { name: string; problem?: OpenProblem };
   counts?: VolumeCount[];
-  retry: () => void;
+  retry?: () => void;
 };
 
 const pct = (v = 0) => `${v * 100}%`;
 
-function stackNotice(viewport: any, ds: any): Pick<Notice, 'key' | 'cover' | 'retry'> | undefined {
-  const imageIds: string[] = viewport.getImageIds?.() ?? [];
-  // The image asked for, which is not the one on screen when it failed.
-  const index: number = viewport.getTargetImageIdIndex?.() ?? viewport.getCurrentImageIdIndex?.() ?? 0;
-  const imageId = imageIds[index];
-  if (retrying.has(imageId) && Date.now() - retrying.get(imageId)! > RETRY_MS) {
-    retrying.delete(imageId);
-    failed.set(imageId, imageProblem('no answer'));
-  }
-  const problem = failed.get(imageId);
-  if (!problem && !retrying.has(imageId)) return undefined;
-  const name = imageIds.length > 1 ? `${ds.Modality} image ${index + 1} of ${imageIds.length}` : `${ds.Modality} image`;
-  return {
-    key: `${name} ${problem?.kind ?? 'loading'}`,
-    cover: { name, problem },
-    retry: () => {
-      failed.delete(imageId);
-      retrying.set(imageId, Date.now());
-      viewport.setStack(imageIds, index).catch(() => {}); // a new failure is reported by the same event
-    },
-  };
+type Found = Pick<Notice, 'key' | 'cover' | 'counts' | 'retry'>;
+
+function stackNotice(viewport: any, ds: any, wanted: Set<string>): Found | undefined {
+  const stack = stackState(viewport);
+  if (!stack) return undefined;
+  wanted.add(stack.imageId);
+  const progress = stackProgress(stack);
+  if (!progress) return undefined;
+  const name = imageName(stack.imageIds, stack.index, ds.Modality);
+  const problem = progress === 'loading' ? undefined : progress;
+  return { key: `${name} ${problem?.message ?? 'loading'}`, cover: { name, problem }, retry: () => askAgain(viewport, stack) };
 }
 
-function volumeNotice(volumes: any[]): Pick<Notice, 'key' | 'cover' | 'counts' | 'retry'> | undefined {
+function volumeNotice(volumes: any[]): Found | undefined {
   const counts = volumes.map(v => countVolume(v, failed));
   const states = counts.map(volumeState);
   if (states.every(s => s === 'complete')) return undefined;
   const shown = counts.filter((_, i) => states[i] !== 'complete');
   return {
-    key: shown.map(volumeText).join('|'),
+    key: [...shown.map(volumeText), gapText(shown)].join('|'),
     counts: shown,
     cover: states.every(s => s === 'empty')
       ? { name: `${counts.map(c => c.name).join(' and ')} images`, problem: new OpenProblem('failed', 'None of the images could be loaded.') }
@@ -76,24 +65,27 @@ function findNotices(servicesManager: any): Notice[] {
   const { viewportGridService, cornerstoneViewportService, displaySetService } = servicesManager.services;
   const notices: Notice[] = [];
   const panes: any[] = [];
+  const canDraw = canDrawImages();
   viewportGridService.getState().viewports?.forEach((vp: any, viewportId: string) => {
     const ds = displaySetService.getDisplaySetByUID(vp?.displaySetInstanceUIDs?.[0] ?? '');
     const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-    if (ds && viewport && !ds.leniewerItem) panes.push({ vp, viewportId, ds, viewport, volumes: volumesOf(viewport) });
+    if (!ds || ds.leniewerItem || (canDraw && !viewport)) return;
+    panes.push({ vp, viewportId, ds, viewport, volumes: canDraw ? volumesOf(viewport) : [] });
   });
 
   // Every volume first, so that panes sharing one are drawn from the same state.
   const all = new Set<any>(panes.flatMap(p => p.volumes));
   const changed = new Set([...all].filter(v => [adoptArrived(v), blankMissing(v, failed)].some(Boolean)));
   forgetArrived();
+  const wanted = new Set<string>();
 
   panes.forEach(({ vp, viewportId, ds, viewport, volumes }) => {
     if (volumes.some((v: any) => changed.has(v))) viewport.render?.();
-    const found = volumes.length
-      ? volumeNotice(volumes)
-      : typeof viewport.setStack === 'function'
-        ? stackNotice(viewport, ds)
-        : undefined;
+    const found: Found | undefined = !canDraw
+      ? { key: 'graphics', cover: { name: imageName([], 0, ds.Modality), problem: noGraphics() } }
+      : volumes.length
+        ? volumeNotice(volumes)
+        : stackNotice(viewport, ds, wanted);
     if (!found) return;
     const box = { left: pct(vp.x), top: pct(vp.y), width: pct(vp.width ?? 1), height: pct(vp.height ?? 1) };
     notices.push({
@@ -104,6 +96,7 @@ function findNotices(servicesManager: any): Notice[] {
       instance: ds.instances?.[0] ?? ds.instance ?? {},
     });
   });
+  onlyWanted(wanted);
   return notices;
 }
 
@@ -118,26 +111,28 @@ export function ImageProblems({ servicesManager }: { servicesManager: any }) {
     const onFailed = (e: any) => {
       const { imageId, error } = e.detail ?? {};
       if (!imageId) return;
-      retrying.delete(imageId);
+      stopWaiting(imageId);
       failed.set(imageId, imageProblem(error));
+      markExplained(error);
       update();
     };
     const onLoaded = (e: any) => {
       const imageId = e.detail?.image?.imageId;
       // Came by another route: the viewport that gave up on it has to be told.
       if (failed.delete(imageId)) redrawStacks(servicesManager, imageId);
-      if (retrying.delete(imageId)) update();
     };
+    const onProgress = (e: any) => heardFrom(e.detail?.imageId);
     eventTarget.addEventListener(Enums.Events.IMAGE_LOAD_FAILED, onFailed);
     eventTarget.addEventListener(Enums.Events.IMAGE_LOADED, onLoaded);
+    eventTarget.addEventListener('cornerstoneimageloadprogress', onProgress);
     // Scrolling, a new layout and a slice that is still missing raise no event of their own.
     const timer = window.setInterval(update, 250);
     return () => {
       eventTarget.removeEventListener(Enums.Events.IMAGE_LOAD_FAILED, onFailed);
       eventTarget.removeEventListener(Enums.Events.IMAGE_LOADED, onLoaded);
+      eventTarget.removeEventListener('cornerstoneimageloadprogress', onProgress);
       window.clearInterval(timer);
-      failed.clear();
-      retrying.clear();
+      forgetImages();
     };
   }, [servicesManager]);
 
@@ -149,7 +144,7 @@ export function ImageProblems({ servicesManager }: { servicesManager: any }) {
         cover ? (
           <div key={viewportId} className="lw-item" style={{ ...theme, ...box }}>
             <Identity instance={instance} servicesManager={servicesManager} />
-            {cover.problem ? <MessageState name={cover.name} problem={cover.problem} onRetry={retry} /> : <LoadingState kind="image" />}
+            {cover.problem ? <MessageState name={cover.name} problem={cover.problem} onRetry={retry} /> : <LoadingState kind="image" name={cover.name} />}
           </div>
         ) : (
           <VolumeNotice key={viewportId} style={{ ...theme, ...box }} counts={counts ?? []} onRetry={retry} />
@@ -160,7 +155,7 @@ export function ImageProblems({ servicesManager }: { servicesManager: any }) {
 }
 
 /** Over a view drawn from a volume, for as long as images are missing from it. */
-function VolumeNotice({ style, counts, onRetry }: { style: React.CSSProperties; counts: VolumeCount[]; onRetry: () => void }) {
+function VolumeNotice({ style, counts, onRetry }: { style: React.CSSProperties; counts: VolumeCount[]; onRetry?: () => void }) {
   const gaps = counts.some(c => volumeState(c) !== 'loading');
   return (
     <div className="lw-volume-notice" style={style}>
@@ -174,7 +169,7 @@ function VolumeNotice({ style, counts, onRetry }: { style: React.CSSProperties; 
           {counts.map((c, i) => (
             <div key={i}>{volumeText(c)}</div>
           ))}
-          {gaps && <div>The gap is drawn as empty. Do not read or measure across it.</div>}
+          {gaps && <div>{gapText(counts)}</div>}
         </div>
         {gaps && (
           <Button variant="secondary" icon="refresh" onClick={onRetry} data-cy="lw-item-retry">

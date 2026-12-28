@@ -62,7 +62,7 @@ function Page({ pdf, number, width, near, onFault, onFormMissing }) {
     <div className="lw-pdf-page" style={{ width, height }} data-page={number} data-state={state} data-cy="lw-pdf-page">
       {near && <canvas ref={canvas} role="img" aria-label={`Page ${number}`} />}
       {state !== 'drawn' && (
-        <span>{state === 'fault' ? `Page ${number} is damaged and cannot be shown` : `Loading page ${number}`}</span>
+        <span>{state === 'fault' ? `Page ${number} could not be shown` : `Loading page ${number}`}</span>
       )}
     </div>
   );

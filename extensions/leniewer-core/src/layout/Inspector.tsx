@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { relationTo } from '../overlays/useStudyRelation';
 import { Icon, Tip } from '../ui';
+import { RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
 
 /**
  * Inspector (Darkroom): the right-hand column. Findings first: every
@@ -17,7 +19,7 @@ type Finding = {
   where: string;
   seriesKey: string;
   seriesName: string;
-  isPrior: boolean;
+  relation: StudyRelation;
   visible: boolean;
 };
 
@@ -37,14 +39,9 @@ const TOOL_NAMES: Record<string, string> = {
   UltrasoundDirectionalTool: 'US direction',
 };
 
-function primaryStudyUid(): string | undefined {
-  return new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
-}
-
 function useFindings(servicesManager): Finding[] {
   const { measurementService, displaySetService } = servicesManager.services;
   const read = useCallback((): Finding[] => {
-    const primary = primaryStudyUid();
     return (measurementService.getMeasurements?.() ?? []).map(m => {
       const ds = m.displaySetInstanceUID ? displaySetService.getDisplaySetByUID(m.displaySetInstanceUID) : null;
       const primaryText: string[] = (m.displayText?.primary ?? []).filter(Boolean);
@@ -58,7 +55,9 @@ function useFindings(servicesManager): Finding[] {
         where: secondary.join(' · '),
         seriesKey: m.displaySetInstanceUID ?? m.referenceSeriesUID ?? 'unknown',
         seriesName,
-        isPrior: !!primary && !!m.referenceStudyUID && m.referenceStudyUID !== primary,
+        relation: m.referenceStudyUID
+          ? relationTo(displaySetService, ds?.instances?.[0] ?? ds?.instance ?? { StudyInstanceUID: m.referenceStudyUID })
+          : 'current',
         visible: m.isVisible !== false,
       };
     });
@@ -71,9 +70,10 @@ function useFindings(servicesManager): Finding[] {
     const subs = [E.MEASUREMENT_ADDED, E.RAW_MEASUREMENT_ADDED, E.MEASUREMENT_UPDATED, E.MEASUREMENT_REMOVED, E.MEASUREMENTS_CLEARED]
       .filter(Boolean)
       .map(ev => measurementService.subscribe(ev, update));
+    subs.push(displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, update));
     update();
     return () => subs.forEach(s => s.unsubscribe());
-  }, [measurementService, read]);
+  }, [measurementService, displaySetService, read]);
   return list;
 }
 
@@ -83,13 +83,13 @@ function Findings({ servicesManager, commandsManager }) {
   const [selected, setSelected] = useState<string | null>(null);
 
   const groups = useMemo(() => {
-    const map = new Map<string, { name: string; isPrior: boolean; items: Finding[] }>();
+    const map = new Map<string, { name: string; relation: StudyRelation; items: Finding[] }>();
     for (const f of findings) {
-      const g = map.get(f.seriesKey) ?? { name: f.seriesName, isPrior: f.isPrior, items: [] };
+      const g = map.get(f.seriesKey) ?? { name: f.seriesName, relation: f.relation, items: [] };
       g.items.push(f);
       map.set(f.seriesKey, g);
     }
-    return [...map.entries()].sort(([, a], [, b]) => Number(a.isPrior) - Number(b.isPrior));
+    return [...map.entries()].sort(([, a], [, b]) => Number(a.relation !== 'current') - Number(b.relation !== 'current'));
   }, [findings]);
 
   const jump = (uid: string) => {
@@ -115,10 +115,12 @@ function Findings({ servicesManager, commandsManager }) {
   return (
     <div className="lw-insp-list" data-cy="lw-findings">
       {groups.map(([key, g]) => (
-        <section key={key} className="lw-insp-group" data-prior={g.isPrior}>
+        <section key={key} className="lw-insp-group" data-prior={g.relation !== 'current'}>
           <header className="lw-insp-group-head">
             <span className="lw-insp-group-name">{g.name}</span>
-            {g.isPrior && <span className="lw-chip lw-chip--prior">Prior</span>}
+            {g.relation !== 'current' && (
+              <span className={`lw-chip ${g.relation === 'prior' ? 'lw-chip--prior' : 'lw-chip--warning'}`}>{RELATION_LABEL[g.relation]}</span>
+            )}
             <span className="lw-mono lw-insp-count">{g.items.length}</span>
           </header>
           {g.items.map((f, i) => (

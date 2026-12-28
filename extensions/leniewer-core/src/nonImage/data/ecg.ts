@@ -91,8 +91,15 @@ const isCalibrated = (c: RawChannel) =>
   (c.baseline === undefined || Number.isFinite(c.baseline)) &&
   millivoltsPer(c.unit, c.unitScheme) !== undefined;
 
-const STANDARD = /^(?:lead\s+)?(III|II|I|aVR|aVL|aVF|V[1-9]R?)(?=$|[\s,(])/i;
-const standardName = (s?: string) => STANDARD.exec(s?.trim() ?? '')?.[1].toUpperCase();
+const STANDARD = /^(?:lead\s+)?(III|II|I|aVR|aVL|aVF|V[1-9]R?)(?=$|[\s,(])(.*)$/i;
+/** Words after a lead name that say it is not that lead as usually recorded. */
+const CHANGED = /inver|revers|negat|flip|opposite|posterior|right|[-−]/i;
+/** The lead a text names, in one spelling. Text that names no standard lead stands for itself. */
+function sameLead(s: string): string {
+  const text = s.trim();
+  const m = STANDARD.exec(text);
+  return (m && !CHANGED.test(m[2]) ? m[1] : text.replace(/^lead\s+/i, '').replace(/\s+/g, ' ')).toUpperCase();
+}
 
 /** The file's own name for a channel. Never a guess: a nameless channel says so. */
 export function leadName(c: RawChannel, index: number): string {
@@ -100,10 +107,8 @@ export function leadName(c: RawChannel, index: number): string {
   const source = c.source?.trim();
   if (!label && !source) return `Channel ${index + 1}, no lead name`;
   if (!label) return source!.replace(/^lead\s+/i, '');
-  const a = standardName(label);
-  const b = standardName(source);
-  // The file contradicts itself: show both rather than pick one.
-  return a && b && a !== b ? `${label} (coded as ${source})` : label;
+  // The file says two things: show both rather than pick one.
+  return source && sameLead(label) !== sameLead(source) ? `${label} (coded as ${source})` : label;
 }
 
 /** Sample x sensitivity x correction factor, plus baseline, in mV. */

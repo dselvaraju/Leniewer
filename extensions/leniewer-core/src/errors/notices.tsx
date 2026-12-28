@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
+import { canDrawImages } from '../nonImage/graphics';
 import { explainedElsewhere, FAULT, noticeText } from './noticeText';
 
 type Raised = { id: string | number; title?: string; message?: string; type?: string; duration?: number };
@@ -61,6 +62,8 @@ export function installNotices(uiNotificationService: any) {
   if (installed) return;
   installed = true;
   const report = (error: unknown) => {
+    // Without graphics every drawing step fails, and each viewport says so already.
+    if (!canDrawImages() && /webgl|context|create proxy|GPU/i.test(String((error as any)?.message))) return;
     if (!explainedElsewhere(error)) notify?.({ ...FAULT, type: 'error' });
   };
   // First in line, so the engine's own listener never hears of it. The browser still logs the fault.

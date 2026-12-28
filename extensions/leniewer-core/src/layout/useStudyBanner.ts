@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { utils } from '@ohif/core';
+import { studyRelation } from '../worklist/patientMatch';
 
 const { formatPN, formatDate } = utils;
 
@@ -57,12 +58,14 @@ export function useStudyBanner(servicesManager): StudyBanner {
         .filter(Boolean);
       if (!instances.length) return;
 
-      const studyUIDs = [...new Set(instances.map(i => i.StudyInstanceUID))];
       const primaryUID = new URLSearchParams(window.location.search)
         .get('StudyInstanceUIDs')
         ?.split(',')[0];
       const primary =
         instances.find(i => i.StudyInstanceUID === primaryUID) ?? instances[0];
+      const others = [...new Map(instances.map(i => [i.StudyInstanceUID, i])).values()].map(i =>
+        studyRelation(primary.StudyInstanceUID, primary, i)
+      );
       const primaryModalities = [
         ...new Set(
           displaySets
@@ -83,8 +86,8 @@ export function useStudyBanner(servicesManager): StudyBanner {
         studyDate: primary.StudyDate ? formatDate(primary.StudyDate) : '',
         accession: primary.AccessionNumber ?? '',
         modalities: primaryModalities.join('/'),
-        priorsCount: Math.max(0, studyUIDs.length - 1),
-        mixedPatients: new Set(instances.map(i => i.PatientID)).size > 1,
+        priorsCount: others.filter(r => r === 'prior').length,
+        mixedPatients: others.includes('different'),
       });
     };
 

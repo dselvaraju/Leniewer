@@ -4,7 +4,8 @@ import { cache as csCache } from '@cornerstonejs/core';
 import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
 import { onCannotShowChanged } from '../nonImage/item';
-import { isSamePatient } from '../worklist/patientMatch';
+import { currentStudyUid } from '../overlays/useStudyRelation';
+import { isSamePatient, patientOf, RELATION_LABEL, StudyRelation, studyRelation } from '../worklist/patientMatch';
 
 const { formatDate } = utils;
 
@@ -37,6 +38,7 @@ type StudyGroup = {
   time: string;
   description: string;
   isCurrent: boolean;
+  relation: StudyRelation;
   monthsBefore: number | null;
   series: Series[];
 };
@@ -64,10 +66,6 @@ function priorLabel(months: number | null) {
   if (months <= 0) return 'Prior · same month';
   if (months < 24) return `Prior · ${months} mo earlier`;
   return `Prior · ${Math.round(months / 12)} y earlier`;
-}
-
-function primaryStudyUid(): string | undefined {
-  return new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
 }
 
 function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
@@ -102,19 +100,25 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
         });
         byStudy.set(studyUid, entry);
       }
-      const primary = primaryStudyUid();
+      const primary = currentStudyUid();
       const list = [...byStudy.entries()].map(([studyUid, { inst, series }]) => ({
         studyUid,
+        inst,
         date: inst?.StudyDate ?? '',
         time: inst?.StudyTime ?? '',
         description: inst?.StudyDescription ?? '',
         isCurrent: false,
+        relation: 'unknown' as StudyRelation,
         monthsBefore: null as number | null,
         series: series.sort((a, b) => (a.seriesNumber ?? 0) - (b.seriesNumber ?? 0)),
       }));
-      const current = list.find(g => g.studyUid === primary) ?? [...list].sort((a, b) => b.date.localeCompare(a.date))[0];
+      // Without the study asked for first, no other study is called current in its place.
+      const current = primary
+        ? list.find(g => g.studyUid === primary)
+        : [...list].sort((a, b) => b.date.localeCompare(a.date))[0];
       for (const g of list) {
         g.isCurrent = g === current;
+        g.relation = studyRelation(primary ?? current?.studyUid, current?.inst, g.inst);
         g.monthsBefore = g.isCurrent ? null : monthsBetween(current?.date ?? '', g.date);
       }
       list.sort((a, b) => (a.isCurrent ? -1 : b.isCurrent ? 1 : b.date.localeCompare(a.date)));
@@ -290,7 +294,7 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     const inst = displaySetService.getActiveDisplaySets().find(ds => ds.StudyInstanceUID === currentUid)?.instances?.[0];
     const mrn = inst?.PatientID;
     if (!mrn) return;
-    const me = { mrn, name: inst?.PatientName, birthDate: inst?.PatientBirthDate };
+    const me = patientOf(inst);
     dataSource.query.studies
       .search({ patientId: mrn, disableWildcard: true })
       .then((rows: any[]) =>
@@ -384,9 +388,9 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
           </div>
         )}
         {groups.map(g => (
-          <section key={g.studyUid} className="lw-tray-study" data-prior={!g.isCurrent} data-cy={g.isCurrent ? 'lw-tray-current' : 'lw-tray-prior'}>
+          <section key={g.studyUid} className="lw-tray-study" data-prior={!g.isCurrent} data-relation={g.relation} data-cy={`lw-tray-${g.relation}`}>
             <header className="lw-tray-study-head">
-              <span className="lw-tray-study-tag">{g.isCurrent ? 'Current' : compact ? 'Prior' : priorLabel(g.monthsBefore)}</span>
+              <span className="lw-tray-study-tag">{g.relation === 'prior' && !compact ? priorLabel(g.monthsBefore) : RELATION_LABEL[g.relation]}</span>
               {!compact && <span className="lw-mono lw-tray-date">{g.date ? formatDate(g.date) : ''}</span>}
             </header>
             {!compact && g.description && <div className="lw-tray-study-desc">{g.description}</div>}

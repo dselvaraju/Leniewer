@@ -341,7 +341,7 @@ test('11: identity stays right, tools that do not apply are off, nothing is left
   await show(page, 'Other patient ECG');
   const identity = pane(page).locator('[data-cy=lw-item-identity]');
   await expect(identity).toContainText('Different, Person');
-  await expect(identity).toContainText('Prior');
+  await expect(identity.locator('[data-cy=lw-viewport-study-tag]')).toHaveText('Different patient');
   await expect(pane(page)).not.toContainText('Synthetic, Nonimage');
   await expect(banner).toContainText('Multiple patients');
 

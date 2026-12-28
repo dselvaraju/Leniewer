@@ -4,7 +4,7 @@ import { decodeGroup, parseDecimal, RawChannel, RawGroup } from '../../extension
 import { ecgGutter, hiddenLeads } from '../../extensions/leniewer-core/src/nonImage/data/ecgLayout';
 import { imageProblem, volumeState, volumeText } from '../../extensions/leniewer-core/src/nonImage/data/imageProblem';
 import { fieldNeeds } from '../../extensions/leniewer-core/src/nonImage/data/pdfForm';
-import { explainedElsewhere, noticeText } from '../../extensions/leniewer-core/src/errors/noticeText';
+import { explainedElsewhere, markExplained, noticeText } from '../../extensions/leniewer-core/src/errors/noticeText';
 import { shortModalities } from '../../extensions/leniewer-core/src/worklist/modalities';
 
 /** The rules behind the fixes made after gate 4 of ECG, PDF and video. No browser, no archive. */
@@ -79,7 +79,7 @@ test('an image is called damaged only when its data is at fault', () => {
 });
 
 test('a volume says exactly how many images are missing', () => {
-  const v = { name: 'CT', total: 40, have: 40, failed: 0, stalled: false };
+  const v = { name: 'CT', total: 40, have: 40, failed: 0, stalled: false, blanked: false };
   expect(volumeState(v)).toBe('complete');
   expect(volumeText({ ...v, have: 10 })).toBe('Loading CT: 30 of 40 images still to come');
   expect(volumeText({ ...v, have: 39, failed: 1 })).toBe('CT: 1 of 40 images is missing and could not be loaded.');
@@ -128,7 +128,11 @@ test('notices never carry the words of the engine', () => {
     const { title, message } = noticeText(n);
     expect(`${title} ${message}`).not.toMatch(/something went wrong|cornerstone|webgl|SOPClass|\d\.\d/i);
   }
-  expect(explainedElsewhere(new TypeError('Failed to fetch'))).toBe(true);
+  // Only a failed request that has its own message on screen needs no second one.
+  const lost = new TypeError('Failed to fetch');
+  expect(explainedElsewhere(lost)).toBe(false);
+  markExplained(lost);
+  expect(explainedElsewhere(lost)).toBe(true);
   expect(explainedElsewhere(new TypeError("Cannot read properties of undefined (reading 'loadStatus')"))).toBe(false);
 });
 

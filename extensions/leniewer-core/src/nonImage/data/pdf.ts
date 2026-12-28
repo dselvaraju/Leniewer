@@ -1,3 +1,4 @@
+import { pdfProblem, READER_STOPPED } from './pdfProblem';
 import { OpenProblem } from './problem';
 
 export type PdfContent = {
@@ -33,8 +34,10 @@ async function openWith(pdfjs: any, data: Uint8Array, stopAtErrors: boolean): Pr
       port.terminate();
     });
   };
+  // A reader that does not start never answers.
+  const stopped = new Promise<never>((_, reject) => port.addEventListener('error', () => reject(new Error(READER_STOPPED))));
   try {
-    return { doc: await task.promise, annotationMode: pdfjs.AnnotationMode.ENABLE_STORAGE, incomplete: !stopAtErrors, dispose };
+    return { doc: await Promise.race([task.promise, stopped]), annotationMode: pdfjs.AnnotationMode.ENABLE_STORAGE, incomplete: !stopAtErrors, dispose };
   } catch (e) {
     dispose();
     throw e;
@@ -54,9 +57,9 @@ export async function openPdf(data: Uint8Array, tolerant = false): Promise<PdfCo
     if (content.doc.numPages) return content;
     content.dispose();
   } catch (e) {
-    if ((e as Error)?.name === 'PasswordException') {
-      throw new OpenProblem('unsupported', 'The document is locked with a password.');
-    }
+    const problem = pdfProblem(e);
+    // The tolerant reader may still manage a fault that the strict one has no name for.
+    if (problem.kind === 'unsupported' || (problem.kind === 'failed' && (tolerant || (e as Error)?.message === READER_STOPPED))) throw problem;
   }
   if (!tolerant) return openPdf(data, true);
   throw new OpenProblem('damaged', 'The document cannot be read.');

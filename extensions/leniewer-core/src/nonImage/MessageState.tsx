@@ -1,5 +1,6 @@
 import React from 'react';
 import { utils } from '@ohif/core';
+import { StudyTag } from '../overlays/studyTag';
 import { Button, Icon, ScanLine } from '../ui';
 import type { ItemKind } from './classify';
 import type { OpenProblem, ProblemKind } from './data/problem';
@@ -8,16 +9,9 @@ const { formatPN, formatDate } = utils;
 
 /** Whose item this is and from which study, on the viewport itself. */
 export function Identity({ instance, servicesManager }) {
-  const studies = new Set(servicesManager.services.displaySetService.getActiveDisplaySets().map(d => d.StudyInstanceUID));
-  const current = new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
-  const isPrior = !!current && instance.StudyInstanceUID !== current;
   return (
     <div className="lw-item-id" data-cy="lw-item-identity">
-      {studies.size > 1 && (
-        <span className="lw-vp-tag" data-prior={isPrior} data-cy="lw-viewport-study-tag">
-          {isPrior ? 'Prior' : 'Current'}
-        </span>
-      )}
+      <StudyTag instance={instance} servicesManager={servicesManager} />
       <strong>{formatPN(instance.PatientName) || 'Unknown patient'}</strong>
       <span>ID {instance.PatientID || 'none'}</span>
       {instance.StudyDate && <span>{formatDate(instance.StudyDate)}</span>}
@@ -55,7 +49,7 @@ export function MessageState({ name, problem, onRetry }: { name: string; problem
       <div className="lw-item-msg-why">
         {HEADING[problem.kind]}. {problem.message}
       </div>
-      <div>{NEXT[problem.kind]}</div>
+      <div>{problem.next ?? NEXT[problem.kind]}</div>
       {problem.kind === 'failed' && onRetry && (
         <Button variant="secondary" icon="refresh" onClick={onRetry} data-cy="lw-item-retry">
           Retry
@@ -65,10 +59,11 @@ export function MessageState({ name, problem, onRetry }: { name: string; problem
   );
 }
 
-export function LoadingState({ kind }: { kind: ItemKind | 'image' }) {
+export function LoadingState({ kind, name }: { kind: ItemKind | 'image'; name?: string }) {
   return (
     <div className="lw-item-msg" role="status" data-cy="lw-item-loading">
       <ScanLine label={LOADING[kind]} />
+      {name && <div className="lw-item-msg-name">{name}</div>}
       <div>{LOADING[kind]}</div>
     </div>
   );

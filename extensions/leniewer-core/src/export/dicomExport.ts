@@ -1,6 +1,7 @@
 import { api } from 'dicomweb-client';
 import { Zip, ZipPassThrough } from 'fflate';
 import { DicomMetadataStore } from '@ohif/core';
+import { readDicomFile } from '../nonImage/data/dicomFile';
 import { deidentifyPart10, mayHaveBurnedInText } from './deidentify';
 
 /**
@@ -70,8 +71,40 @@ export function canExportDicom(extensionManager): boolean {
   return !!config.wadoRoot && !config.staticWado;
 }
 
+const NO_ANSWER_MS = 30_000;
+
 const pad = (n: number | undefined, w: number) => String(n ?? 0).padStart(w, '0');
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
+
+/** One original file. A file that fails or never comes ends the export, and is named. */
+async function retrieve(client: any, options: DicomExportOptions, r: Ref, which: string): Promise<ArrayBuffer> {
+  let heard = Date.now();
+  let timer = 0;
+  let onAbort = () => {};
+  const stopped = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new DOMException('Export cancelled', 'AbortError'));
+    options.signal?.addEventListener('abort', onAbort);
+    timer = window.setInterval(() => Date.now() - heard > NO_ANSWER_MS && reject(new Error('no answer')), 1_000);
+  });
+  try {
+    const parts = await Promise.race([
+      client.retrieveInstance({
+        studyInstanceUID: options.studyInstanceUid,
+        seriesInstanceUID: r.seriesInstanceUid,
+        sopInstanceUID: r.sopInstanceUid,
+        progressCallback: () => (heard = Date.now()),
+      }),
+      stopped,
+    ]);
+    return Array.isArray(parts) ? parts[0] : parts;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    throw new Error(`${which} could not be loaded from the archive. Nothing was exported`);
+  } finally {
+    window.clearInterval(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
+}
 
 export async function exportDicomZip(
   { servicesManager, extensionManager },
@@ -103,12 +136,13 @@ export async function exportDicomZip(
   let done = 0;
   for (const r of refs) {
     if (options.signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
-    const parts = await client.retrieveInstance({
-      studyInstanceUID: options.studyInstanceUid,
-      seriesInstanceUID: r.seriesInstanceUid,
-      sopInstanceUID: r.sopInstanceUid,
-    });
-    let buffer: ArrayBuffer = Array.isArray(parts) ? parts[0] : parts;
+    const which = `Image ${r.instanceNumber ?? done + 1} of series ${r.seriesNumber ?? '?'}`;
+    let buffer: ArrayBuffer = await retrieve(client, options, r, which);
+    try {
+      readDicomFile(new Uint8Array(buffer), r.sopInstanceUid);
+    } catch {
+      throw new Error(`${which} came damaged or was another file. Nothing was exported`);
+    }
     if (options.deidentify) {
       buffer = deidentifyPart10(buffer, { pseudonym, keepDates: options.keepDates, uidMap });
     }

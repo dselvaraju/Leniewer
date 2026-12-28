@@ -2,7 +2,7 @@ import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installDarkroomAnnotationStyle } from './rendering/annotationStyle';
 import { SettingsWindow } from './settings/SettingsWindow';
-import { Enums as csEnums } from '@cornerstonejs/core';
+import { cache, Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
 import { LocalImportPage } from './localImport/LocalImport';
 import hpCurrentPrior from './hangingProtocols/hpCurrentPrior';
@@ -35,7 +35,9 @@ import { installNotices } from './errors/notices';
 import { guardedScreen } from './errors/ScreenBoundary';
 import { StudyNotFoundPage } from './errors/StudyProblems';
 import { hangLoadedStudies, trackStudyLoad } from './errors/studyLoad';
+import { engineParts, reportMissingParts } from './errors/engineParts';
 import { guardCommands } from './nonImage/active';
+import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
 import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
 import { getViewportModule } from './nonImage/NonImageViewport';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
@@ -67,7 +69,11 @@ const leniewerCoreExtension = {
   // After the engine has registered its loaders: honour VOI LUT Function
   // (SIGMOID mammograms) on DICOMweb images.
   onModeEnter: ({ servicesManager, extensionManager, commandsManager }) => {
-    trackStudyLoad(extensionManager.getActiveDataSource?.()?.[0]);
+    const { services } = servicesManager;
+    const dataSource = extensionManager.getActiveDataSource?.()?.[0];
+    reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
+    trackStudyLoad(dataSource);
+    keepGridTargets(services.viewportGridService);
     hangLoadedStudies(servicesManager.services.hangingProtocolService);
     guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
@@ -195,11 +201,17 @@ const leniewerCoreExtension = {
       },
     },
     {
-      // Highlights MPR / 3D buttons while their hanging protocol is showing.
+      // Highlights MPR / 3D buttons while their hanging protocol is showing;
+      // off, with the reason, for a series that cannot form a volume.
       name: 'evaluate.leniewer.protocolActive',
-      evaluate: ({ button }) => {
-        const active = servicesManager.services.hangingProtocolService.getActiveProtocol?.();
-        return { disabled: false, isActive: active?.protocol?.id === button?.props?.protocolId };
+      evaluate: ({ button, viewportId }) => {
+        const { hangingProtocolService } = servicesManager.services;
+        const isActive = hangingProtocolService.getActiveProtocol?.()?.protocol?.id === button?.props?.protocolId;
+        const reason =
+          !isActive && isVolumeProtocol(hangingProtocolService, button?.props?.protocolId)
+            ? volumeRefusal(servicesManager, viewportId)
+            : undefined;
+        return { disabled: !!reason, disabledText: reason, isActive };
       },
     },
     {
@@ -238,9 +250,10 @@ const leniewerCoreExtension = {
         const uids = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
         const modalities = uids.map(uid => displaySetService.getDisplaySetByUID(uid)?.Modality);
         const hasPet = displaySetService.getActiveDisplaySets().some(ds => ds.Modality === 'PT');
+        const reason = hasPet ? volumeRefusal(servicesManager, viewportId) : 'Fusion needs a PET series in this study';
         return {
-          disabled: !hasPet,
-          disabledText: 'Fusion needs a PET series in this study',
+          disabled: !!reason,
+          disabledText: reason,
           isActive: uids.length > 1 && modalities.includes('PT'),
         };
       },

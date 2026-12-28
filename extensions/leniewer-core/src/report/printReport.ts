@@ -21,11 +21,17 @@ const name = (pn: any) => {
 const paragraphs = (t: string) =>
   t.trim() ? t.trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p class="none">None recorded.</p>';
 
+const IMAGE_WAIT_MS = 10_000;
+
 async function thumbnail(imageId: string): Promise<string | undefined> {
   try {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
-    await utilities.loadImageToCanvas({ canvas, imageId, thumbnail: true });
+    // An image that never comes must not keep the report from printing.
+    await Promise.race([
+      utilities.loadImageToCanvas({ canvas, imageId, thumbnail: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no answer')), IMAGE_WAIT_MS)),
+    ]);
     return canvas.toDataURL('image/png');
   } catch {
     return undefined;
@@ -80,7 +86,7 @@ ${measurements.length ? `<h2>Measurements</h2><ul>${measurements.map(m => `<li>$
 ${
   keyImages.length
     ? `<h2>Key images</h2><div class="images">${keyImages
-        .map((k, i) => `<figure>${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : ''}<figcaption>${esc(k.where)}</figcaption></figure>`)
+        .map((k, i) => `<figure>${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : '<p class="none">This image could not be loaded and is not printed.</p>'}<figcaption>${esc(k.where)}</figcaption></figure>`)
         .join('')}</div>`
     : ''
 }

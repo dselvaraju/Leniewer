@@ -22,8 +22,10 @@ Small fixes that change no behaviour a reader sees can skip gates 1 and 2. They 
 the approver confirms that the fix is small. If it is not, it returns to gate 1.
 
 Gates 4 and 5 each run in a fresh agent that did no earlier work on the feature, except for the
-clinical lead's acceptance. An approval names one commit. A later change to product code, tests or this
-process repeats gates 4 and 5.
+clinical lead's acceptance. An approval names one commit. Any later change, except to the
+records in the feature file, repeats gates 4 and 5.
+
+Nobody, including the owner, may waive an open safety defect.
 
 ## Merging
 
@@ -36,8 +38,7 @@ needs both gate 5 decisions first.
 - Anything that costs money, creates an account, or sends data to a service outside the project.
 - Anything irreversible, and any public statement about the product.
 - Whether finished features may merge on the approver's decision alone.
-- Whether to release a feature with an open **Needs a radiologist** item. No role may waive a safety
-  defect.
+- Whether to release a feature with an open **Needs a radiologist** item.
 
 ## What these roles cannot do
 

@@ -66,11 +66,12 @@ function probeVideo(url: string, format: string | undefined, signal: AbortSignal
 export async function openItem(
   ds: NonImageDisplaySet,
   managers: any,
-  { signal, onProgress }: { signal: AbortSignal; onProgress: () => void }
+  { signal, onProgress, onArrived }: { signal: AbortSignal; onProgress: () => void; onArrived: () => void }
 ): Promise<Content> {
   const { kind, cannotShow } = ds.leniewerItem;
   if (cannotShow || kind === 'other') throw new OpenProblem('unsupported', cannotShow ?? '');
   const bytes = await fetchDicomFile(archiveAccess(managers), ds.instance, { signal, onProgress });
+  onArrived();
   const file = readDicomFile(bytes, ds.instance.SOPInstanceUID);
 
   if (kind === 'ecg') {

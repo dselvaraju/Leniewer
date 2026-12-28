@@ -1,6 +1,7 @@
 import { cache, Enums, eventTarget, imageLoader, triggerEvent, utilities } from '@cornerstonejs/core';
 import type { OpenProblem } from './data/problem';
 import { VolumeCount } from './data/imageProblem';
+import { reportMissingParts } from '../errors/engineParts';
 
 const FULL = Enums.ImageQualityStatus.FULL_RESOLUTION;
 /** With no new image for this long, what has not come is reported as missing. */
@@ -14,6 +15,10 @@ const progress = new WeakMap<object, { have: number; at: number }>();
 const hasSlice = (volume: any, i: number) =>
   volume.cachedFrames?.[i] === FULL || (cache as any).getImageQuality(volume.imageIds[i]) === FULL;
 
+/** Tells the graphics card that a slice changed. Without it a slice drawn as empty would never be seen. */
+const canRedrawSlices = (volume: any) =>
+  reportMissingParts({ 'volume.vtkOpenGLTexture.setUpdatedFrame': volume.vtkOpenGLTexture?.setUpdatedFrame });
+
 /** The image series a viewport draws as volumes; overlays made in the browser are not among them. */
 export function volumesOf(viewport: any): any[] {
   const ids: string[] = viewport?.getAllVolumeIds?.() ?? [];
@@ -26,6 +31,9 @@ export function missingSlices(volume: any): number[] {
   return missing;
 }
 
+/** Drawn as empty for now. Such an image is no longer on its way as far as the picture goes. */
+const isBlank = (volume: any, i: number) => (cache as any).getImageQuality(volume.imageIds[i]) === EMPTY;
+
 export function countVolume(volume: any, failed: Map<string, OpenProblem>): VolumeCount {
   const missing = missingSlices(volume);
   const total = volume.imageIds.length;
@@ -33,24 +41,30 @@ export function countVolume(volume: any, failed: Map<string, OpenProblem>): Volu
   const before = progress.get(volume);
   const now = Date.now();
   if (!before || before.have !== have) progress.set(volume, { have, at: now });
+  const stalled = missing.length > 0 && !!before && before.have === have && now - before.at > STALL_MS;
+  const gone = missing.filter(i => failed.has(volume.imageIds[i]) || isBlank(volume, i));
   return {
     name: volume.metadata?.Modality || 'Series',
     total,
     have,
-    failed: missing.filter(i => failed.has(volume.imageIds[i])).length,
-    stalled: missing.length > 0 && !!before && before.have === have && now - before.at > STALL_MS,
+    failed: gone.length,
+    stalled,
+    blanked: missing.every(i => isBlank(volume, i)),
   };
 }
 
 /**
  * A slice that never came is zero in the volume, which on a CT is the grey of
- * soft tissue, or a copy of its neighbour. Draw it as empty (below air on CT).
+ * soft tissue, or a copy of its neighbour. Draw it as empty (below air on CT):
+ * one that failed at once, one that is only late when nothing comes any more.
  */
 export function blankMissing(volume: any, failed: Map<string, OpenProblem>): boolean {
-  if (volume.isDynamicVolume?.()) return false;
+  // The frames of a 4D series are kept in another way; `blanked` stays false for it.
+  if (volume.isDynamicVolume?.() || !canRedrawSlices(volume)) return false;
+  const { stalled } = countVolume(volume, failed);
   const gaps = missingSlices(volume).filter(
     // A failed retry takes the empty slice out of the cache with it.
-    i => failed.has(volume.imageIds[i]) && (cache as any).getImageQuality(volume.imageIds[i]) !== EMPTY
+    i => (stalled || failed.has(volume.imageIds[i])) && !isBlank(volume, i)
   );
   if (!gaps.length) return false;
   const [width, height] = volume.dimensions;
@@ -88,7 +102,7 @@ export function adoptArrived(volume: any): boolean {
   volume.imageIds.forEach((imageId: string, i: number) => {
     if (!awaited.has(imageId) || (cache as any).getImageQuality(imageId) !== FULL) return;
     if (volume.cachedFrames) volume.cachedFrames[i] = FULL;
-    volume.vtkOpenGLTexture.setUpdatedFrame(i);
+    volume.vtkOpenGLTexture?.setUpdatedFrame?.(i);
     changed = true;
   });
   if (changed) {

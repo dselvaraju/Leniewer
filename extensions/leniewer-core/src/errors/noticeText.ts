@@ -17,7 +17,10 @@ export function noticeText(n: { id?: unknown; title?: unknown; message?: unknown
     // "Could not save the report: <exception>" still says what matters.
     const [what, detail] = message.split(/: (.*)/s);
     if (!crash && detail && what && !isTechnical(`${title} ${what}`)) return { title, message: `${what}.` };
-    return n.type === 'error' || crash ? FAULT : { title: 'Leniewer', message: 'A step did not finish. Check the result.' };
+    if (n.type === 'error' || crash) return FAULT;
+    // Not a fault, so it must not be told as one: only the engineers' words are taken out.
+    const own = title && !isTechnical(title) ? title : 'Leniewer';
+    return { title: own, message: n.type === 'success' ? 'Done.' : n.type === 'warning' ? 'Check the result before you rely on it.' : 'There is a technical note about this step.' };
   }
   return { title, message };
 }
@@ -27,12 +30,17 @@ export const FAULT: Notice = {
   message: 'Check what is on screen before you rely on it, and try again. If it keeps happening, reload the page.',
 };
 
-/** Faults that are already explained where they happened, or that harm nothing. */
+const explained = new WeakSet<object>();
+
+/** For a failed request that has its own message on screen: the fault itself needs no second one. */
+export function markExplained(error: any) {
+  for (const e of [error, error?.error, error?.request]) if (e && typeof e === 'object') explained.add(e);
+}
+
+/** Faults that are explained where they happened, or that harm nothing. Anything else is told to the reader. */
 export function explainedElsewhere(error: unknown): boolean {
   const e: any = (error as any)?.error ?? error;
   if (!e || e.name === 'AbortError') return true;
-  if (typeof XMLHttpRequest !== 'undefined' && (e instanceof XMLHttpRequest || e.request instanceof XMLHttpRequest)) return true;
-  return /ResizeObserver loop|Failed to fetch|Couldn't retrieve|request failed|network ?error|decod(?:e|er|ing)\b|pixel data is missing|invalid response|the same length|cancell?ed/i.test(
-    String(e.message ?? e)
-  );
+  if ([error, e, e.request].some(x => x && typeof x === 'object' && explained.has(x))) return true;
+  return /ResizeObserver loop|cancell?ed/i.test(String(e.message ?? e));
 }

@@ -16,7 +16,7 @@ const SECTIONS: { label: string; items: string[] }[] = [
 ];
 
 type Entry =
-  | { kind: 'tool'; id: string; label: string; icon: string; shortcut?: string; active: boolean; disabled: boolean }
+  | { kind: 'tool'; id: string; label: string; icon: string; shortcut?: string; active: boolean; disabled: boolean; reason?: string }
   | { kind: 'preset'; id: string; label: string; detail: string; index: number; modality: string };
 
 const MENU_W = 248;
@@ -62,6 +62,7 @@ export function ViewportMenu() {
             shortcut: SHORTCUTS[id],
             active: !!btn.isActive,
             disabled: !!btn.disabled,
+            reason: btn.disabled ? btn.disabledText : undefined,
           };
         })
         .filter(Boolean) as Entry[],
@@ -178,6 +179,7 @@ export function ViewportMenu() {
                 role="menuitem"
                 data-cy={`menu-${e.id}`}
                 aria-disabled={disabled}
+                title={e.kind === 'tool' ? e.reason : undefined}
                 onMouseEnter={() => setFocus(idx)}
                 onClick={() => run(e)}
                 className={[

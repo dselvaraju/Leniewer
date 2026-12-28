@@ -257,7 +257,7 @@ function LeniewerLayout({
         <ToolPalette />
       </div>
 
-      {openState === 'open' && <MissingStudies extensionManager={extensionManager} />}
+      {openState === 'open' && <MissingStudies extensionManager={extensionManager} servicesManager={servicesManager} />}
 
       {/* Workspace */}
       <div className="relative flex min-h-0 w-full flex-1 flex-row overflow-hidden">
