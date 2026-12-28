@@ -23,6 +23,7 @@ const ALLOWED = new Set([
   'leniewerSetTheme',
   'leniewerToggleCornerText',
   'leniewerToggleStrip',
+  'leniewerToggleCard',
   'leniewerSaveKeyImages',
   'leniewerSaveReport',
   'leniewerPrintReport',

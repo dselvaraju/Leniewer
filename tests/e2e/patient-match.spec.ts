@@ -1,5 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
-import { pick } from './dock';
+import { openCard, pick } from './dock';
 
 /**
  * Same patient, right order (docs/features/patient-match-and-order.md) in the
@@ -325,12 +325,12 @@ test('a finding says which study it is on', async ({ page }) => {
   await drawn(page);
   await section(page, 'newer').locator('[data-cy=lw-series-thumb]').first().click();
   await expect(paneTags(page).first()).toHaveText('Newer', { timeout: 15_000 });
-  await page.locator('[data-cy=lw-rail-findings]').click();
+  await openCard(page, 'findings');
   await pick(page, 'Length');
   const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
-  await expect(page.locator('[data-cy=lw-finding-relation]')).toHaveText('Newer', { timeout: 15_000 });
+  await expect(page.locator('[data-cy=lw-finding-relation]')).toHaveText(/^Newer, \d\d \w+ \d{4}$/, { timeout: 15_000 });
 });
 
 test('a study that did not come is named by the same rule', async ({ page }) => {

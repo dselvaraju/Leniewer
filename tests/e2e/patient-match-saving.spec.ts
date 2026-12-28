@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { pick, toolState } from './dock';
+import { openCard, pick, toolState } from './dock';
 
 /**
  * Rule 14 of patient-match-and-order: what may leave the viewer from a study
@@ -51,7 +51,7 @@ async function open(page: Page, ct: object, pt: object, before: string[] = []) {
   return stored;
 }
 async function writeReport(page: Page, text = 'A finding') {
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await findings(page).fill(text);
 }
 /** Flags the image in the first pane. */
@@ -78,7 +78,7 @@ test('a report on a study of two people is refused, and the draft stays', async 
   expect(stored).toHaveLength(0);
   await page.reload();
   await expect(twoPeople(page)).toBeVisible({ timeout: 30_000 });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await expect(findings(page)).toHaveValue('A finding');
 });
 
@@ -88,7 +88,7 @@ test('key images: nothing is sent, not even of another study, when one study is 
   await thumb(page, 'PT').click();
   await expect(page.locator('[data-cy=viewport-pane]').first()).toContainText(/PT/, { timeout: 15_000 });
   await flag(page);
-  await page.locator('[data-cy=keyImages-btn]').click();
+  await openCard(page, 'keyImages');
   await expect(page.locator('[data-cy=leniewer-key-image-entry]')).toHaveCount(2);
   await expect(page.locator('[data-cy=lw-key-images-refused]')).toContainText('More than one patient in one study');
   await page.locator('[data-cy=leniewer-key-images-save]').click();
@@ -135,7 +135,7 @@ test('one identifier that contradicts: said, asked about with both versions, the
   expect(stored[0]).toContain('12345');
   expect(stored[0]).not.toContain('0012345');
 
-  await page.locator('[data-cy=keyImages-btn], [role=tab]:has-text("Key")').first().click();
+  await openCard(page, 'keyImages');
   await page.locator('[data-cy=leniewer-key-images-save]').click();
   await asked();
   await page.locator('[data-cy=lw-saving-go]').click();

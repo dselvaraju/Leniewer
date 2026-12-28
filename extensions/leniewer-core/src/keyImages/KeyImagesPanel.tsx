@@ -1,16 +1,12 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Icon, Kbd, Tip } from '../ui';
+import { day } from '../ui/dates';
 import { keyImageStore } from './keyImageStore';
 import { keyImageSync } from './keyImageSync';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { matchOf, useOpenStudies } from '../overlays/useStudyRelation';
 import { RELATION_LABEL } from '../worklist/patientMatch';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** DICOM DA (YYYYMMDD) → 28-Nov-2026, matching the banner and overlays. */
-const formatDate = (d?: string) =>
-  d && /^\d{8}$/.test(d) ? `${d.slice(6, 8)}-${MONTHS[Number(d.slice(4, 6)) - 1]}-${d.slice(0, 4)}` : undefined;
 
 /** Right panel: the key images of the open studies, in flagging order. */
 export function KeyImagesPanel() {
@@ -76,7 +72,7 @@ export function KeyImagesPanel() {
                     {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · Im {k.instanceNumber ?? k.imageIndex + 1}
                   </span>
                   <span className="lw-finding-where" data-cy="leniewer-key-image-meta">
-                    {[formatDate(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}
+                    {[day(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}
                   </span>
                   {relation && (
                     <span className="lw-rel" data-relation={relation} data-cy="lw-key-image-relation">{RELATION_LABEL[relation]}</span>

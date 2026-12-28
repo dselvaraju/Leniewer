@@ -1,4 +1,4 @@
-import { toggleStrip } from '../layout/screen';
+import { toggleCard, toggleStrip } from '../layout/screen';
 import { Enums } from '@cornerstonejs/core';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './fusion';
 import { prefs } from '../settings/prefs';
@@ -48,6 +48,7 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
     leniewerCloseViewportMenu: () => viewportMenuStore.close(),
 
     leniewerToggleStrip: () => toggleStrip(),
+    leniewerToggleCard: () => toggleCard(),
 
     leniewerToggleCornerText: () => prefs.set({ cornerText: !prefs.get().cornerText }),
 

@@ -1,5 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
-import { pick, setLayout } from './dock';
+import { openCard, pick, setLayout } from './dock';
 
 /**
  * The fixes after the first test of patient-match-and-order. The archive's
@@ -74,7 +74,7 @@ test('a study that holds two people says so, names the one in the active pane an
   await thumb(page, 'CT').first().click();
   await expect(header(page)).toContainText('One, Ann');
 
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
   await page.locator('[data-cy=leniewer-report-print]').click();
   await expect(page.frameLocator('#leniewer-report-print').locator('[data-cy=report-two-people]')).toContainText('One, Ann, 01-Jan-1970; Two, Bob, 01-Jan-1980');
@@ -325,7 +325,7 @@ test('the key image list says which study an image is of', async ({ page }) => {
     await page.keyboard.press('k');
     await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toHaveCount(i + 1);
   }
-  await page.locator('[data-cy=keyImages-btn]').click();
+  await openCard(page, 'keyImages');
   await expect(page.locator('[data-cy=lw-key-image-relation]')).toHaveText(['Current', 'Prior']);
 });
 

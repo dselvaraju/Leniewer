@@ -3,6 +3,7 @@ const KEYS = [
   { commandName: 'leniewerToggleKeyImage', label: 'Key image', keys: 'k' },
   { commandName: 'leniewerToggleCornerText', label: 'Corner text', keys: 't' },
   { commandName: 'leniewerToggleStrip', label: 'Series, narrow or wide', keys: 's' },
+  { commandName: 'leniewerToggleCard', label: 'Findings, key images and report', keys: 'p' },
 ];
 
 /** A key the reader has given to another command stays with that command. */

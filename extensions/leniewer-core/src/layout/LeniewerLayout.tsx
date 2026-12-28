@@ -8,13 +8,13 @@ import { useStudyBanner } from './useStudyBanner';
 import { CineBar } from './CineBar';
 import { Dock } from './Dock';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
-import { Button, Icon, LoadingScreen, Tip } from '../ui';
+import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
-import { screen, toggleStrip, useScreen, useWindowWidth } from './screen';
+import { screen, toggleCard, toggleStrip, useScreen, useWindowWidth } from './screen';
 import { CARD, cardWidth, STRIP, stripWidth } from './screenMath';
-import { Inspector, useLeniewerPanels } from './Inspector';
+import { FindingsCard, FindingsPill } from './FindingsCard';
 import { CommandPalette } from './CommandPalette';
 import { EmptySlots } from './EmptySlots';
 import { identifiedReport } from '../nonImage/NonImageViewport';
@@ -24,6 +24,10 @@ import { MissingStudies, StudyProblem, useOpenState } from '../errors/StudyProbl
 import { keyOf } from '../toolbar/labels';
 import { noticeSlot } from '../errors/notices';
 import { markOpened } from '../worklist/worklistStores';
+
+/** Enter and Space on a button press it; the engine binds them to the image and would take them away. */
+const pressesButton = (e: React.KeyboardEvent) =>
+  (e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest('button, a, input, select, textarea') && e.stopPropagation();
 
 /** The one pane that would take the film being dragged. */
 function markDrop(at: Element | null) {
@@ -62,7 +66,6 @@ function LeniewerLayout({
   const strip = stripWidth(arrangement, width);
   const wide = strip !== STRIP.narrow;
   const cardW = cardWidth(arrangement, width);
-  const leniewerPanels = useLeniewerPanels(servicesManager);
   const openCard = (cardTab: string) => screen.set({ card: true, cardTab });
   // Snaps between narrow and wide; the wide strip can be drawn wider.
   const resizeStrip = (w: number, byKey?: boolean) =>
@@ -134,7 +137,7 @@ function LeniewerLayout({
   const canGoBack = appConfig.showStudyList || appConfig.leniewer?.worklist;
 
   return (
-    <div className="lw-shell" data-cy="leniewer-layout">
+    <div className="lw-shell" data-cy="leniewer-layout" onKeyDown={pressesButton} onKeyPress={pressesButton}>
       <div className="lw-left" style={{ width: strip }} data-wide={wide}>
         <div className="lw-left-main">
           <IdentityCapsule banner={banner} opening={openState === 'opening'} onWorklist={canGoBack ? goToWorklist : undefined} hotkeysManager={hotkeysManager} />
@@ -172,48 +175,26 @@ function LeniewerLayout({
           <EmptySlots servicesManager={servicesManager} />
           <ImageProblems servicesManager={servicesManager} />
         </div>
-        {arrangement.card ? (
-          <div className="lw-side lw-side--right" style={{ width: cardW }}>
-            <Grip
-              width={cardW}
-              min={CARD.min}
-              max={CARD.max}
-              side="right"
-              label="Resize inspector"
-              onChange={w => screen.set({ cardW: w })}
-            />
-            <Inspector
+        {arrangement.card && (
+          <div className="lw-card-col" style={{ width: cardW }}>
+            <Grip width={cardW} min={CARD.min} max={CARD.max} side="right" label="Width of the findings card" onChange={w => screen.set({ cardW: w })} />
+            <FindingsCard
               servicesManager={servicesManager}
               commandsManager={commandsManager}
               extensionManager={extensionManager}
+              hotkeysManager={hotkeysManager}
               tab={arrangement.cardTab}
               setTab={openCard}
-              onClose={() => screen.set({ card: false })}
+              onClose={toggleCard}
             />
           </div>
-        ) : (
-          <nav className="lw-rail" aria-label="Inspector" data-cy="lw-inspector-rail">
-            {[{ id: 'findings', icon: 'findings', label: 'Findings' }, ...leniewerPanels.map(p => ({ id: p.id, icon: p.iconName, label: p.label || p.iconLabel || p.name }))].map(
-              t => (
-                <Tip key={t.id} content={t.label} side="left">
-                  <Button
-                    size="icon"
-                    aria-label={`Open ${t.label}`}
-                    data-cy={t.id === 'findings' ? 'lw-rail-findings' : `${t.id.split('.').pop()}-btn`}
-                    onClick={() => openCard(t.id)}
-                  >
-                    <Icon name={t.icon} size={18} />
-                  </Button>
-                </Tip>
-              )
-            )}
-          </nav>
         )}
       </div>
 
       <CineBar servicesManager={servicesManager} />
       <footer className="lw-band">
         <Dock />
+        {!arrangement.card && <FindingsPill servicesManager={servicesManager} hint={keyOf(hotkeysManager, 'leniewer.card')} onOpen={toggleCard} />}
       </footer>
       </div>
 
@@ -233,12 +214,13 @@ function LeniewerLayout({
             run: toggleStrip,
           },
           {
-            id: 'inspector',
+            id: 'leniewer.card',
             group: 'Workspace',
-            label: arrangement.card ? 'Hide inspector' : 'Show findings',
+            label: arrangement.card ? 'Close findings, key images and report' : 'Findings, key images and report',
             icon: 'panel-right',
-            keywords: 'inspector findings measurements panel',
-            run: () => screen.set({ card: !arrangement.card }),
+            hint: keyOf(hotkeysManager, 'leniewer.card'),
+            keywords: 'findings measurements key images report panel card',
+            run: toggleCard,
           },
           ...(canGoBack
             ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]

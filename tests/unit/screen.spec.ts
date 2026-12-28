@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { ageAndSex, ageAt, ageText } from '../../extensions/leniewer-core/src/layout/age';
+import { imagePosition } from '../../extensions/leniewer-core/src/layout/imagePosition';
 import { fromOldLayout, STRIP, stripWidth } from '../../extensions/leniewer-core/src/layout/screenMath';
 
 test('age: as sent, years without the zero, other units kept', () => {
@@ -30,4 +31,12 @@ test('the strip follows the window until the reader chooses', () => {
   expect([1024, 1599, 1600].map(w => stripWidth(s, w))).toEqual([168, 168, 264]);
   expect(stripWidth({ ...s, strip: 'narrow' }, 2560)).toBe(168);
   expect(stripWidth({ ...s, strip: 'wide' }, 1024)).toBe(264);
+});
+
+test('the number of an image in its series counts frames', () => {
+  const list = [{ SOPInstanceUID: 'a' }, { SOPInstanceUID: 'b', NumberOfFrames: '10' }, { SOPInstanceUID: 'c' }];
+  expect(imagePosition(list, 'a')).toBe(1);
+  expect(imagePosition(list, 'b', 4)).toBe(5);
+  expect(imagePosition(list, 'c')).toBe(12);
+  expect(imagePosition(list, 'x')).toBeUndefined();
 });

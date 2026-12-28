@@ -1,5 +1,5 @@
 import { APIRequestContext, expect, Page, test } from '@playwright/test';
-import { pick } from './dock';
+import { openCard, pick } from './dock';
 
 // The prior CT is used alone, so this spec never touches the current study's archive state.
 const study = process.env.LENIEWER_PRIOR_STUDY;
@@ -24,7 +24,7 @@ async function openReport(page: Page) {
   await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, {
     timeout: 30_000,
   });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   const panel = page.locator('[data-cy=leniewer-report-panel]');
   await expect(panel).toBeVisible();
   return panel;

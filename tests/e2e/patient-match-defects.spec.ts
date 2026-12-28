@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { pick, setLayout } from './dock';
+import { openCard, pick, setLayout } from './dock';
 
 /**
  * Defects found in the tests of patient-match-and-order. Those of ae0f33f are
@@ -125,7 +125,7 @@ test('minor: a printed report without a referring physician does not say "No nam
   test.skip(!pair, 'Set LENIEWER_MATCH_STUDIES');
   await page.goto(`/reading?StudyInstanceUIDs=${pair![0]}`);
   await expect(header(page)).toBeVisible({ timeout: 30_000 });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
   await page.locator('[data-cy=leniewer-report-print]').click();
   const printed = page.frameLocator('#leniewer-report-print').locator('body');
@@ -151,7 +151,7 @@ const flag = async (page: Page, series: string, count: number) => {
   await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 200, y: 200 } });
   await page.keyboard.press('k');
   await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toHaveCount(1);
-  if (count === 1) await page.locator('[data-cy=keyImages-btn]').click();
+  if (count === 1) await openCard(page, 'keyImages');
   await expect(page.locator('[data-cy=leniewer-key-image-entry]')).toHaveCount(count);
 };
 
@@ -162,7 +162,7 @@ test('safety: a final report written on Bob’s images is not stored as Ann’s 
   await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
   await expect(page.locator('[data-cy=lw-two-people]')).toBeVisible({ timeout: 30_000 });
   await flag(page, 'PT', 1);
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   await page.locator('textarea').first().fill('Finding on the PET of Bob');
   await page.getByRole('button', { name: 'Mark final' }).click();
   await page.waitForTimeout(2_000);

@@ -61,7 +61,7 @@ async function expectLeniewer(page: Page) {
   const foreignIcons = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll(
-        '[data-cy=leniewer-worklist] header svg, [data-cy=leniewer-layout] :is(.lw-left, .lw-band, .lw-cine) svg, .lw-menu svg, [data-cy=lw-series-tray] svg, [data-cy=lw-inspector] svg, [data-cy=lw-inspector-rail] svg, .lw-dialog svg'
+        '[data-cy=leniewer-worklist] header svg, [data-cy=leniewer-layout] :is(.lw-left, .lw-band, .lw-cine) svg, .lw-menu svg, [data-cy=lw-series-tray] svg, [data-cy=lw-inspector] svg, .lw-dialog svg'
       )
     ).filter(svg => !svg.classList.contains('lw-icon') && !svg.closest('[data-cy=leniewer-logo]')).length
   );

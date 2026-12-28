@@ -31,3 +31,10 @@ export async function setLayout(page: Page, size: string) {
   await page.locator('[data-cy=lw-dock-compare]').click();
   await page.locator(`[data-cy=lw-grid-${size}]`).click();
 }
+
+/** Opens the card beside the images on one of its tabs. */
+export async function openCard(page: Page, tab: 'findings' | 'keyImages' | 'report') {
+  const card = page.locator('[data-cy=lw-inspector]');
+  if (!(await card.count())) await page.locator('[data-cy=lw-findings-pill]').click();
+  await card.locator(`[data-cy=${tab === 'findings' ? 'lw-tab-findings' : `${tab}-btn`}]`).click();
+}
