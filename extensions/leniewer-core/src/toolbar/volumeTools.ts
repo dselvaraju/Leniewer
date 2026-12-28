@@ -12,11 +12,9 @@ const activeDisplaySets = (servicesManager: any, viewportId?: string): any[] => 
   return uids.map(uid => displaySetService.getDisplaySetByUID(uid)).filter(Boolean);
 };
 
-/** The series a volume view would show: that of the active pane, or the one a segmentation there is drawn on. */
-export function volumeSeries(servicesManager: any, viewportId?: string): any {
-  const [base] = activeDisplaySets(servicesManager, viewportId);
+/** The series itself, or the one a segmentation or contour set is drawn on. */
+function drawnOn(displaySetService: any, base: any): any {
   if (!base?.isOverlayDisplaySet) return base;
-  const { displaySetService } = servicesManager.services;
   return (
     displaySetService.getDisplaySetByUID(base.referencedDisplaySetInstanceUID ?? '') ??
     displaySetService
@@ -25,6 +23,10 @@ export function volumeSeries(servicesManager: any, viewportId?: string): any {
     base
   );
 }
+
+/** The series a volume view would show: that of the active pane, or the one a segmentation there is drawn on. */
+export const volumeSeries = (servicesManager: any, viewportId?: string): any =>
+  drawnOn(servicesManager.services.displaySetService, activeDisplaySets(servicesManager, viewportId)[0]);
 
 /** Why the active series cannot be shown as a volume, or undefined when it can. */
 export function volumeRefusal(servicesManager: any, viewportId?: string): string | undefined {
@@ -79,8 +81,7 @@ export function keepGridTargets({ viewportGridService, displaySetService, uiNoti
     const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).filter(u => {
       if (!u.viewportId) return false;
       if (!drawsVolume(u.viewportOptions?.viewportType ? u : viewports?.get(u.viewportId))) return true;
-      // Contours and segmentations follow the series they are drawn on.
-      const sets = (u.displaySetInstanceUIDs ?? []).map((uid: string) => displaySetService.getDisplaySetByUID(uid)).filter((ds: any) => ds && !ds.isOverlayDisplaySet);
+      const sets = (u.displaySetInstanceUIDs ?? []).map((uid: string) => drawnOn(displaySetService, displaySetService.getDisplaySetByUID(uid))).filter((ds: any) => ds && !ds.isOverlayDisplaySet);
       const bad = sets.find((ds: any) => ds.unevenSlices) ?? sets.find((ds: any) => !ds.isReconstructable);
       if (bad) uiNotificationService?.show({ title: 'Volume view', message: bad.unevenSlices ? UNEVEN_VOLUME : NO_VOLUME, type: 'warning', duration: 8000 });
       return !bad;

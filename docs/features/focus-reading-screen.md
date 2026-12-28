@@ -261,8 +261,9 @@ surface, real touch devices, a lost archive connection. The old build was compar
 - The lower corner names the window of each layer, the PET as "SUV 0 to 5". The top of the PET window can be moved
   in the fusion menu. Window drag and preset keys change the CT.
 - A CT, MR or PET with missing or uneven slices (any slice more than half a slice from an even grid), or with a tilted
-  gantry (more than 2 mm sideways from first to last), is read slice by slice: fusion, planes and 3D are refused, with
-  the reason, because the engine would draw findings out of place. Known limit: enhanced multiframe series are not checked.
+  gantry (any slice more than 2 mm sideways), is read slice by slice: fusion, planes and 3D are refused, with
+  the reason, because the engine would draw findings out of place. The frames of
+  enhanced multiframe images are checked the same way.
 - PET preset keys give SUV 0 to 3, 4, 5, 7, 10 and 15.
 - For this the layer is sampled 2 mm deep instead of 0.1 mm. Slice counts and the CT are not affected.
 - Needs a radiologist: this map at 60% and full strength from 40% of the window as the starting values.

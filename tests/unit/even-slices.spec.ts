@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { misfit, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
+import { misfit, slicesOf, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
 
 const at = (zs: number[]) => zs.map(z => ({ ImageOrientationPatient: [1, 0, 0, 0, 1, 0], ImagePositionPatient: [0, 0, z] }));
 const even = (n: number, step: number) => Array.from({ length: n }, (_, i) => i * step);
@@ -39,4 +39,20 @@ test('a localizer in several directions is not called uneven', () => {
   const list = at([0, 10, 20, 90]);
   list[3].ImageOrientationPatient = [0, 1, 0, 0, 0, 1];
   expect(unevenSlices(list)).toBe(false);
+});
+
+test('the frames of an enhanced image are checked like slices', () => {
+  const enhanced = (zs: number[], many: boolean) => [
+    {
+      NumberOfFrames: zs.length,
+      SharedFunctionalGroupsSequence: many ? [{ PlaneOrientationSequence: [{ ImageOrientationPatient: [1, 0, 0, 0, 1, 0] }] }] : { PlaneOrientationSequence: { ImageOrientationPatient: [1, 0, 0, 0, 1, 0] } },
+      PerFrameFunctionalGroupsSequence: zs.map(z => ({ PlanePositionSequence: many ? [{ ImagePositionPatient: [0, 0, z] }] : { ImagePositionPatient: [0, 0, z] } })),
+    },
+  ];
+  const zs = even(200, 2.5);
+  for (const many of [true, false]) {
+    expect(unevenSlices(slicesOf(enhanced(zs, many)))).toBe(false);
+    expect(unevenSlices(slicesOf(enhanced([...zs.slice(0, 90), ...zs.slice(110)], many)))).toBe(true);
+  }
+  expect(slicesOf(at(zs))).toHaveLength(200);
 });

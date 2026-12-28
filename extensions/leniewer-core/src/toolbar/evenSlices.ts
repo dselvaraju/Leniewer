@@ -51,12 +51,27 @@ export function unevenSlices(instances: any[]): boolean {
   return slices > 0.5 || sideways > DRIFT;
 }
 
+const first = (sequence: any) => (Array.isArray(sequence) ? sequence[0] : sequence);
+
+/** The slices of a series: its images, or the frames of an enhanced multiframe image. */
+export function slicesOf(instances: any[] = []): any[] {
+  return instances.flatMap(instance => {
+    const frames = instance?.PerFrameFunctionalGroupsSequence;
+    if (!(Number(instance?.NumberOfFrames) > 1) || !frames) return [instance];
+    const shared = first(instance.SharedFunctionalGroupsSequence);
+    return Array.from(frames as ArrayLike<any>, frame => ({
+      ImagePositionPatient: (first(frame?.PlanePositionSequence) ?? first(shared?.PlanePositionSequence))?.ImagePositionPatient,
+      ImageOrientationPatient: (first(frame?.PlaneOrientationSequence) ?? first(shared?.PlaneOrientationSequence))?.ImageOrientationPatient,
+    }));
+  });
+}
+
 /** Marks each such series as it arrives, before anything is arranged on screen. */
 export function markUnevenSeries(displaySetService: any) {
   const mark = (sets: any[] = []) =>
     sets.forEach(ds => {
       // Also where the engine refused by itself, so that every way to a volume knows, and says why.
-      if (ds && !ds.isOverlayDisplaySet && unevenSlices(ds.instances ?? ds.images)) {
+      if (ds && !ds.isOverlayDisplaySet && unevenSlices(slicesOf(ds.instances ?? ds.images))) {
         ds.isReconstructable = false;
         ds.unevenSlices = true;
       }
