@@ -5,7 +5,7 @@ import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
 import { onCannotShowChanged } from '../nonImage/item';
 import { fillEmptySlots } from '../hangingProtocols/hangStudies';
-import { currentStudyUid, matchOf, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
+import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
 import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
 import { WorklistStudy } from '../worklist/archiveSearch';
 import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relationText, strangeSeries, StudyMatch, whoText } from '../worklist/patientMatch';
@@ -33,7 +33,7 @@ type Series = {
   itemName?: string;
   /** Why it cannot be shown, when that is known. */
   cannotShow?: string;
-  /** Names another person than the first series of its study. */
+  /** Contradicts the first series of its study. */
   stranger?: StudyMatch;
 };
 
@@ -145,12 +145,8 @@ function useShown(servicesManager) {
   const [state, setState] = useState(read);
   useEffect(() => {
     const update = () => setState(read());
-    const subs = [
-      viewportGridService.subscribe(viewportGridService.EVENTS.GRID_STATE_CHANGED, update),
-      viewportGridService.subscribe(viewportGridService.EVENTS.ACTIVE_VIEWPORT_ID_CHANGED, update),
-      viewportGridService.subscribe(viewportGridService.EVENTS.LAYOUT_CHANGED, update),
-    ];
-    return () => subs.forEach(s => s.unsubscribe());
+    update();
+    return onGridChanged(viewportGridService, update);
   }, [viewportGridService, read]);
   return state;
 }

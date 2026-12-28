@@ -11,8 +11,9 @@ function currentStudy(servicesManager): string | undefined {
 const regulatoryLabel = () => (window as any).config?.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use';
 
 export function getReportActions({ servicesManager, extensionManager }) {
+  // allowDuplicates: the engine drops the same words for 30 s, and every attempt gets its answer.
   const notify = (message: string, type = 'info') =>
-    servicesManager.services.uiNotificationService?.show({ title: 'Report', message, type, duration: 3000 });
+    servicesManager.services.uiNotificationService?.show({ title: 'Report', message, type, duration: 3000, allowDuplicates: true });
 
   return {
     /** Save the report to the archive as a DICOM SR, preliminary or final. */

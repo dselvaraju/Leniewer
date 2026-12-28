@@ -1,4 +1,5 @@
 import { DicomMetadataStore } from '@ohif/core';
+import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
 import {
   buildKeyObjectSelection,
@@ -99,22 +100,22 @@ function getInstance(k: KeyImage) {
   return DicomMetadataStore.getInstance(k.studyInstanceUid, k.seriesInstanceUid, k.sopInstanceUid);
 }
 
-/** Saves the key images of each given study to the archive. Returns the studies saved. */
+/** Saves the key images of each given study to the archive. Returns the studies saved, or undefined when the reader chose not to. */
 export async function saveKeyImagesToArchive({ extensionManager }, studyUids: string[]) {
   const [dataSource] = extensionManager.getActiveDataSource();
   if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept saved objects.');
   }
+  const due = studyUids.filter(uid => keyImageSync.state(uid) === 'unsaved');
+  const tags = await tagsForSaving(due, 'key images');
+  if (!tags) return undefined;
   const saved: string[] = [];
-  for (const studyUid of studyUids) {
-    if (keyImageSync.state(studyUid) !== 'unsaved') continue;
+  for (const studyUid of due) {
     const items = keyImageStore.list([studyUid]);
     const refs: KosReference[] = [];
-    let study: any;
     for (const k of items) {
       const inst: any = getInstance(k);
       if (!inst?.SOPClassUID) continue;
-      study ??= inst;
       const multiFrame = Number(inst.NumberOfFrames ?? 1) > 1;
       refs.push({
         seriesInstanceUid: k.seriesInstanceUid,
@@ -124,7 +125,7 @@ export async function saveKeyImagesToArchive({ extensionManager }, studyUids: st
       });
     }
     if (!refs.length) continue;
-    const dataset = buildKeyObjectSelection({ ...study, StudyInstanceUID: studyUid }, refs);
+    const dataset = buildKeyObjectSelection({ ...tags.get(studyUid), StudyInstanceUID: studyUid }, refs);
     await dataSource.store.dicom(toPart10(dataset));
     setSynced(studyUid, dataset.SOPInstanceUID, kosTime(dataset), refs);
     saved.push(studyUid);

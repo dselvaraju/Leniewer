@@ -4,7 +4,7 @@ import { saveKeyImagesToArchive } from './keyImageSync';
 
 export function getKeyImageActions({ servicesManager, extensionManager }) {
   const notify = (message: string, type = 'info') =>
-    servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500 });
+    servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500, allowDuplicates: true });
 
   return {
     /** Flag or unflag the image shown in the active viewport (K). */
@@ -54,6 +54,7 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
       ) as string[];
       try {
         const saved = await saveKeyImagesToArchive({ extensionManager }, studyUids);
+        if (!saved) return;
         if (saved.length) {
           notify(
             saved.length === 1 ? 'Key images saved to the archive.' : `Key images saved for ${saved.length} studies.`,

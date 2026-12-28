@@ -1,9 +1,10 @@
 import { expect, Page, test } from '@playwright/test';
 
 /**
- * Defects found in the test of patient-match-and-order at ae0f33f. Each test
- * fails until its defect is fixed. The archive's answers are rewritten on the
- * way, so no fixture is needed beyond those of patient-match.spec.ts.
+ * Defects found in the tests of patient-match-and-order. Those of ae0f33f are
+ * fixed; the last two were found at 2eac7e8 and fail until theirs is fixed.
+ * The archive's answers are rewritten on the way, so no fixture is needed
+ * beyond those of patient-match.spec.ts.
  */
 const petct = process.env.LENIEWER_PETCT_STUDY;
 const pair = (process.env.LENIEWER_MATCH_STUDIES ?? '')
@@ -134,4 +135,59 @@ test('minor: a printed report without a referring physician does not say "No nam
   const printed = page.frameLocator('#leniewer-report-print').locator('body');
   await expect(printed).toContainText('One, Ann');
   await expect(printed).not.toContainText('No name');
+});
+
+// ---------- Found at 2eac7e8: what is saved from a study that holds two people ----------
+
+/** What is sent to the archive, which does not get it. */
+async function keepStored(page: Page) {
+  const stored: string[] = [];
+  await page.route(u => /\/studies(\/[\d.]+)?$/.test(u.pathname), async r => {
+    if (r.request().method() !== 'POST') return r.fallback();
+    stored.push(r.request().postDataBuffer()!.toString('latin1'));
+    await r.fulfill({ json: {} });
+  });
+  return stored;
+}
+const flag = async (page: Page, series: string, count: number) => {
+  await page.locator('[data-cy=lw-series-thumb]', { hasText: series }).click();
+  await expect(header(page)).toContainText(series === 'PT' ? 'Two, Bob' : 'One, Ann');
+  await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 200, y: 200 } });
+  await page.keyboard.press('k');
+  await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toHaveCount(1);
+  if (count === 1) await page.locator('[data-cy=keyImages-btn]').click();
+  await expect(page.locator('[data-cy=leniewer-key-image-entry]')).toHaveCount(count);
+};
+
+test('safety: a final report written on Bob’s images is not stored as Ann’s without a word', async ({ page }) => {
+  test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
+  await rewrite(page, row => (modality(row) === 'PT' ? BOB : ANN));
+  const stored = await keepStored(page);
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=lw-two-people]')).toBeVisible({ timeout: 30_000 });
+  await flag(page, 'PT', 1);
+  await page.locator('[data-cy=report-btn]').click();
+  await page.locator('textarea').first().fill('Finding on the PET of Bob');
+  await page.getByRole('button', { name: 'Mark final' }).click();
+  await page.waitForTimeout(2_000);
+  // Refused, asked about, stored as Bob's or stored with a warning: all are fine.
+  const silent = stored.filter(s => s.includes('One^Ann') && !s.includes('Two^Bob') && !/more than one patient/i.test(s));
+  expect(silent.length).toBe(0);
+});
+
+test('safety: key images of two people are not stored together as Ann’s', async ({ page }) => {
+  test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
+  await rewrite(page, row => (modality(row) === 'PT' ? BOB : ANN));
+  const stored = await keepStored(page);
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=lw-two-people]')).toBeVisible({ timeout: 30_000 });
+  await flag(page, 'CT', 1);
+  await flag(page, 'PT', 2);
+  await page.locator('[data-cy=leniewer-key-images-save]').click();
+  await page.waitForTimeout(2_000);
+  const pet: string = await page.evaluate(
+    () => (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT').SeriesInstanceUID
+  );
+  const mixed = stored.filter(s => s.includes('One^Ann') && !s.includes('Two^Bob') && s.includes(pet));
+  expect(mixed.length).toBe(0);
 });

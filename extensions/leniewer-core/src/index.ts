@@ -22,6 +22,7 @@ import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import FusionControl from './overlays/FusionControl';
+import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
@@ -255,7 +256,12 @@ const leniewerCoreExtension = {
         const uids = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
         const modalities = uids.map(uid => displaySetService.getDisplaySetByUID(uid)?.Modality);
         const hasPet = displaySetService.getActiveDisplaySets().some(ds => ds.Modality === 'PT');
-        const reason = hasPet ? volumeRefusal(servicesManager, viewportId) : 'Fusion needs a PET series in this study';
+        const refused = uids.length === 1 && fusionPartner(displaySetService, displaySetService.getDisplaySetByUID(uids[0])).refused;
+        const reason = !hasPet
+          ? 'Fusion needs a PET series in this study'
+          : refused
+            ? TWO_PEOPLE_FUSION
+            : volumeRefusal(servicesManager, viewportId);
         return {
           disabled: !!reason,
           disabledText: reason,

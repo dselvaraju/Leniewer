@@ -258,7 +258,8 @@ test('when the images later contradict, every place changes and the study leaves
     const { displaySetService } = (window as any).services;
     // As when more of a study arrives and says something else.
     const ds = displaySetService.getActiveDisplaySets().find((d: any) => d.StudyInstanceUID === uid);
-    ds.instances[0].PatientSex = 'M';
+    // Every image: the first one shown need not be the first that the archive sent.
+    ds.instances.forEach((i: any) => (i.PatientSex = 'M'));
     displaySetService._broadcastEvent(displaySetService.EVENTS.DISPLAY_SETS_CHANGED, displaySetService.getActiveDisplaySets());
   }, other);
   await expect(section(page, 'unconfirmed').locator('[data-cy=lw-match-note]')).toContainText('different sex');

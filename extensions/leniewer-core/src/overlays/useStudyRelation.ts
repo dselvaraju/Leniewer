@@ -33,11 +33,38 @@ export function matchOf(displaySetService: any, uid: string): StudyMatch {
   return matchOpen(currentUid, openStudy(displaySetService, currentUid), openStudy(displaySetService, uid) ?? { StudyInstanceUID: uid, series: [] });
 }
 
-/** Calls back whenever studies or series come or go. */
+/** Calls back whenever studies or series come or go, also when what came is not shown as a series. */
 export function onStudiesChanged(displaySetService: any, listener: () => void): () => void {
   const E = displaySetService.EVENTS;
   const subs = [E.DISPLAY_SETS_ADDED, E.DISPLAY_SETS_CHANGED, E.DISPLAY_SETS_REMOVED].map(ev => displaySetService.subscribe(ev, listener));
+  subs.push(DicomMetadataStore.subscribe(DicomMetadataStore.EVENTS.INSTANCES_ADDED, listener));
   return () => subs.forEach(s => s.unsubscribe());
+}
+
+const gridListeners = new WeakMap<object, Set<() => void>>();
+
+/**
+ * Calls back when what the panes show has changed and can be read. The engine
+ * announces a change before getState() has it, so this follows the moment at
+ * which it hands out a new state instead.
+ */
+export function onGridChanged(viewportGridService: any, listener: () => void): () => void {
+  let listeners = gridListeners.get(viewportGridService);
+  if (!listeners) {
+    const all = (listeners = new Set());
+    gridListeners.set(viewportGridService, all);
+    const original = viewportGridService.setServiceImplementation;
+    let last = viewportGridService.getState();
+    viewportGridService.setServiceImplementation = function (this: unknown, ...args: unknown[]) {
+      original.apply(this, args);
+      const now = viewportGridService.getState();
+      if (now === last) return;
+      last = now;
+      [...all].forEach(l => l());
+    };
+  }
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 /** Draws again as studies arrive. */
@@ -51,8 +78,10 @@ export function useOpenStudies(displaySetService: any) {
 
 /** Undefined while the study being read is the only one open. */
 export function useStudyMatch(servicesManager: any, instance: any): StudyMatch | undefined {
-  const { displaySetService } = servicesManager.services;
+  const { displaySetService, viewportGridService } = servicesManager.services;
   useOpenStudies(displaySetService);
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => onGridChanged(viewportGridService, redraw), [viewportGridService]);
   const uid = instance?.StudyInstanceUID;
   if (!uid) return undefined;
   const match = matchOf(displaySetService, uid);

@@ -48,9 +48,15 @@ prior is found. We match the empty viewport, and are stricter on identity.
 12. A name is shown from its first filled group. "No name" appears only when all three are blank.
 13. MPR, 3D and every volume tool open the active pane's series, prior or not, with its tag, or refuse with today's reason.
 
-14. A single study whose series name different people (rule 5: not confirmed or different between two of its series) shows the header
-    chip "More than one patient in this study" for as long as it is open. The header then names the person in the active pane, and the
-    series list marks each series that does not match the first with its reason. That study is never a Prior and has none hung.
+14. A single study whose series name different people, compared by rules 1 to 5:
+    - **Different** between two series: header chip "More than one patient in this study" for as long as it is open. The header names the
+      person in the active pane, and the series list marks each series that does not match the first with its reason. That study is never a
+      Prior and has none hung. Saving a report or key images to the archive is refused with that reason, before anything is sent, and the
+      draft stays on the workstation. Fusion of the two people's series is refused, as is a de-identified export of the whole study.
+    - **One identifier contradicts**: header chip "Patient details differ between series", and the series list gives the reason. Saving
+      asks first, naming both versions, then uses the first series that has each field.
+    - **Only unchecked differences** (a middle name or blank or placeholder value in one series): nothing is said. Sharing one study is
+      itself evidence, and scanners write names differently.
 
 Known limits: identity is read from the first image of each series; the archive search stops at 500 studies; local files cannot be
 checked for priors.
@@ -126,44 +132,50 @@ Interim, today's kit: words and placement only.
 
 ## Test report
 
-Gate 4, 2026-12-28, commit `ae0f33f`, production build. **Result: RETURN.** Failing tests: `tests/e2e/patient-match-defects.spec.ts`.
-"Late" defects 2 and 3 need a source that loads series one by one, as the demo does; the default Orthanc setup does not.
+Gate 4, 2026-12-28, commit `2eac7e8`, production build. **Result: RETURN**, for defect 1. Failing tests: the last two in
+`tests/e2e/patient-match-defects.spec.ts`; the seven there for `ae0f33f` now pass.
 
 **Safety**
 
-1. **One study holding two people is read under one name, with no warning. Old.** Open a study with series 1 of One, Ann (1970) and
-   series 2 of Two, Bob (1980), and show series 2. Header: "One, Ann, 01-Jan-1970", no chip. Pane text: "Two, Bob, 01-Jan-1980". Expected:
-   a warning in the header. The rule already sees it: Ann's own prior is then called "Different patient". The brief has no line for this.
+1. **What is saved from a study that holds two people goes to the archive under one name, without a word.** Saving is old; the header that
+   says otherwise is new. CT of One, Ann and PET of Two, Bob in one study; rule 14's chip is up. (a) Show the PET: header "Two, Bob". Write
+   a finding, Mark final: a final report is sent with Ann's name and birth date, holding Bob's key image. (b) Flag one image of each and
+   save: one key image object under Ann's name holds both. The panels do not say whose name is used. Print does warn. Expected: ask or
+   refuse, or save under the right person with the warning in the object. The brief has no line for this.
 
 **Major**
 
-2. **A study found to be another patient's comes back to a pane by itself. New.** Current and prior hung; one series of the prior fails.
-   Go to one pane, one-up or MPR of the current study, press Retry; the series is of another person. Going back hangs that study beside the
-   current one again. The tag says "Different patient". Expected: slot stays empty (rules 9 and 11). The same after MPR of the prior itself.
-3. **The slot it leaves denies a real prior. New.** As 2, with a second, true prior open: the slot reads "No matching series in prior",
-   though that prior has CT series. Expected: that prior, or a true reason (rules 8 and 10). It stays in the series list and the count.
+2. **Fusion lays one person's PET over the other's CT, named as one person.** Same study, Fusion on the CT: header and corner text say
+   "One, Ann", and the pane never names Bob. The chip and the series list still warn. Old. Expected: refuse, or name both in the pane.
 
 **Minor**
 
-4. Header says "No name", without a birth date, when only the first series lacks them. Old.
-5. Print shows "Referring: No name" when no referring physician was sent. New.
-6. The reason line can contradict itself: "different name (One, Ann)" for a study whose other series, or ideographic name, differs. New.
-7. With both chips at 1024 px the birth date is cut to "0", and sex, date and prior count are hidden; at 1366 the prior count is hidden.
-   The name and ID stay whole. At 390 px the header shows no identity (known).
-8. The current study fails, the reader puts another in the only pane, then Retry: the current study arrives but is not hung.
-9. The key image list gives a date but not "Prior" or "Patient not confirmed".
+3. The header and the empty-slot labels can miss a change of panes made by code, not by a click or key: the engine announces it before its
+   state is new. By script, the header named the other person 16 of 16 times and a slot label stayed over an image. Not reached in 50
+   clicks, or by keys, dragging, one-up, MPR, Retry or first hanging, at up to 20 times slower. Read the state again after it has settled.
+4. At 1024 px a 67-letter name ends in "…" and the study date is cut to "28-De". ID, birth date and sex are whole.
+5. At 390 px the header does not show the identity whole (known).
+
+**For the clinical lead.** Rule 14 as written gives "More than one patient", and hangs no prior, when two series of one person differ only by
+"Smith^Ann^M" and "Smith^Ann^Marie", "Smith Ann", "Smith, Ann" or "Smith^Ann Marie", a shortened surname, `?` for ü, ID 12345 and 0012345, or
+a birth date of 19000101. Scanners of different makers do this. No false alarm for case, titles, hyphens, accents, padded IDs or blanks.
+
+**The test that failed once on CI** ("when the images later contradict") has a fault of its own; the viewer missed nothing. It changes the
+first image as shown. The rule reads the first image as the archive sent it, and that order follows the upload order, new in every CI run.
+With another image sent first it fails every time here, with the same message. Fix: change the sex in every image of that series. Real late
+series, 22 runs at normal speed and 6 to 20 times slower, some before the first hanging, never left a "Prior" anywhere.
 
 **Passed**
 
-- Rows 1 to 32 and six extra cases, as separate DICOM studies in the viewer, each in both address orders: 76 of 76 for relation,
-  what is hung, and the first pane. Swapping the studies never changed the answer about the patient.
-- Worklist: 15 studies with one ID all listed, one prior ticked; button wording; failed search; Enter before the search ends.
-- Five studies open; current study failing, then Retry, with four in the address; swapped panes; a not-confirmed study kept through MPR.
-- MPR from all four MR panes and the prior; 3D and MIP of the prior; fusion only on the study with the PET. Mammogram panes refuse MPR.
-- Mammogram comparison stages: views, sides and dates right; slot reasons with the prior unopened and with a newer study.
-- Findings carry the relation; report and print hold only the current study's measurement and key image. Length agreed with the pixel scale.
-- Nine public studies and the synthetic CT, MR, X-ray, mammogram and PET/CT open without faults.
+- A study found to be another patient's leaves the mammogram, MR and X-ray comparison and does not come back when stages change
+  (contradiction set by script).
+- The second person arriving late while a prior is hung: the prior leaves its slot, with the reason, and every place changes.
+- Compact series list: icon and full reason on the series. Header with all three chips at 1024 and 1366 px: name, ID, birth date, sex whole.
+- Current study arriving on Retry during MPR of the prior: announced, MPR kept, "Show current study" hangs both.
+- Search answers that are an object, a string or empty read "Could not check for priors"; an empty list reads "No prior found".
+- Two real text reports (Basic Text, Comprehensive) show name, ID and date. Referring line, blank first series: fixed.
+- 31 studies (public and synthetic CT, MR, X-ray, mammogram, PET/CT, ultrasound, ECG, PDF) open without a false alarm or page error.
 
-**Not tested:** `test:perf` against main, room themes, keyboard-only use, real sign-in, other browsers, local files, contradictions inside
-one series, more than 500 studies with one ID, saving key images or a report across studies, an old build beside this one (new or old is
-judged from the code).
+**Not tested:** `test:perf` against main, the relation in the key image list, room themes, keyboard-only use, measurements against pixels, real sign-in, other browsers, local
+files, people mixed inside one series (known limit), a real save to the archive (caught on the way), an old build beside this one (new or
+old is judged from the code).

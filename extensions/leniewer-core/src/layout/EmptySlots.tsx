@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { currentStudyUid, matchOf, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
+import { currentStudyUid, matchOf, onGridChanged, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
 import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
@@ -58,12 +58,12 @@ export function EmptySlots({ servicesManager }) {
       setSlots(out);
     };
     read();
-    const subs = [
-      viewportGridService.subscribe(viewportGridService.EVENTS.GRID_STATE_CHANGED, read),
-      viewportGridService.subscribe(viewportGridService.EVENTS.LAYOUT_CHANGED, read),
-      hangingProtocolService.subscribe(hangingProtocolService.EVENTS.PROTOCOL_CHANGED, read),
-    ];
-    return () => subs.forEach(s => s.unsubscribe());
+    const stopGrid = onGridChanged(viewportGridService, read);
+    const sub = hangingProtocolService.subscribe(hangingProtocolService.EVENTS.PROTOCOL_CHANGED, read);
+    return () => {
+      stopGrid();
+      sub.unsubscribe();
+    };
   }, [viewportGridService, hangingProtocolService]);
 
   if (!slots.length) return null;

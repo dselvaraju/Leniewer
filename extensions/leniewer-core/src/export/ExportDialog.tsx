@@ -4,7 +4,7 @@ import { Button, Dialog, Select, Switch } from '../ui';
 import { seriesNotLoaded } from '../errors/studyLoad';
 import { pictureState } from '../nonImage/imageState';
 import { exportViewportImage } from './imageExport';
-import { burnedInWarnings, canExportDicom, downloadBlob, exportDicomZip, instancesInScope } from './dicomExport';
+import { burnedInWarnings, canExportDicom, downloadBlob, exportDicomZip, instancesInScope, mixesPeople, TWO_PEOPLE_EXPORT } from './dicomExport';
 
 /**
  * Export window: the image on screen (PNG/JPEG), or the original DICOM files
@@ -77,6 +77,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
   const count = target ? instancesInScope(target).length : 0;
   const warnings = target ? burnedInWarnings(target) : [];
   const { failed: seriesFailed, loading: seriesLoading } = scope === 'study' && studyUid ? seriesNotLoaded(studyUid) : { failed: 0, loading: 0 };
+  const mixed = !!target && mixesPeople(target, deidentify);
   const dicomAllowed = canExportDicom(extensionManager);
 
   const exportImage = async () => {
@@ -210,7 +211,9 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
                     ? `${seriesFailed} series of this study could not be loaded, so the whole study cannot be exported. Retry it first.`
                     : seriesLoading
                       ? 'This study is still loading. The whole study can be exported when every series is here.'
-                      : ''}
+                      : mixed
+                        ? `${TWO_PEOPLE_EXPORT}.`
+                        : ''}
               </span>
               <div className="lw-row-gap">
                 {progress && (
@@ -218,7 +221,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
                     Cancel
                   </Button>
                 )}
-                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress || seriesFailed + seriesLoading > 0} data-cy="lw-export-dicom">
+                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress || seriesFailed + seriesLoading > 0 || mixed} data-cy="lw-export-dicom">
                   Export DICOM
                 </Button>
               </div>

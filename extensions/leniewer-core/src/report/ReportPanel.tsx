@@ -2,6 +2,8 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Tip } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
+import { useOpenStudies } from '../overlays/useStudyRelation';
+import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { collectFindings, collectKeyImages } from './collect';
 import { reportStore } from './reportStore';
@@ -37,7 +39,8 @@ export function useReportStudy() {
 
 export function ReportPanel() {
   const { servicesManager, commandsManager, extensionManager } = useSystem();
-  const { measurementService } = servicesManager.services;
+  const { measurementService, displaySetService } = servicesManager.services;
+  useOpenStudies(displaySetService);
   const studyUid = useReportStudy();
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
@@ -125,6 +128,13 @@ export function ReportPanel() {
           ? `${keyImages.length} key image${keyImages.length === 1 ? '' : 's'} will be attached.`
           : 'Flag key images with K to attach them.'}
       </p>
+
+      {/* Above the buttons, where notices do not cover it. */}
+      {canSave && namesTwoPeople(studyUid) && (
+        <p className="lw-match-note" data-relation="different" data-cy="lw-report-refused">
+          More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.
+        </p>
+      )}
 
       <div className="lw-keys-foot" style={{ flexWrap: 'wrap' }}>
         <span className="lw-set-hint" data-cy="leniewer-report-status">

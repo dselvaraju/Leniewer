@@ -1,4 +1,5 @@
 import { Enums } from '@cornerstonejs/core';
+import { fusionPartner, TWO_PEOPLE_FUSION } from './fusion';
 import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
 /**
@@ -81,15 +82,11 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
       }
 
       const base = inView[0];
-      const forUid = base?.instances?.[0]?.FrameOfReferenceUID ?? base?.FrameOfReferenceUID;
-      const pet = displaySetService
-        .getActiveDisplaySets()
-        .find(
-          ds =>
-            ds.Modality === 'PT' &&
-            ds.displaySetInstanceUID !== base?.displaySetInstanceUID &&
-            (ds.instances?.[0]?.FrameOfReferenceUID ?? ds.FrameOfReferenceUID) === forUid
-        );
+      const { pet, refused } = fusionPartner(displaySetService, base);
+      if (refused) {
+        notify('Fusion', TWO_PEOPLE_FUSION, 'warning');
+        return;
+      }
       if (!base || !pet) {
         notify('Fusion', 'No PET series on the same frame of reference as this view.');
         return;

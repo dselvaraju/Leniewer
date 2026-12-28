@@ -1,29 +1,22 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { kosTime, toPart10 } from '../keyImages/kos';
 import { keyImageSync } from '../keyImages/keyImageSync';
+import { tagsForSaving } from '../saving/whoseStudy';
 import { collectFindings, collectKeyImages } from './collect';
 import { buildReportSr, isLeniewerReport, readReportSr } from './reportSr';
 import { reportStore, textOf } from './reportStore';
 
-/** Any image of the study, for patient and study attributes. */
-function studyAttributes(studyUid: string) {
-  const study: any = DicomMetadataStore.getStudy(studyUid);
-  for (const s of study?.series ?? []) {
-    const inst = s.instances?.[0];
-    if (inst && !isLeniewerReport(inst)) return inst;
-  }
-  return { StudyInstanceUID: studyUid };
-}
-
-/** Saves the study's report to the archive as a new SR. Returns its SOP Instance UID. */
+/** Saves the study's report to the archive as a new SR. Returns its SOP Instance UID, or undefined when the reader chose not to. */
 export async function saveReport({ servicesManager, extensionManager }, studyUid: string, final: boolean) {
   if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept reports');
   }
+  const tags = await tagsForSaving([studyUid], 'report');
+  if (!tags) return undefined;
   const [dataSource] = extensionManager.getActiveDataSource();
   const report = reportStore.get(studyUid);
   const dataset = buildReportSr(
-    { ...studyAttributes(studyUid), StudyInstanceUID: studyUid },
+    { ...tags.get(studyUid), StudyInstanceUID: studyUid },
     {
       findings: report.findings,
       impression: report.impression,

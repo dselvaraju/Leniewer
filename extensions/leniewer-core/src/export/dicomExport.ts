@@ -2,6 +2,7 @@ import { api } from 'dicomweb-client';
 import { Zip, ZipPassThrough } from 'fflate';
 import { DicomMetadataStore } from '@ohif/core';
 import { readDicomFile } from '../nonImage/data/dicomFile';
+import { holdsTwoPeople, recordsOf } from '../worklist/patientMatch';
 import { deidentifyPart10, mayHaveBurnedInText } from './deidentify';
 
 /**
@@ -64,6 +65,11 @@ export function burnedInWarnings(scope: ExportScope): string[] {
     });
 }
 
+/** Everyone in it would get one pseudonym, and so become one person. */
+export const TWO_PEOPLE_EXPORT = 'More than one patient in this study, so the whole study cannot be de-identified. Export one series at a time';
+export const mixesPeople = (scope: ExportScope, deidentify: boolean): boolean =>
+  deidentify && !scope.seriesInstanceUid && holdsTwoPeople(recordsOf(DicomMetadataStore.getStudy(scope.studyInstanceUid)));
+
 /** Whether the data source can hand out original files (static demo hosting cannot). */
 export function canExportDicom(extensionManager): boolean {
   const [ds] = extensionManager.getActiveDataSource?.() ?? [];
@@ -110,6 +116,7 @@ export async function exportDicomZip(
   { servicesManager, extensionManager },
   options: DicomExportOptions
 ): Promise<{ blob: Blob; files: number; filename: string }> {
+  if (mixesPeople(options, options.deidentify)) throw new Error(TWO_PEOPLE_EXPORT);
   const [ds] = extensionManager.getActiveDataSource();
   const config = ds.getConfig();
   const headers = servicesManager.services.userAuthenticationService?.getAuthorizationHeader?.() ?? {};

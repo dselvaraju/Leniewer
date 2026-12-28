@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { utils } from '@ohif/core';
-import { displayName, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
-import { currentStudyUid, matchOf, openStudy, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
+import { detailsDiffer, displayName, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
+import { currentStudyUid, matchOf, onGridChanged, openStudy, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
 
 const { formatDate } = utils;
 
@@ -22,6 +22,8 @@ export type StudyBanner = {
   unconfirmedPatient: boolean;
   /** The series of the study being read name different people. */
   twoPeople: boolean;
+  /** They agree on the person, but not on every detail. */
+  detailsDiffer: boolean;
   /** Other studies came, the one being read did not. */
   currentMissing: boolean;
 };
@@ -40,6 +42,7 @@ const empty: StudyBanner = {
   mixedPatients: false,
   unconfirmedPatient: false,
   twoPeople: false,
+  detailsDiffer: false,
   currentMissing: false,
 };
 
@@ -71,7 +74,8 @@ export function useStudyBanner(servicesManager): StudyBanner {
       const primaryUID = currentStudyUid() ?? instances[0].StudyInstanceUID;
       const study = openStudy(displaySetService, primaryUID);
       const sent = firstInstances(study);
-      const twoPeople = holdsTwoPeople(recordsOf(study));
+      const records = recordsOf(study);
+      const twoPeople = holdsTwoPeople(records);
       const activeUid = viewportGridService.getDisplaySetsUIDsForViewport(viewportGridService.getActiveViewportId())?.[0];
       const active = activeUid && displaySetService.getDisplaySetByUID(activeUid);
       const inPane = twoPeople && active?.StudyInstanceUID === primaryUID ? active.instances?.[0] ?? active.instance : undefined;
@@ -107,18 +111,18 @@ export function useStudyBanner(servicesManager): StudyBanner {
         mixedPatients: others.includes('different'),
         unconfirmedPatient: others.includes('unconfirmed'),
         twoPeople,
+        detailsDiffer: detailsDiffer(records),
         currentMissing: false,
       };
       setBanner(old => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
     };
 
     compute();
-    const E = viewportGridService.EVENTS;
-    const subs = [E.GRID_STATE_CHANGED, E.ACTIVE_VIEWPORT_ID_CHANGED, E.LAYOUT_CHANGED].map(ev => viewportGridService.subscribe(ev, compute));
+    const stopGrid = onGridChanged(viewportGridService, compute);
     const stopStudies = onStudiesChanged(displaySetService, compute);
     return () => {
       stopStudies();
-      subs.forEach(s => s.unsubscribe());
+      stopGrid();
     };
   }, [displaySetService, viewportGridService]);
 

@@ -4,6 +4,7 @@ import { Button, Icon, Kbd, Tip } from '../ui';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
 import { keyImageSync } from './keyImageSync';
+import { namesTwoPeople } from '../saving/whoseStudy';
 import { matchOf, useOpenStudies } from '../overlays/useStudyRelation';
 import { RELATION_LABEL } from '../worklist/patientMatch';
 
@@ -30,6 +31,7 @@ export function KeyImagesPanel() {
   };
   const states = studyUids.map(uid => keyImageSync.state(uid));
   const unsaved = states.includes('unsaved');
+  const refused = studyUids.some((uid, i) => states[i] === 'unsaved' && namesTwoPeople(uid));
   const canSave = keyImageSync.canSave(extensionManager);
   const archiveOnly = studyUids
     .filter((uid, i) => states[i] === 'archiveOnly')
@@ -91,6 +93,11 @@ export function KeyImagesPanel() {
             );
           })}
         </ul>
+      )}
+      {refused && canSave && (
+        <p className="lw-match-note" data-relation="different" data-cy="lw-key-images-refused">
+          More than one patient in one study: these key images cannot be saved to the archive. They stay on this workstation.
+        </p>
       )}
       <div className="lw-keys-foot" data-cy="leniewer-key-images-archive">
         <span className="lw-set-hint" data-cy="leniewer-key-images-status">

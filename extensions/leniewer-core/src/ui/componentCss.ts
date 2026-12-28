@@ -260,7 +260,7 @@ ${B} .lw-tray-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 
 ${B} .lw-tray-row:hover { background: var(--lw-surface-3); }
 ${B} .lw-tray-row .lw-mono { color: var(--lw-text-mid); font-size: 11px; }
 ${B} .lw-tray-mismatch { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: var(--lw-radius); border: 1px solid color-mix(in srgb, var(--lw-warning) 40%, transparent); font-size: 12px; color: var(--lw-text-mid); }
-${B} .lw-match-note { padding: 0 2px 6px; font-size: 11px; line-height: 15px; color: var(--lw-text-mid); }
+${B} .lw-match-note { padding: 0 2px 6px; overflow-wrap: anywhere; font-size: 11px; line-height: 15px; color: var(--lw-text-mid); }
 ${B} .lw-rel { font-size: 11px; white-space: nowrap; color: var(--lw-text-mid); }
 ${B} .lw-rel[data-relation='prior'] { color: var(--lw-prior); }
 ${B} :is(.lw-match-note, .lw-rel):is([data-relation='different'], [data-relation='unconfirmed']) { color: var(--lw-warning); }

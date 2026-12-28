@@ -1,18 +1,23 @@
 import { expect, test } from '@playwright/test';
 import { missingSeries } from '../../extensions/leniewer-core/src/errors/studyOutcome';
 import {
+  detailsDiffer,
   displayName,
   emptySlotText,
   holdsTwoPeople,
   isSamePatient,
   matchOpen,
   matchStudies,
+  nameTwoPeople,
   openLabel,
   peopleOf,
   rankPriors,
   reasonText,
   recordsOf,
   relationText,
+  savedTags,
+  savingCheck,
+  seriesRecord,
   strangeSeries,
   Study,
   StudyMatch,
@@ -256,21 +261,83 @@ test('two people in one study: found, marked with the reason, and never a prior'
   expect(studyOrder(older, [mixed, older])).toBe(-1);
 });
 
-test('two people who each agree with the study being read are still two', () => {
-  // A middle name on one side agrees; two different ones do not.
-  const mixed = study('2', { PatientName: 'One^Ann^Mary', StudyDate: '20260101' }, { PatientName: 'One^Ann^Rose', StudyDate: '20260101' });
-  const match = matchOpen('1', current, mixed);
-  expect(match.relation).toBe('unconfirmed');
-  expect(match.reasons).toEqual(['more than one patient in that study']);
+test('one identifier that contradicts is a difference in details, not a second person', () => {
+  const cases: [string, object, object, string][] = [
+    ['ID with zeros in front', { PatientID: '12345' }, { PatientID: '0012345' }, 'different ID'],
+    ['a changed surname', {}, { PatientName: 'Two^Ann' }, 'different name'],
+    ['name in the wrong part', { PatientName: 'Smith^Ann' }, { PatientName: 'Smith Ann' }, 'different name'],
+    ['birth date', {}, { PatientBirthDate: '19700110' }, 'different birth date'],
+    ['two issuers', { IssuerOfPatientID: 'North' }, { IssuerOfPatientID: 'South' }, 'different ID issuer'],
+    ['M against F', {}, { PatientSex: 'M' }, 'different sex'],
+    // The first series cannot be compared; the other two can.
+    ['first series all placeholders', { PatientID: 'UNKNOWN', PatientName: 'Unknown', PatientBirthDate: '19000101' }, { PatientName: 'Two^Ann' }, 'different name'],
+  ];
+  for (const [what, a, b, reason] of cases) {
+    const series = what.startsWith('first') ? [a, {}, b] : [a, b];
+    for (const order of [series, [...series].reverse()]) {
+      const one = study('1', ...order);
+      expect(holdsTwoPeople(recordsOf(one)), what).toBe(false);
+      expect(detailsDiffer(recordsOf(one)), what).toBe(true);
+      expect(peopleOf(one), what).toHaveLength(1);
+      const marks = [...strangeSeries(one).values()];
+      expect(marks, what).toHaveLength(1);
+      expect(marks[0].reasons, what).toContain(reason);
+      expect(savingCheck(one, d => d).versions, what).toHaveLength(2);
+    }
+  }
 });
 
-test('one person is not taken for two', () => {
-  const one = (...series: object[]) => holdsTwoPeople(recordsOf(study('1', ...series)));
-  expect(one({}, { PatientName: '', PatientBirthDate: '' })).toBe(false); // left out
-  expect(one({ PatientID: 'UNKNOWN' }, { PatientID: 'UNKNOWN', StudyTime: '110000' })).toBe(false); // same placeholder
-  expect(one({ PatientID: '', PatientName: 'ONE^ANN' }, { PatientID: '', PatientName: 'One^Ann^^' })).toBe(false);
-  expect(one({}, { StudyDate: '20260602' })).toBe(false);
-  expect(one({}, { PatientSex: 'M' })).toBe(true);
+test('what could only not be checked within one study is nothing to say', () => {
+  const cases: [string, object, object][] = [
+    ['M against Marie', { PatientName: 'Smith^Ann^M' }, { PatientName: 'Smith^Ann^Marie' }],
+    ['a middle name in one series', { PatientName: 'Smith^Ann' }, { PatientName: 'Smith^Ann^Marie' }],
+    ['a suffix', {}, { PatientName: 'One^Ann^^^Jr' }],
+    ['placeholder birth date', {}, { PatientBirthDate: '19000101' }],
+    ['placeholder ID', {}, { PatientID: 'UNKNOWN' }],
+    ['placeholder name', {}, { PatientName: 'Unknown^Female' }],
+    ['blanks', {}, { PatientName: '', PatientBirthDate: '', PatientID: '' }],
+    ['unreadable character', { PatientName: 'Müller^Ann' }, { PatientName: 'M?ller^Ann' }],
+    ['the same placeholders', { PatientID: 'UNKNOWN' }, { PatientID: 'UNKNOWN', StudyTime: '110000' }],
+    ['upper case', { PatientID: '', PatientName: 'ONE^ANN' }, { PatientID: '', PatientName: 'One^Ann^^' }],
+    ['another study date', {}, { StudyDate: '20260602' }],
+    ['sex O', {}, { PatientSex: 'O' }],
+  ];
+  for (const [what, a, b] of cases) {
+    for (const one of [study('1', a, b), study('1', b, a)]) {
+      expect(holdsTwoPeople(recordsOf(one)), what).toBe(false);
+      expect(detailsDiffer(recordsOf(one)), what).toBe(false);
+      expect(strangeSeries(one).size, what).toBe(0);
+      expect(savingCheck(one, d => d), what).toEqual({ twoPeople: false, versions: [] });
+    }
+  }
+  // A placeholder in one series does not stand in the way of a prior.
+  expect(matchOpen('1', current, study('2', { StudyDate: '20260101' }, { StudyDate: '20260101', PatientBirthDate: '19000101' })).relation).toBe('prior');
+});
+
+test('two people are found in any series, also when the first is one detail from both', () => {
+  const both = study('1', { PatientBirthDate: '19800101' }, {}, bob);
+  expect(holdsTwoPeople(recordsOf(both))).toBe(true);
+  expect(detailsDiffer(recordsOf(both))).toBe(false);
+  expect(peopleOf(both).map(p => displayName(p.name))).toEqual(['One, Ann', 'Two, Bob']);
+  expect(strangeSeries(both).size).toBeGreaterThan(0);
+  expect(savingCheck(both, d => d)).toEqual({ twoPeople: true, versions: [] });
+  const [a, b] = [{}, bob].map((o, i) => seriesRecord(study('1', {}, bob), `1.${i}`)!);
+  expect([nameTwoPeople(a, b), nameTwoPeople(b, a), nameTwoPeople(a, a)]).toEqual([true, true, false]);
+});
+
+test('what is saved carries each value from the first series that has it', () => {
+  const nobody = { PatientName: '', PatientBirthDate: '', PatientID: '', PatientSex: '', AccessionNumber: '', SeriesNumber: 1 };
+  const tags = savedTags(study('1', nobody, { AccessionNumber: 'ACC1', SeriesNumber: 2 }));
+  expect(displayName(tags.PatientName)).toBe('One, Ann');
+  expect(tags).toMatchObject({ PatientID: 'A1', PatientBirthDate: '19700101', PatientSex: 'F', AccessionNumber: 'ACC1', StudyDate: '20260601' });
+  // Two versions: the first one is saved, and the question names both.
+  const two = study('1', { PatientID: '12345' }, { PatientID: '0012345' });
+  expect(savedTags(two).PatientID).toBe('12345');
+  expect(savingCheck(two, d => d).versions).toEqual(['One, Ann, 19700101, F, ID 12345', 'One, Ann, 19700101, F, ID 0012345']);
+  // Also when they differ in a group that the header does not show.
+  const kanji = study('1', { PatientName: 'Yamada^Taro=山田^太郎' }, { PatientName: 'Yamada^Taro=山田^次郎' });
+  expect(savingCheck(kanji, d => d).versions).toEqual(['Yamada, Taro / 山田, 太郎, 19700101, F, ID A1', 'Yamada, Taro / 山田, 次郎, 19700101, F, ID A1']);
+  expect(savedTags(undefined).PatientID).toBeUndefined();
 });
 
 test('what a series left out is never shown as its own', () => {
