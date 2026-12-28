@@ -132,50 +132,40 @@ Interim, today's kit: words and placement only.
 
 ## Test report
 
-Gate 4, 2026-12-28, commit `2eac7e8`, production build. **Result: RETURN**, for defect 1. Failing tests: the last two in
-`tests/e2e/patient-match-defects.spec.ts`; the seven there for `ae0f33f` now pass.
-
-**Safety**
-
-1. **What is saved from a study that holds two people goes to the archive under one name, without a word.** Saving is old; the header that
-   says otherwise is new. CT of One, Ann and PET of Two, Bob in one study; rule 14's chip is up. (a) Show the PET: header "Two, Bob". Write
-   a finding, Mark final: a final report is sent with Ann's name and birth date, holding Bob's key image. (b) Flag one image of each and
-   save: one key image object under Ann's name holds both. The panels do not say whose name is used. Print does warn. Expected: ask or
-   refuse, or save under the right person with the warning in the object. The brief has no line for this.
-
-**Major**
-
-2. **Fusion lays one person's PET over the other's CT, named as one person.** Same study, Fusion on the CT: header and corner text say
-   "One, Ann", and the pane never names Bob. The chip and the series list still warn. Old. Expected: refuse, or name both in the pane.
+Gate 4, 2026-12-28, commit `6f7c3e1`, production build. **Result: PASS.** No open safety, blocker or major defect. The defects of
+`2eac7e8` are fixed, except the phone header (below). Checked with real files put in Orthanc, not rewritten answers, except where noted.
 
 **Minor**
 
-3. The header and the empty-slot labels can miss a change of panes made by code, not by a click or key: the engine announces it before its
-   state is new. By script, the header named the other person 16 of 16 times and a slot label stayed over an image. Not reached in 50
-   clicks, or by keys, dragging, one-up, MPR, Retry or first hanging, at up to 20 times slower. Read the state again after it has settled.
-4. At 1024 px a 67-letter name ends in "…" and the study date is cut to "28-De". ID, birth date and sex are whole.
-5. At 390 px the header does not show the identity whole (known).
+1. **The ID issuer is asked about, then not saved.** New question, old omission. One study, CT with issuer North, PET with South, all else
+   equal. Mark final: "will be saved as: Adams, Ann, …, ID QA4-I, ID issuer North". Save. The stored report has no issuer. Expected: the
+   issuer shown is stored (rule 14, "the first series that has each field"). Key images use the same tags (read in the code).
+2. **A report in the archive is called a draft.** New. Save as final, then a second person's series arrives. The panel says "Saved to the
+   archive as final" and also "this report cannot be saved to the archive. The draft stays on this workstation". Expected: say that the
+   saved report is in the archive under the first name and needs checking.
+3. At 390 px the header does not show the identity whole. Known, old.
 
-**For the clinical lead.** Rule 14 as written gives "More than one patient", and hangs no prior, when two series of one person differ only by
-"Smith^Ann^M" and "Smith^Ann^Marie", "Smith Ann", "Smith, Ann" or "Smith^Ann Marie", a shortened surname, `?` for ü, ID 12345 and 0012345, or
-a birth date of 19000101. Scanners of different makers do this. No false alarm for case, titles, hyphens, accents, padded IDs or blanks.
+Tests for 1 and 2 are the last two in `tests/e2e/patient-match-defects.spec.ts`, marked `test.fail` until fixed.
 
-**The test that failed once on CI** ("when the images later contradict") has a fault of its own; the viewer missed nothing. It changes the
-first image as shown. The rule reads the first image as the archive sent it, and that order follows the upload order, new in every CI run.
-With another image sent first it fails every time here, with the same message. Fix: change the sex in every image of that series. Real late
-series, 22 runs at normal speed and 6 to 20 times slower, some before the first hanging, never left a "Prior" anywhere.
+**For the clinical lead.** A report can be marked final while a series has failed to load, under the notice "1 series of this study could
+not be loaded". If that series is of another person, the report is already in the archive when Retry shows it (seen, upload caught). The
+name saved is that of the images that were open. Rule 14 does not cover it; whole-study export does wait for every series. Wait or ask here too?
 
 **Passed**
 
-- A study found to be another patient's leaves the mammogram, MR and X-ray comparison and does not come back when stages change
-  (contradiction set by script).
-- The second person arriving late while a prior is hung: the prior leaves its slot, with the reason, and every place changes.
-- Compact series list: icon and full reason on the series. Header with all three chips at 1024 and 1366 px: name, ID, birth date, sex whole.
-- Current study arriving on Retry during MPR of the prior: announced, MPR kept, "Show current study" hangs both.
-- Search answers that are an object, a string or empty read "Could not check for priors"; an empty list reads "No prior found".
-- Two real text reports (Basic Text, Comprehensive) show name, ID and date. Referring line, blank first series: fixed.
-- 31 studies (public and synthetic CT, MR, X-ray, mammogram, PET/CT, ultrasound, ECG, PDF) open without a false alarm or page error.
+- Two people in one study: report (draft, final, double click) and key images refused with the reason, no upload; also beside another
+  study, as first or second, where the other study's key images are not sent either. The draft stays.
+- Second person's series arriving on Retry while the question is open: "Save" is then refused, nothing sent (series held back by the test).
+- One detail differs (birth date; surname, with birth date and sex blank in the CT): asked with both versions, Esc sends nothing, a double
+  click on Save sends one object. Two studies: two questions, "Do not save" on the second sends nothing for either.
+- Read back from Orthanc, report and key images: name, ID, birth date, sex right for both cases above and for one person named
+  `Müller-Łoś^Ann^M=山田^花子`, who is not asked about. All deleted.
+- Fusion of two people refused with the reason by button, palette and right-click menu; with two PETs the matching one is used.
+- De-identified export of the whole study refused; a study with one differing detail is not refused.
+- A 67-letter name, ID and date whole at 1024, 1366 and 1920 px. Header right in 23 of 23 pane changes and one-up; series list and tags follow.
+- 49 studies one by one and 8 sets with priors: no false "More than one patient" or "details differ", no page error.
+- Walk through CT with prior, MPR of the prior, MR, X-ray, mammogram, PET/CT with fusion, ECG, PDF, video: as before.
 
-**Not tested:** `test:perf` against main, the relation in the key image list, room themes, keyboard-only use, measurements against pixels, real sign-in, other browsers, local
-files, people mixed inside one series (known limit), a real save to the archive (caught on the way), an old build beside this one (new or
-old is judged from the code).
+**Not tested:** `test:perf` against main (no loading or drawing change in the diff), series of one study with different patient IDs (Orthanc splits
+them into two studies and its metadata answer fails), empty-slot labels by hand, room themes, keyboard-only use, measurements against
+pixels, real sign-in, other browsers, local files, people mixed inside one series (known limit). CI results were not looked at.
