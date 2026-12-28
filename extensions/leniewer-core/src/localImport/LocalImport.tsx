@@ -36,7 +36,8 @@ export function useLocalImport() {
       return;
     }
     setState({ kind: 'idle' });
-    navigate(`/reading/dicomlocal?StudyInstanceUIDs=${result.studyInstanceUIDs.join(',')}`);
+    // One entry for each study: a list in one entry is read as a single unknown study, and nothing opens.
+    navigate(`/reading/dicomlocal?${new URLSearchParams(result.studyInstanceUIDs.map(uid => ['StudyInstanceUIDs', uid]))}`);
   };
 
   return { state, importFiles, clearError: () => setState({ kind: 'idle' }) };

@@ -511,3 +511,35 @@ Key images are now the picture that was flagged, wherever they are opened from.
 - **Files opened from the reader's computer.** A flag belongs to its file and frame, not to the number the file gets in a visit: before, another patient's file could show it. Frames of a local file read from a local key object open the right frame.
 - **Report.** The frame is written for every file of many frames, also for frame 1. Without it the whole file would be meant.
 - Tests: `key-images-place.spec.ts`, `frames.spec.ts`.
+
+## Retest of 3639e75
+
+**Gate 4, 28 Dec 2026. Only what changed since 909d53b. Decision: RETURN.** The fault of 909d53b is closed when the reader waits for the image. It is still open while a series is loading.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **A second key image clicked while its series loads is lost, and the first one stays, with the key image mark on it.** PET/CT in one pane, CT Im 11 and Im 61 flagged, PET shown, nothing cached. Click Im 11, then Im 61: Im 11 is still there 10 seconds later, nothing said. Seen with image answers delayed 0.4 s (clicks 0.3 s apart), 1.5 s (0.25 and 0.6 s) and 3 s (1.5 s). Without delay only for clicks up to 80 ms apart. The number on the pane is right. Expected: the last one clicked | The engine puts the pane back to its opening image when loading ends: the same happens on opening a series without a key image. That cause is existing; `leniewerShowKeyImage`, rewritten here, does not catch it, as it looks once and stops |
+| Minor | **Scrolling right after the click can be pulled back.** One wheel step as the series appeared went 61, 60, 61. With answers delayed 2 s, six steps during loading ended back on the flagged image. Scrolling once the image is there stays | The single look, and the engine as above |
+| Blocker, existing, outside this change | **Local files of two studies opened together give an empty screen**, no message, also with no flags stored: two CT patients from the archive's own files, and a CT with an ultrasound clip. Files of one study open | Not in the code changed here; not compared with an older build |
+
+**Checked, no fault, waiting for each image.**
+- From another series, another pane, 2x2 with the CT in two panes: the flagged image opens and the other panes stay. Current and prior: right in each other's pane.
+- Gated SPECT (altered metadata, 80 frames) from PET and in two panes, ultrasound clip from CT: the flagged frame.
+- Fused pane and planes: the reader is told that planes show the whole series.
+- K twice, remove, Clear, slice-rail marks and badge agree.
+- Flags stored without `frame`: open, badge, K and remove work on the right frame. The list says only "Im 1" for each.
+- Local files: flags follow their file over visits and in another order, also on frames 1 and 12 of a clip; another patient's file shows none. A flag on a file that is not open says so.
+- Saved to the archive, this browser's copy cleared, read back: frames 7 and 1, "Saved to the archive", also after a reload.
+
+**Not tested:** two patients' local files in one visit (empty screen above), the printed page for local files, real NM files, a pane's pictures against their pixels, other widths, themes, phones, `test:perf`. No failing test was added.
+
+**Left in Orthanc:** one more key object in the ultrasound probe study (frames 7 and 1).
+
+**Public demo:** the key image defect need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use". Fix it before any reading use. The empty screen will meet visitors who open files of more than one study: fix it first, or tell them to open one study at a time.
+
+### After the retest and safety review of 3639e75 (builder)
+Gate 5 approved it with conditions; gate 4 returned it for two key images clicked while their series loads.
+- **The last one clicked stays.** The engine goes back to the image a series opened with when that one arrives. The pane is now kept on the flagged image until everything asked for has come (`holdImage.ts`). A newer click, another series or the reader's own move ends that. If the image doesn't come within a minute, the reader is told.
+- **Files of two studies opened together from the reader's computer** gave an empty screen, on main too. They now open.
+- **Still so, from the engine:** a move made while a series opens can be taken back once, when its first image arrives. The image number is right throughout.
+- Tests: `key-images-place.spec.ts`.

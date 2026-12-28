@@ -39,6 +39,43 @@ for (const [name, study] of [['MR', mr], ['CT', petct]])
     await expect(badge(page)).toBeVisible();
   });
 
+test('safety: of two key images clicked while their series loads, the last one stays; the reader can still move on', async ({ page }) => {
+  // Every image comes late, and none is kept from an earlier visit.
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect.poll(() => shown(page), { timeout: 30_000 }).not.toBe('');
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForTimeout(1500);
+  const flagged: string[] = [];
+  for (const i of [10, 60]) {
+    await go(page, i);
+    await page.waitForTimeout(500);
+    flagged.push(await shown(page));
+    await page.locator('.lw-panes').focus();
+    await page.keyboard.press('k');
+    await expect(badge(page)).toBeVisible();
+  }
+  await openCard(page, 'keyImages');
+  const entry = page.locator('[data-cy=leniewer-key-image-entry]');
+  await expect(entry).toHaveCount(2);
+  await page.locator('.lw-film:not([data-shown=true])').first().dblclick();
+  await expect.poll(() => shown(page), { timeout: 20_000 }).not.toBe(flagged[1]);
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => (window as any).cornerstone.cache.purgeCache());
+  await page.route(/\/frames\//, async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); });
+  await entry.nth(0).click();
+  await page.waitForTimeout(300);
+  await entry.nth(1).click();
+  await expect.poll(() => shown(page), { timeout: 20_000 }).toBe(flagged[1]);
+  await page.waitForTimeout(6000);
+  expect(await shown(page)).toBe(flagged[1]);
+
+  const box = (await page.locator('[data-cy=viewport-pane]').first().boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 100);
+  await page.waitForTimeout(3000);
+  expect(await shown(page)).not.toBe(flagged[1]);
+});
+
 /** The stored files of a study, as a reader would have them on the device. */
 async function filesOf(page: Page, study: string, count: number) {
   const root = `/pacs/dicom-web/studies/${study}`;
@@ -86,4 +123,17 @@ test('safety: a flag on a file of this device stays with that file', async ({ pa
   await expect(badge(third)).toBeVisible();
   const again = await third.evaluate(() => { const cs = (window as any).cornerstone; return cs.metaData.get('instance', cs.getEnabledElements()[0].viewport.getCurrentImageId()).SOPInstanceUID; });
   expect(again).toBe(flagged);
+});
+
+test('files of two patients opened together from this device: both are there, each with its own flags', async ({ page, context }) => {
+  await page.goto('/');
+  const both = await openLocal(context, [...(await filesOf(page, ct!, 1)), ...(await filesOf(page, other!, 1))]);
+  const patients = () => both.evaluate(() => new Set((window as any).services.displaySetService.getActiveDisplaySets().map((d: any) => d.StudyInstanceUID)).size);
+  await expect.poll(patients, { timeout: 20_000 }).toBe(2);
+  await both.locator('.lw-panes').focus();
+  await both.keyboard.press('k');
+  await expect(badge(both)).toHaveCount(1);
+  await both.locator('.lw-film:not([data-shown=true])').first().dblclick();
+  await both.waitForTimeout(1500);
+  await expect(badge(both)).toHaveCount(0);
 });
