@@ -100,57 +100,58 @@ Interim, in today's kit, because the whole look is about to be replaced. Only th
 
 ## Test report
 
-Gate 4 retest, 2026-12-28, commit `a8825b6`, production build, compared with a build of `4eabbde`.
-**Result: RETURN.** Tests that fail because of defects 1 to 5: `tests/e2e/nonimage-retest.spec.ts`.
+Gate 4, third round, 2026-12-28, commit `9f49978`, production build. **Result: RETURN.**
+Failing tests for defects 1 to 4 (`patient-order.spec.ts`) are kept out of the branch until the fixes land.
 
 **Safety**
 
-1. **Slices whose request hangs are drawn as grey, while the message says "The gap is drawn as
-   empty".** Open the CT, hold back the answers for images 101 to 112, press MPR, wait 30 s. All three
-   panes fill the gap with solid grey (102 of 255) inside and outside the body. Only slices with a
-   failed request are blanked (`blankMissing`), not stalled ones. The grey is old, the false sentence new.
-2. **Exporting a failed image saves the previous image under the failed one's number.** Real CT: image
-   41 fails and its message covers the pane. Export image gives `..._im41.png`, byte for byte the export
-   of image 40. With the study label on, "Im 41" is burned in. Existed before.
-3. **An exported view with missing slices carries no warning.** With 40 of 200 slices missing, the
-   sagittal PNG shows a black band and no words. The export window says nothing either. Export had no
-   warning before.
+1. **The other patient's study fills the screen under the current patient's name. New.** Open a study
+   together with one that does not match (tick it in the worklist, or two in the address). There is one
+   pane, and in 12 of 21 CT openings it held the second study. Header: "Synthetic, Leniewer"; pane: "Other,
+   Person". The tag "Different patient" and the chip "Multiple patients" are shown. It also happens to
+   the same patient with a missing birth date. Expected: the study being read is on screen.
+2. **Two unidentified people read as current and prior. Old rule, still there.** Two CTs with ID
+   "UNKNOWN", name "Unknown^Unknown", no birth date, one M and one F: the worklist ticks the second by
+   itself, and it is hung side by side as "Prior". A blank birth date on both sides counts as a match.
+3. **A newer study is called "Prior". Old.** Select an older study in the worklist: the newest one is
+   ticked by itself and hung as "Prior". A study six months newer reads "Prior · same month", which is
+   false. Growth can be read as shrinkage. Only the two dates contradict it.
 
-**Blocker, existed before**
+**Blocker**
 
-4. **MPR on an X-ray or mammogram ends in a black page.** Press MPR: three blank panes, no message.
-   Press it again: "The hanging protocol could not be applied." Click a series: the whole page goes
-   black, with no name, message or way back but reload. The new screen boundary does not catch it.
+4. **MPR ignores the active pane. The code that picks the series is older than this change.** MR brain,
+   T1 post-contrast active, press MPR: all three panes show the 3-image localizer. With the prior CT
+   active, MPR shows the current CT. The panes name the series they show.
 
 **Minor**
 
-5. "A step did not finish" appears in ordinary mammogram reading: click a slot marked "No R MLO" and
-   press a window preset key (1 or 2). The fault is old; it used to be silent.
-6. A refused sign-in (401, 403) for a study or image reads "did not arrive" and "Try again". Only ECG,
-   PDF and video name the sign-in.
-7. With two priors open and one failed, the line says "The prior study could not be loaded" beside the
-   other prior. It does not say which one is missing.
+5. Ordinary variation is stated as fact to be a "Different patient": title or middle name added, changed
+   surname, accent, one missing birth date, ID in lower case. The worklist and series list say more
+   carefully "Same MRN, different name or birth date". The pane and header should too.
+6. A study from another issuer is listed in the worklist as an ordinary prior with no warning; only the
+   viewer then calls it a different patient.
+7. A name held only in Japanese characters reads "Unknown patient" and never matches its own prior.
 
-**The 13 fixes**
+**Passed**
 
-- Confirmed: 1, 2, 4 to 6 and 8 to 13. For 1, 2, 9 and 10, altered files were opened as local files.
-- 3 is confirmed for failed requests (single slices, slow load, block of 40; MPR, MIP, 3D, Retry, then
-  switching views). It fails for hanging requests (defect 1).
-- 7 is confirmed: no engine toast or dialog was seen in any probe. See defect 5.
+- Matching: letter case, trailing `^` and spaces still give "Prior". A mismatch is listed with its
+  reason in the worklist and the series list, so a possible prior is not dropped silently.
+- Image export: 60 exports while scrolling with slow answers, 24 of them mixing PNG, JPEG and double size. The slice number
+  coded in the pixels matched the file name every time. Volume gaps are named in the window; the MPR and
+  3D exports were allowed with that warning.
+- DICOM export: 120 of 120 files had the source pixels; a swapped file stopped the export and was named.
+  A printed key image was the right slice.
+- Slices that never answer: loading, 30 s message, scrolling away and back, Retry and late arrival in a
+  stack; MPR and 3D gaps drawn black and described truly; late slices took their place in MPR.
+- No WebGL: message in every image pane, page usable. X-ray and mammogram: MPR and 3D refused with the
+  reason, also from a shortcut. A mixed X-ray and MR layout survived.
+- ECG: a label and code that disagree are both shown, including inverted and right-sided leads.
+- CT, MR, X-ray, mammogram, PET/CT, synthetic and public, open and scroll without faults. Current and
+  prior hang correctly for CT, X-ray and mammogram. `hanging-protocols.spec.ts` passes.
 
-**Also passed**
+**Not tested:** MIP with missing slices, `test:perf` against main, an old build beside this one (new or
+old is judged from the code), room themes, screen readers, real sign-in, 4D series, other browsers, a
+real ECG, PDF or video.
 
-- Complete volumes: a one-image pause of 36 s was announced and the message cleared itself. Leaving for
-  31 s and fast MPR/3D switching gave no false message.
-- With an ECG active: layout, double click, jump to a finding, showing and saving key images, saving a
-  report. Then a CT pane, and an MR opened from the worklist: tools, undo and MPR work.
-- CT, MR, X-ray, mammogram and PET/CT, synthetic and public: scroll, keys, length, undo and redo.
-- `test:perf`, two runs each: first image 498 and 443 ms, `4eabbde` 419 and 459 ms. All images 4.5 and
-  4.4 s, against 4.3 and 4.7 s.
-
-**Not tested:** time to clear after Retry in 3D (49 s here, on software graphics, about 7 s per redraw),
-a real sign-in server, SEG or SR loading with an ECG active, a missing slice in fusion, room themes,
-other browsers, screen readers, a real PDF or video.
-
-**Still open from the first test, outside this change:** at 1024 and 390 px the header hides the patient's
-name (the pane shows it); a text SR opens with no identity on its pane; a second patient is tagged "Prior".
+**Still open from earlier rounds:** at 1024 and 390 px the header hides the patient's name (the pane shows
+it); a text SR opens with no identity on its pane.

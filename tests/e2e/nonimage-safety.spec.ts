@@ -207,6 +207,7 @@ test('3: when no image of the volume loads there is a message and no grey planes
 });
 
 test('3: the 3D view carries the message too', async ({ page }) => {
+  test.setTimeout(240_000); // each 3D drawing takes seconds without a graphics card
   test.skip(!ct, 'Set LENIEWER_CURRENT_STUDY');
   const s = await loseImages(page, ct!, 'CT', i => i % 50 === 7);
   await open(page, ct);
@@ -219,8 +220,12 @@ test('3: the 3D view carries the message too', async ({ page }) => {
   await expect(partial(page)).toHaveCount(4, { timeout: 40_000 });
   await expect(partial(page).first()).toContainText(`${s.lost} of ${s.total} images are missing`);
   s.down = false;
-  await page.locator('[data-cy=lw-item-retry]').first().click();
-  await expect(message(page)).toHaveCount(0, { timeout: 20_000 });
+  // Drawing in 3D can ask for the images again by itself, so the button may go before it is pressed.
+  await expect(async () => {
+    const retry = page.locator('[data-cy=lw-item-retry]').first();
+    if (await retry.count()) await retry.click({ timeout: 30_000 }).catch(() => {});
+    await expect(message(page)).toHaveCount(0, { timeout: 45_000 });
+  }).toPass({ timeout: 150_000 });
 });
 
 test('3: fusion names the series that is incomplete, or absent', async ({ page }) => {
