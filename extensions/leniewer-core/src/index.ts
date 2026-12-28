@@ -21,6 +21,7 @@ import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import WindowLevelPresets from './toolbar/WindowLevelPresets';
+import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import FusionControl from './overlays/FusionControl';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
@@ -51,6 +52,7 @@ let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
+let stopPaneState: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -83,6 +85,8 @@ const leniewerCoreExtension = {
     guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
     installAnnotationStyle(extensionManager);
+    stopPaneState?.();
+    stopPaneState = installPaneState({ servicesManager });
     stopDropDegenerate?.();
     stopDropDegenerate = installDropDegenerateMeasurements({ servicesManager, extensionManager });
     // Key images saved to the archive (KOS) by any workstation: read into the
@@ -113,6 +117,8 @@ const leniewerCoreExtension = {
   },
 
   onModeExit: () => {
+    stopPaneState?.();
+    stopPaneState = undefined;
     stopStudyHanging?.();
     stopStudyHanging = undefined;
     stopKeyImageImport?.();

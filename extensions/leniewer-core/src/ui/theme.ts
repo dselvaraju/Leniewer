@@ -12,6 +12,7 @@ import '@fontsource/atkinson-hyperlegible-next/600.css';
 
 import { engineVars, lookVars, lwVars, ON_IMAGE, PALETTES, Palette, PANE_PALETTE, themeFrom, ThemeName, THEME_NAMES, TIDE_WORKLIST } from './tokens';
 import { componentCss } from './componentCss';
+import { paneCss } from './paneCss';
 import { applyPrefsToDocument } from '../settings/prefs';
 
 export const LENIEWER_BODY_CLASS = 'leniewer';
@@ -83,7 +84,7 @@ export function installLeniewerTheme(defaultTheme?: string) {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement('style');
     style.id = STYLE_ID;
-    style.textContent = `${themeCss()}\n${componentCss}`;
+    style.textContent = `${themeCss()}\n${componentCss}\n${paneCss}`;
     document.head.appendChild(style);
   }
   document.title = 'Leniewer';

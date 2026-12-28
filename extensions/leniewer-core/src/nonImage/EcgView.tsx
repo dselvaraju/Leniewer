@@ -45,11 +45,11 @@ function draw(
   const large = layout.box * LARGE;
   ctx.lineWidth = 1;
   for (const [step, colour] of [
-    [layout.box, '#2A3031'],
+    [layout.box, '#1E2324'],
     [large, '#5F6869'],
   ] as const) {
     ctx.strokeStyle = colour;
-    ctx.globalAlpha = step === large ? 0.6 : 1;
+    ctx.globalAlpha = step === large ? 0.8 : 1;
     verticalLines(ctx, scroll.x, scroll.x + traceW, step, gutter, bottom);
     // No amplitude lines without a calibration: they would claim a value.
     if (group.calibrated) {

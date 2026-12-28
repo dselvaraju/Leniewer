@@ -56,7 +56,7 @@ async function writeReport(page: Page, text = 'A finding') {
 /** Flags the image in the first pane. */
 async function flag(page: Page) {
   await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 200, y: 200 } });
-  await expect(page.locator('[data-cy=viewport-pane]').first()).toContainText(/I:\d+/, { timeout: 15_000 });
+  await expect(page.locator('[data-cy=viewport-pane]').first()).toContainText(/\d+ \/ \d+/, { timeout: 15_000 });
   await page.keyboard.press('k');
   await expect(page.locator('[data-cy=leniewer-key-image-badge]').first()).toBeVisible();
 }

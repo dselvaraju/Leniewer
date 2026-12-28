@@ -143,7 +143,7 @@ export function ImageProblems({ servicesManager }: { servicesManager: any }) {
   if (!notices.length) return null;
   const theme = lwVars(PANE_PALETTE) as React.CSSProperties;
   return (
-    <div className="lw-image-problems">
+    <div className="lw-image-problems" data-single={servicesManager.services.viewportGridService.getState().viewports?.size === 1}>
       {notices.map(({ viewportId, box, instance, cover, counts, retry }) =>
         cover ? (
           <div key={viewportId} className="lw-item" style={{ ...theme, ...box }}>

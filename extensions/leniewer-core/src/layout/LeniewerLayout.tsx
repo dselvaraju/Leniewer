@@ -174,6 +174,13 @@ function LeniewerLayout({
     if (uid) markOpened([uid]);
   }, []);
 
+  // Then every image keeps its name and ID, also with corner text off.
+  const severalPeople = banner.mixedPatients || banner.unconfirmedPatient || banner.twoPeople;
+  useEffect(() => {
+    document.body.classList.toggle('lw-several-people', severalPeople);
+    return () => document.body.classList.remove('lw-several-people');
+  }, [severalPeople]);
+
   useEffect(() => {
     document.body.classList.add('bg-background', 'overflow-hidden');
     return () => document.body.classList.remove('bg-background', 'overflow-hidden');
@@ -284,8 +291,7 @@ function LeniewerLayout({
           )}
         </div>
         <div
-          className="bg-background relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
-          onMouseEnter={() => (document.activeElement as HTMLElement)?.blur()}
+          className="lw-panes relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
         >
           <ViewportGridComp
             servicesManager={servicesManager}

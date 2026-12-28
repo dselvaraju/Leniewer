@@ -1,12 +1,10 @@
 import React from 'react';
-import { utils } from '@ohif/core';
 import { StudyTag } from '../overlays/studyTag';
 import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { Button, Icon, ScanLine } from '../ui';
+import { day } from '../ui/dates';
 import type { ItemKind } from './classify';
 import type { OpenProblem, ProblemKind } from './data/problem';
-
-const { formatDate } = utils;
 
 /** Whose item this is and from which study, on the viewport itself. */
 export function Identity({ instance, servicesManager }) {
@@ -14,8 +12,8 @@ export function Identity({ instance, servicesManager }) {
     <div className="lw-item-id" data-cy="lw-item-identity">
       <StudyTag instance={instance} servicesManager={servicesManager} />
       <strong>{displayName(instance.PatientName) || NO_NAME}</strong>
-      <span>ID {instance.PatientID || 'none'}</span>
-      {instance.StudyDate && <span>{formatDate(instance.StudyDate)}</span>}
+      <span>{instance.PatientID ? `ID ${instance.PatientID}` : 'No ID'}</span>
+      {instance.StudyDate && <span>{day(instance.StudyDate)}</span>}
       <span>{instance.SeriesDescription}</span>
     </div>
   );
@@ -45,7 +43,7 @@ const LOADING: Record<ItemKind | 'image', string> = {
 export function MessageState({ name, problem, onRetry }: { name: string; problem: OpenProblem; onRetry?: () => void }) {
   return (
     <div className="lw-item-msg" role="alert" data-cy="lw-item-message" data-kind={problem.kind}>
-      <Icon name="info" size={28} />
+      <Icon name={problem.kind === 'unsupported' ? 'info' : 'image-off'} size={26} />
       <div className="lw-item-msg-name">{name}</div>
       <div className="lw-item-msg-why">
         {HEADING[problem.kind]}. {problem.message}
@@ -64,8 +62,8 @@ export function LoadingState({ kind, name }: { kind: ItemKind | 'image'; name?: 
   return (
     <div className="lw-item-msg" role="status" data-cy="lw-item-loading">
       <ScanLine label={LOADING[kind]} />
-      {name && <div className="lw-item-msg-name">{name}</div>}
-      <div>{LOADING[kind]}</div>
+      <div className="lw-item-msg-name">{kind === 'image' && name ? `Loading ${name}` : LOADING[kind]}</div>
+      {kind !== 'image' && name && <div>{name}</div>}
     </div>
   );
 }

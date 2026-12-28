@@ -18,9 +18,3 @@ export function KeyImageBadge({ viewportId, servicesManager }) {
     </span>
   );
 }
-
-export const keyImageBadgeItem = {
-  id: 'LeniewerKeyImageBadge',
-  title: 'Key image',
-  contentF: props => <KeyImageBadge viewportId={props.viewportId} servicesManager={props.servicesManager} />,
-};

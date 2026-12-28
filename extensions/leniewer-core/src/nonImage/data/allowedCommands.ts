@@ -21,6 +21,7 @@ const ALLOWED = new Set([
   'openDICOMTagViewer',
   'leniewerOpenExport',
   'leniewerSetTheme',
+  'leniewerToggleCornerText',
   'leniewerSaveKeyImages',
   'leniewerSaveReport',
   'leniewerPrintReport',

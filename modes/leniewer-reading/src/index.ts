@@ -4,6 +4,7 @@ import {
   NON_IMAGE_HANDLER,
   NON_IMAGE_VIEWPORT,
 } from '@leniewer/extension-core/src/nonImage/sopClassHandler';
+import { leniewerHotkeys } from '@leniewer/extension-core/src/toolbar/keys';
 import { id } from './id';
 import longitudinalMode, {
   extensionDependencies as longitudinalDependencies,
@@ -54,12 +55,12 @@ function onModeEnter(this: any, args: withAppTypes) {
   // firstImageMs covers everything the radiologist waits for.
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
-  // Mode scope (reset on every mode enter): Leniewer corner overlays, fused-layer
-  // badge and the right-click tool menu.
+  // Mode scope (reset on every mode enter): corner text, Leniewer's keys
+  // and the right-click tool menu.
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
     'ohif.hotkeyBindings': {
-      $push: [{ commandName: 'leniewerToggleKeyImage', label: 'Key image', keys: ['k'], isEditable: true }],
+      $push: leniewerHotkeys(),
     },
     // Right-click opens the Leniewer tool menu (annotation menu on annotations);
     // left-click anywhere closes it.

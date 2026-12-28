@@ -111,12 +111,6 @@ ${B} .lw-group-label { padding-top: 1px; text-align: center; font: 500 12px/12px
 
 ${B} .lw-icon { flex-shrink: 0; }
 
-/* Text on images: a solid black outline, so white anatomy cannot hide it */
-${B} .overlay-item {
-  font-family: var(--lw-font-id); font-size: 12.5px; font-weight: 500; line-height: 16px; font-variant-numeric: tabular-nums;
-  color: var(--lw-i-text); text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 0 0 4px #000;
-}
-
 /* Measurements: a black edge all round, so they stay readable on white anatomy */
 ${B} .svg-layer:has(> :not(defs)) { filter: drop-shadow(1.25px 0 #000) drop-shadow(-1.25px 0 #000) drop-shadow(0 1.25px #000) drop-shadow(0 -1.25px #000); }
 
@@ -200,7 +194,6 @@ ${B} .lw-keys-title { font: 600 12px/16px var(--lw-font-ui); color: var(--lw-tex
 ${B} .lw-keys-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
 ${B} .lw-keys-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 12px; }
 ${B} .lw-key-mark { display: inline-flex; color: var(--lw-warning); }
-${B} .lw-key-badge { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; padding: 2px 8px; border-radius: 7px; color: var(--lw-i-key); background: var(--lw-i-tag); box-shadow: inset 0 0 0 1px currentColor; text-shadow: none; font: 500 12px/16px var(--lw-font-ui); }
 
 /* Findings rows (inspector, key images) */
 ${B} .lw-finding { display: flex; align-items: center; gap: 2px; border-radius: var(--lw-radius); }
@@ -311,17 +304,6 @@ ${B} .lw-cmdk-item[aria-disabled='true'] .lw-menu-hint { overflow: hidden; text-
 ${B} .lw-cmdk-empty { padding: 20px; text-align: center; color: var(--lw-text-mid); }
 ${B} .lw-cmdk-foot { display: flex; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--lw-line); font-size: 12px; color: var(--lw-text-mid); }
 
-/* Empty hanging-protocol slots */
-${B} .lw-empty-slots { position: absolute; inset: 2px 0; pointer-events: none; z-index: 4; }
-${B} .lw-empty-slot { position: absolute; display: flex; align-items: center; justify-content: center; }
-${B} .lw-empty-slot > span { padding: 4px 10px; border: 1px dashed #7C8889; border-radius: var(--lw-radius); font: 500 13px/18px var(--lw-font-ui); color: var(--lw-i-mid); background: #000; }
-
-/* Tag that says which study a pane shows: words, icon and colour */
-${B} .lw-vp-tag { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 7px; font: 650 12.5px/1 var(--lw-font-ui); text-shadow: none; color: var(--lw-i-text); background: var(--lw-i-tag); box-shadow: inset 0 0 0 1px currentColor; }
-${B} .lw-vp-tag[data-relation='current'] { color: var(--lw-i-accent); }
-${B} .lw-vp-tag[data-relation='prior'] { color: var(--lw-i-prior); }
-${B} .lw-vp-tag:is([data-relation='different'], [data-relation='unconfirmed']) { color: var(--lw-i-warning); }
-
 /* Worklist */
 ${B} .lw-wl { display: flex; flex-direction: column; height: 100vh; background: var(--lw-surface-1); color: var(--lw-text-high); }
 ${B} .lw-wl-head { display: flex; align-items: center; gap: 14px; height: 52px; padding: 0 12px; flex-shrink: 0; background: var(--lw-surface-2); border-bottom: 1px solid var(--lw-line); }
@@ -426,15 +408,8 @@ ${B} .lw-fusion-chip { padding: 0 10px 0 0; height: 24px; color: var(--lw-text-h
 ${B} .lw-fusion-slider, .lw-menu .lw-fusion-slider { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px; font: 500 12px/16px var(--lw-font-id); color: var(--lw-text-mid); }
 .lw-menu .lw-fusion-slider input { flex: 1; min-width: 160px; accent-color: var(--lw-accent); }
 
-${B} .lw-fusion-badge { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 500 12px/14px var(--lw-font-ui); }
-${B} .lw-fusion-badge-tag { padding: 1px 6px; border-radius: 4px; background: var(--lw-accent-soft); color: var(--lw-text-high); font-weight: 600; }
-${B} .lw-fusion-badge-dim { opacity: .7; }
 
-/* ECG, PDF, video and messages (nonImage/). Viewports are black in every theme. */
-${B} .lw-item { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; background: #000; color: var(--lw-text-mid); font: 500 13px/18px var(--lw-font-ui); text-align: left; }
-${B} .lw-image-problems { position: absolute; inset: 2px 0; pointer-events: none; z-index: 5; }
-${B} .lw-image-problems .lw-item { position: absolute; padding: 1px; background-clip: content-box; }
-${B} .lw-image-problems .lw-btn { pointer-events: auto; }
+/* Studies that did not open */
 ${B} .lw-study-problem { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; background: var(--lw-surface-1); color: var(--lw-text-mid); font: 500 13px/19px var(--lw-font-ui); text-align: center; }
 ${B} .lw-study-problem h1 { color: var(--lw-text-high); font: 600 18px/24px var(--lw-font-ui); }
 ${B} .lw-study-problem p { max-width: 480px; }
@@ -443,35 +418,6 @@ ${B} .lw-study-missing { display: flex; flex-shrink: 0; align-items: center; jus
 ${B} .lw-notices { position: fixed; right: 16px; bottom: 36px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
 ${B} .lw-notice { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 10px 8px 10px 14px; background: var(--lw-surface-2); border: 1px solid var(--lw-line); border-left: 3px solid var(--lw-accent); border-radius: var(--lw-radius-lg); color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); pointer-events: auto; }
 ${B} .lw-notice[data-type='error'], ${B} .lw-notice[data-type='warning'] { border-left-color: var(--lw-warning); }
-${B} .lw-volume-notice { position: absolute; display: flex; align-items: flex-end; justify-content: center; padding: 8px 8px 64px; }
-${B} .lw-volume-notice > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; max-width: 100%; padding: 6px 10px; background: #000; border: 1px solid var(--lw-line); color: var(--lw-text-mid); font: 500 12px/17px var(--lw-font-ui); }
-${B} .lw-volume-notice > div > div { flex: 1 1 200px; }
-${B} .lw-volume-notice > [role='alert'] { border-color: var(--lw-warning); color: var(--lw-warning); font-size: 13px; }
-${B} .lw-item-id { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 6px 10px; border-bottom: 1px solid var(--lw-line); font-size: 12px; }
-${B} .lw-item-id strong { color: var(--lw-text-high); font-weight: 600; }
-${B} .lw-item-msg { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; padding: 16px; text-align: center; }
-${B} .lw-item-msg > div { max-width: 460px; }
-${B} .lw-item-msg > .lw-scan { width: 200px; }
-${B} .lw-item-msg-name { color: var(--lw-text-high); font: 600 17px/22px var(--lw-font-ui); }
-${B} .lw-item-msg-why { color: var(--lw-text-high); }
-${B} .lw-item-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-${B} .lw-item-bar, ${B} .lw-item-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; }
-${B} .lw-item-foot--ecg { max-height: 40%; overflow: auto; flex-shrink: 0; }
-${B} .lw-ecg-warning { color: var(--lw-warning); }
-${B} .lw-ecg-hidden { display: flex; flex-shrink: 0; gap: 1px; background: #000; }
-${B} .lw-ecg-hidden button { flex: 1; min-height: 28px; padding: 4px 10px; border: 0; background: var(--lw-warning); color: #000; font: 600 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
-${B} .lw-ecg-scroll, ${B} .lw-pdf-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
-${B} .lw-ecg-scroll:focus-visible, ${B} .lw-pdf-scroll:focus-visible { outline: 1px solid var(--lw-accent); outline-offset: -1px; }
-${B} .lw-ecg-scroll canvas { position: sticky; top: 0; left: 0; display: block; }
-${B} .lw-ecg-names { position: sticky; left: 0; pointer-events: none; }
-${B} .lw-ecg-name { position: absolute; left: 10px; right: 4px; transform: translateY(-50%); overflow-wrap: anywhere; color: var(--lw-text-high); font: 600 13px/15px var(--lw-font-ui); }
-${B} .lw-ecg-note { display: block; color: var(--lw-text-mid); font-weight: 500; }
-${B} .lw-pdf-scroll { padding: 8px 16px; }
-${B} .lw-pdf-page { position: relative; margin: 0 auto 12px; background: #fff; }
-${B} .lw-pdf-page canvas { width: 100%; height: 100%; display: block; }
-${B} .lw-pdf-page > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #1A1A1C; }
-${B} .lw-item-body video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
-${B} .lw-item-bar input[type='range'] { flex: 1; min-width: 80px; accent-color: var(--lw-accent); }
 
 /* Viewport prompt (overlays/ViewportPrompt) */
 ${B} .lw-vprompt-wrap { display: flex; justify-content: center; padding: 8px 12px; pointer-events: none; }
@@ -483,12 +429,6 @@ ${B} .lw-vprompt-msg { flex: 1 1 240px; min-width: 0; }
 ${B} .lw-vprompt-actions { display: flex; gap: 6px; margin-left: auto; }
 
 /* Preferences (settings/prefs.ts) */
-body.leniewer-no-corner-text [data-cy^='viewport-overlay-'] { visibility: hidden; }
-body.leniewer-no-corner-text [data-cy='viewport-pane'] { position: relative; }
-body.leniewer-no-corner-text [data-cy='viewport-pane']::after {
-  content: 'Corner text off'; position: absolute; left: 8px; bottom: 6px; z-index: 5;
-  font: 500 12px/1 var(--lw-font-ui); color: var(--lw-i-mid); pointer-events: none;
-}
 body.leniewer-compact-ribbon .lw-tool-label { display: none; }
 body.leniewer-compact-ribbon .lw-tool { height: 40px; min-width: 40px; }
 

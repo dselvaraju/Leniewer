@@ -1,5 +1,6 @@
 import { Enums } from '@cornerstonejs/core';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './fusion';
+import { prefs } from '../settings/prefs';
 import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
 /**
@@ -44,6 +45,8 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
     },
 
     leniewerCloseViewportMenu: () => viewportMenuStore.close(),
+
+    leniewerToggleCornerText: () => prefs.set({ cornerText: !prefs.get().cornerText }),
 
     /** Toggle MIP with a thick slab on the active volume (MPR) view. */
     leniewerToggleMip: ({ slabThickness = 20 } = {}) => {

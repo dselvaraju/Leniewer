@@ -1,39 +1,31 @@
 import React from 'react';
-import { RELATION_LABEL } from '../worklist/patientMatch';
+import { Icon } from '../ui';
+import { RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
 import { useStudyMatch } from './useStudyRelation';
 
-/**
- * Right-breast mammograms hang chest wall on the right of the pane, so the
- * top-right corner is over tissue: there the tag moves to the top-left, over air.
- */
-const isRightBreast = (ri: any) =>
-  ri?.Modality === 'MG' && String(ri?.ImageLaterality ?? ri?.Laterality ?? '').toUpperCase() === 'R';
+/** Said by shape as well as by colour. */
+export const RELATION_ICON: Record<StudyRelation, string> = {
+  current: 'current',
+  prior: 'prior',
+  newer: 'newer',
+  'same-day': 'same-day',
+  undated: 'undated',
+  unconfirmed: 'warning',
+  different: 'warning',
+  unknown: 'undated',
+};
 
 /**
- * Top-right viewport tag that says which study the viewport shows. Shown as
- * soon as anything but the study being read is open, so a comparison can never
- * be read the wrong way round.
+ * Says which study a pane shows. Shown as soon as anything but the study being
+ * read is open, so a comparison can never be read the wrong way round.
  */
 export function StudyTag({ instance, servicesManager }: { instance: any; servicesManager: any }) {
   const relation = useStudyMatch(servicesManager, instance)?.relation;
   if (!relation) return null;
   return (
     <span className="lw-vp-tag" data-relation={relation} data-cy="lw-viewport-study-tag">
+      <Icon name={RELATION_ICON[relation]} size={13} />
       {RELATION_LABEL[relation]}
     </span>
   );
 }
-
-const tag = ({ referenceInstance, servicesManager }) => <StudyTag instance={referenceInstance} servicesManager={servicesManager} />;
-
-export const studyTagItem = {
-  id: 'LeniewerStudyTag',
-  title: 'Current or prior study',
-  contentF: props => (isRightBreast(props.referenceInstance) ? null : tag(props)),
-};
-
-export const studyTagLeftItem = {
-  id: 'LeniewerStudyTagLeft',
-  title: 'Current or prior study',
-  contentF: props => (isRightBreast(props.referenceInstance) ? tag(props) : null),
-};
