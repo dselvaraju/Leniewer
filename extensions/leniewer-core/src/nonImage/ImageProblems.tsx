@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Enums, eventTarget } from '@cornerstonejs/core';
 import { markExplained } from '../errors/noticeText';
-import { Button, darkroomVars, PALETTES } from '../ui';
+import { Button, lwVars, PANE_PALETTE } from '../ui';
 import { gapText, imageProblem, VolumeCount, volumeState, volumeText } from './data/imageProblem';
 import { OpenProblem } from './data/problem';
 import { canDrawImages, noGraphics } from './graphics';
@@ -141,7 +141,7 @@ export function ImageProblems({ servicesManager }: { servicesManager: any }) {
   }, [servicesManager]);
 
   if (!notices.length) return null;
-  const theme = darkroomVars(PALETTES.reading) as React.CSSProperties;
+  const theme = lwVars(PANE_PALETTE) as React.CSSProperties;
   return (
     <div className="lw-image-problems">
       {notices.map(({ viewportId, box, instance, cover, counts, retry }) =>

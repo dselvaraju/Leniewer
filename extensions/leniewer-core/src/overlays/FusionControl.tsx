@@ -4,7 +4,7 @@ import { Enums as csEnums, eventTarget } from '@cornerstonejs/core';
 import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger, Tip } from '../ui';
 
 /**
- * Fusion control (Darkroom): on a fused view (for example PET over CT) a corner
+ * Fusion control: on a fused view (for example PET over CT) a corner
  * chip shows the overlay's modality and blend, "PT 50%". It opens a small
  * menu with an opacity slider and the overlay colour map. Replaces the
  * engine's colour-bar and opacity corner menus.

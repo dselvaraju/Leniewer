@@ -19,8 +19,8 @@ engine underneath, never the product the user sees.
 - Every screen uses the Leniewer layout (`extensions/leniewer-core/src/layout`) and the Darkroom UI kit
   (`extensions/leniewer-core/src/ui`: tokens, themes, icons, components, scan-line loading). Never
   import `@ohif/ui-next` or `@ohif/ui` in Leniewer code; `pnpm check:no-ohif` enforces it. New
-  screens follow the same patterns: identity banner always visible, neutral graphite surfaces, one
-  accent colour (Iris), keyboard-first.
+  screens follow the same patterns: identity always visible, the Tide theme (charcoal reading panels, teal worklist, one
+  mint accent) with Studio as its light version, nothing over the image, keyboard-first.
 - Features, workflows, intuitiveness and access are benchmarked against cleared commercial
   viewers, not against OHIF's defaults.
 - Never claim FDA clearance or CE marking until it is granted. The status bar's regulatory label

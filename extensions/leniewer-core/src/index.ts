@@ -1,6 +1,6 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
-import { installDarkroomAnnotationStyle } from './rendering/annotationStyle';
+import { installAnnotationStyle } from './rendering/annotationStyle';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { cache, Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
@@ -15,6 +15,7 @@ import { getPerfSnapshot, installPerfTelemetry, markStudyOpen } from './perf/per
 import { installVoiLutFunctionFix, wrapDicomwebLoaderForVoiLutFunction } from './rendering/voiLutFunctionFix';
 import getLayoutTemplateModule from './layout/LeniewerLayout';
 import { installLeniewerTheme, setLeniewerTheme } from './ui/theme';
+import type { ThemeName } from './ui/tokens';
 import { LoadingCount, LoadingScreen } from './ui/ScanLine';
 import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
@@ -81,7 +82,7 @@ const leniewerCoreExtension = {
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
-    installDarkroomAnnotationStyle(extensionManager);
+    installAnnotationStyle(extensionManager);
     stopDropDegenerate?.();
     stopDropDegenerate = installDropDegenerateMeasurements({ servicesManager, extensionManager });
     // Key images saved to the archive (KOS) by any workstation: read into the
@@ -154,13 +155,13 @@ const leniewerCoreExtension = {
    */
   getCustomizationModule: () => [
     {
-      // Applied everywhere, ahead of the engine's defaults: Darkroom's
+      // Applied everywhere, ahead of the engine's defaults: Leniewer's
       // scan-line loading states replace the engine's spinner on every screen.
       name: 'global',
       value: {
         'ui.loadingIndicatorProgress': LoadingScreen,
         'ui.loadingIndicatorTotalPercent': LoadingCount,
-        // Viewport prompts (save findings, load overlays) in the Darkroom kit.
+        // Viewport prompts (save findings, load overlays) in the Leniewer kit.
         'ui.notificationComponent': ViewportPrompt,
         ...LENIEWER_PROMPT_MESSAGES,
       },
@@ -281,8 +282,8 @@ const leniewerCoreExtension = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
       leniewerOpenExport: () => openExportDialog({ servicesManager, extensionManager }),
-      /** Room theme: 'reading' | 'clinic' | 'daylight'. */
-      leniewerSetTheme: ({ theme }: { theme: 'reading' | 'clinic' | 'daylight' }) => setLeniewerTheme(theme),
+      /** The look: 'tide' or 'studio'. */
+      leniewerSetTheme: ({ theme }: { theme: ThemeName }) => setLeniewerTheme(theme),
       ...viewing,
     };
     return {

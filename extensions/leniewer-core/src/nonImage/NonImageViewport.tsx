@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useViewportRef } from '@ohif/core';
-import { darkroomVars, PALETTES } from '../ui';
+import { lwVars, PANE_PALETTE } from '../ui';
 import { OpenProblem } from './data/problem';
 import { EcgView } from './EcgView';
 import { Content, disposeContent, markCannotShow, NonImageDisplaySet, openItem } from './item';
@@ -87,7 +87,7 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
     <div
       ref={el => el && viewportRef.register(el)}
       className="lw-item"
-      style={darkroomVars(PALETTES.reading) as React.CSSProperties}
+      style={lwVars(PANE_PALETTE) as React.CSSProperties}
       data-viewport-id={viewportId}
       data-cy="lw-item-viewport"
     >
@@ -107,7 +107,7 @@ export function identifiedReport(Component: any, servicesManager: any): React.Co
       // A report of measurements is shown on its images, which carry the corner text.
       if (!ds || ds.isImagingMeasurementReport) return <Component {...props} />;
       return (
-        <div className="lw-item" style={darkroomVars(PALETTES.reading) as React.CSSProperties} data-cy="lw-text-report">
+        <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-text-report">
           <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />
           <div className="min-h-0 flex-1">
             <Component {...props} />

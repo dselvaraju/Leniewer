@@ -1,119 +1,136 @@
 /**
- * Darkroom design tokens: Leniewer's own design language.
+ * Leniewer's design tokens. Two looks, chosen per workstation:
+ *  - tide:   charcoal reading panels, a teal worklist, one mint accent (default)
+ *  - studio: light panels for bright offices
  *
- * The image is the brightest thing on screen. Surfaces are graphite with zero
- * hue (they never tint grey-scale images), text is a warm off-white, and there
- * is one accent, Iris. Status colours carry clinical meaning only. See the
- * "Leniewer UI strategy" doc for the rationale.
- *
- * Three themes match the room the reader sits in:
- *  - reading:  dim reading room (default)
- *  - clinic:   brighter rooms, e.g. above 75 lux
- *  - daylight: worklist desks, referrers and mobile
- *
- * Viewports are always black, in every theme.
+ * Panes and the ground around panels are black in both. Values and measured
+ * contrast are in docs/features/focus-reading-screen.md, "Tokens".
  */
 
-export type ThemeName = 'reading' | 'clinic' | 'daylight';
+export type ThemeName = 'tide' | 'studio';
 
-export const THEME_NAMES: ThemeName[] = ['reading', 'clinic', 'daylight'];
+export const THEME_NAMES: ThemeName[] = ['tide', 'studio'];
 
 export const THEME_LABELS: Record<ThemeName, { label: string; hint: string }> = {
-  reading: { label: 'Reading room', hint: 'Dim room, darkest interface' },
-  clinic: { label: 'Clinic', hint: 'Brighter rooms' },
-  daylight: { label: 'Daylight', hint: 'Office desks, worklist, referrers' },
+  tide: { label: 'Tide', hint: 'Dark panels, for reading' },
+  studio: { label: 'Studio', hint: 'Light panels, for bright offices' },
 };
 
-type Palette = {
-  viewport: string;
-  surface1: string;
-  surface2: string;
-  surface3: string;
+/** What a workstation or a site chose before the two looks. */
+const EARLIER: Record<string, ThemeName> = { reading: 'tide', clinic: 'tide', daylight: 'studio' };
+
+export const themeFrom = (saved: unknown): ThemeName | undefined =>
+  THEME_NAMES.includes(saved as ThemeName) ? (saved as ThemeName) : EARLIER[String(saved)];
+
+export type Palette = {
+  surface1: string; // panel
+  surface2: string; // item on a panel
+  surface3: string; // raised, hover
+  /** Hairline between things; decoration only. */
   line: string;
+  /** The same line without transparency, for the engine's own variables. */
+  lineSolid: string;
+  /** Edge of fields and outline buttons: 3:1 on every surface. */
+  control: string;
   textHigh: string;
   textMid: string;
-  textLow: string;
-  iris: string;
-  irisInk: string; // text on a filled Iris surface
+  accent: string;
+  accentInk: string; // text on a filled accent surface
   critical: string;
   warning: string;
   ok: string;
   prior: string;
 };
 
+/** Panels of the reading screen. */
 export const PALETTES: Record<ThemeName, Palette> = {
-  reading: {
-    viewport: '#000000',
-    surface1: '#0B0B0C',
-    surface2: '#131314',
-    surface3: '#1C1C1E',
-    line: '#262628',
-    textHigh: '#E4E2DC',
-    textMid: '#9E9C96',
-    textLow: '#67655F',
-    iris: '#A08CFF',
-    irisInk: '#14112A',
-    critical: '#E5484D',
-    warning: '#E8A23A',
-    ok: '#4CB782',
-    prior: '#C8B48A',
+  tide: {
+    surface1: '#131718',
+    surface2: '#1C2122',
+    surface3: '#282E2F',
+    line: 'rgb(230 240 240 / .10)',
+    lineSolid: '#2A3031',
+    control: '#7C8889',
+    textHigh: '#EEF1F1',
+    textMid: '#A9B2B3',
+    accent: '#8FF0D2',
+    accentInk: '#06302B',
+    critical: '#FFA08A',
+    warning: '#FFC46B',
+    ok: '#8FF0D2',
+    prior: '#AFC8FF',
   },
-  clinic: {
-    viewport: '#000000',
-    surface1: '#151517',
-    surface2: '#1D1D20',
-    surface3: '#26262A',
-    line: '#333337',
-    textHigh: '#ECEAE4',
-    textMid: '#A9A7A1',
-    textLow: '#75736D',
-    iris: '#A99AFF',
-    irisInk: '#14112A',
-    critical: '#E5484D',
-    warning: '#E8A23A',
-    ok: '#4CB782',
-    prior: '#C8B48A',
-  },
-  daylight: {
-    viewport: '#000000',
-    surface1: '#F6F5F2',
+  studio: {
+    surface1: '#F3F5F8',
     surface2: '#FFFFFF',
-    surface3: '#EDECE8',
-    line: '#DAD8D2',
-    textHigh: '#1A1A1C',
-    textMid: '#5C5A55',
-    textLow: '#8C8A84',
-    iris: '#5B45D6',
-    irisInk: '#FFFFFF',
-    critical: '#C9252C',
-    warning: '#A86A00',
-    ok: '#18794E',
-    prior: '#7A6634',
+    surface3: '#E5E8EE',
+    line: 'rgb(16 20 40 / .12)',
+    lineSolid: '#D8DBE1',
+    control: '#737A8C',
+    textHigh: '#11131A',
+    textMid: '#4F5464',
+    accent: '#2743F5',
+    accentInk: '#FFFFFF',
+    critical: '#B3202C',
+    warning: '#7A4A00',
+    ok: '#0A6B42',
+    prior: '#4B3F8F',
   },
 };
 
-/** Annotation colours, tuned for visibility on grey-scale; the same in every theme. */
-export const ANNOTATION = {
-  measurement: '#F2D16B',
-  selected: '#A08CFF',
-  ai: '#E8A23A',
+/** Tide away from images: the worklist and opening local files. */
+export const TIDE_WORKLIST: Palette = {
+  ...PALETTES.tide,
+  surface1: '#0A2329',
+  surface2: '#0F3038',
+  surface3: '#1B4852',
+  line: 'rgb(190 240 232 / .12)',
+  lineSolid: '#1F3C40',
+  control: '#7FA5A6',
+  textHigh: '#F0FAF7',
+  textMid: '#A4C6C4',
+  critical: '#FFB3A1',
+  prior: '#BDD1FF',
 };
 
-export const FONT_UI = "'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif";
-export const FONT_MONO = "'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, monospace";
+/** Colours on images and on the black around them. The accent alone follows the look. */
+export const ON_IMAGE = {
+  text: '#EEF1F1',
+  textMid: '#B9C1C2',
+  tagGround: '#0B0D0E',
+  edge: '#2A3031',
+  prior: '#AFC8FF',
+  warning: '#FFC46B',
+  finding: '#FFD166',
+  keyImage: '#FFFFFF',
+  railTrack: '#5F6869',
+  railLoaded: '#C2CACB',
+  accent: { tide: '#8FF0D2', studio: '#8FA3FF' } as Record<ThemeName, string>,
+};
 
-/** Type scale (px): size / line height / weight. */
-export const TYPE = {
-  display: [22, 28, 600],
-  patient: [17, 22, 600],
-  heading: [14, 20, 600],
-  body: [13, 18, 400],
-  label: [12, 16, 500],
-  caption: [11, 14, 400],
-  overlay: [12, 15, 400],
-} as const;
+/** For anything drawn inside a pane (messages, ECG, documents): the dark palette on black. */
+export const PANE_PALETTE: Palette = {
+  ...PALETTES.tide,
+  textHigh: ON_IMAGE.text,
+  textMid: ON_IMAGE.textMid,
+};
 
-export const MOTION = { panelMs: 120, easing: 'cubic-bezier(0.2, 0, 0, 1)' };
+/** One colour per plane, in the crosshair and in the pane's own name. */
+export const PLANE_COLOURS = { axial: '#8FF0D2', coronal: '#AFC8FF', sagittal: '#FFB3DC' };
+
+/** Measurement colours on images, the same in both looks. */
+export const ANNOTATION = { measurement: ON_IMAGE.finding, selected: '#FFFFFF' };
+
+/** After the look's own face: the reader's system draws any script it lacks. */
+const FALLBACK = "'Segoe UI', 'Yu Gothic UI', 'Microsoft YaHei', 'Malgun Gothic', 'Noto Sans', system-ui, sans-serif";
+export const FONT_UI: Record<ThemeName, string> = {
+  tide: `'Manrope Variable', ${FALLBACK}`,
+  studio: `'Onest Variable', ${FALLBACK}`,
+};
+/** IDs, corner text and values: 0 and O, 1, l and I differ. */
+export const FONT_ID = `'Atkinson Hyperlegible Next', ${FALLBACK}`;
+
+export const MOTION = { panelMs: 140, easing: 'ease-out' };
 
 /** '#RRGGBB' to the 'H S% L%' triplet the engine's HSL variables expect. */
 export function hexToHslTriplet(hex: string): string {
@@ -138,42 +155,56 @@ export function hexToHslTriplet(hex: string): string {
   return `${f(h)} ${f(s * 100)}% ${f(l * 100)}%`;
 }
 
-/** Darkroom variables (--lw-*) for one theme. */
-export function darkroomVars(p: Palette): Record<string, string> {
+/** Leniewer's variables (--lw-*) for one palette. */
+export function lwVars(p: Palette): Record<string, string> {
   return {
-    '--lw-viewport': p.viewport,
     '--lw-surface-1': p.surface1,
     '--lw-surface-2': p.surface2,
     '--lw-surface-3': p.surface3,
     '--lw-line': p.line,
+    '--lw-control': p.control,
     '--lw-text-high': p.textHigh,
     '--lw-text-mid': p.textMid,
-    '--lw-text-low': p.textLow,
-    '--lw-iris': p.iris,
-    '--lw-iris-ink': p.irisInk,
-    '--lw-iris-soft': `color-mix(in srgb, ${p.iris} 14%, transparent)`,
+    '--lw-accent': p.accent,
+    '--lw-accent-ink': p.accentInk,
+    '--lw-accent-soft': `color-mix(in srgb, ${p.accent} 14%, ${p.surface2})`,
     '--lw-critical': p.critical,
     '--lw-warning': p.warning,
     '--lw-ok': p.ok,
     '--lw-prior': p.prior,
-    '--lw-font-ui': FONT_UI,
-    '--lw-font-mono': FONT_MONO,
-    '--lw-radius': '6px',
-    '--lw-radius-lg': '8px',
-    '--lw-motion': `${MOTION.panelMs}ms ${MOTION.easing}`,
   };
 }
 
-/**
- * The engine's own variables, pointed at Darkroom, so any engine component that
- * is still on screen picks up Darkroom surfaces and Iris instead of its own
- * blues and cyan. These go away screen by screen as Leniewer components replace
- * the engine's.
- */
+/** The same in both looks, or following only the look. */
+export function lookVars(theme: ThemeName): Record<string, string> {
+  return {
+    '--lw-font-ui': FONT_UI[theme],
+    '--lw-font-id': FONT_ID,
+    '--lw-radius': '11px',
+    '--lw-radius-lg': '14px',
+    '--lw-radius-card': '18px',
+    '--lw-motion': `${MOTION.panelMs}ms ${MOTION.easing}`,
+    '--lw-chip': '#FFC46B',
+    '--lw-chip-ink': '#2A1800',
+    '--lw-i-accent': ON_IMAGE.accent[theme],
+    '--lw-i-text': ON_IMAGE.text,
+    '--lw-i-mid': ON_IMAGE.textMid,
+    '--lw-i-tag': ON_IMAGE.tagGround,
+    '--lw-i-edge': ON_IMAGE.edge,
+    '--lw-i-prior': ON_IMAGE.prior,
+    '--lw-i-warning': ON_IMAGE.warning,
+    '--lw-i-finding': ON_IMAGE.finding,
+    '--lw-i-key': ON_IMAGE.keyImage,
+    '--lw-i-track': ON_IMAGE.railTrack,
+    '--lw-i-loaded': ON_IMAGE.railLoaded,
+  };
+}
+
+/** The engine's own variables, pointed at Leniewer's palette, for any part of it still on screen. */
 export function engineVars(p: Palette): Record<string, string> {
   const t = hexToHslTriplet;
   return {
-    '--highlight': t(p.iris),
+    '--highlight': t(p.accent),
     '--neutral': t(p.textMid),
     '--neutral-light': t(p.textHigh),
     '--neutral-dark': t(p.surface3),
@@ -183,8 +214,8 @@ export function engineVars(p: Palette): Record<string, string> {
     '--card-foreground': t(p.textHigh),
     '--popover': t(p.surface3),
     '--popover-foreground': t(p.textHigh),
-    '--primary': t(p.iris),
-    '--primary-foreground': t(p.irisInk),
+    '--primary': t(p.accent),
+    '--primary-foreground': t(p.accentInk),
     '--secondary': t(p.surface3),
     '--secondary-foreground': t(p.textHigh),
     '--muted': t(p.surface3),
@@ -192,10 +223,10 @@ export function engineVars(p: Palette): Record<string, string> {
     '--accent': t(p.surface3),
     '--accent-foreground': t(p.textHigh),
     '--destructive': t(p.critical),
-    '--destructive-foreground': '0 0% 100%',
-    '--border': t(p.line),
-    '--input': t(p.line),
-    '--ring': t(p.iris),
-    '--radius': '0.375rem',
+    '--destructive-foreground': t(p.surface1),
+    '--border': t(p.lineSolid),
+    '--input': t(p.lineSolid),
+    '--ring': t(p.accent),
+    '--radius': '0.6875rem',
   };
 }

@@ -1,14 +1,16 @@
 import React from 'react';
 
 /**
- * Leniewer icon set (Darkroom). 20 px grid, 1.5 px stroke, square ends,
- * outlined at rest; the active state is shown by colour, not by a new shape.
+ * Leniewer icon set. 20 px grid, 1.5 px stroke, round ends, outlined at rest;
+ * the active state is shown by colour, not by a new shape.
  *
  * Imaging tools are drawn for Leniewer. Names follow our own vocabulary; the
  * engine's tool definitions refer to icons by its names, so ENGINE_NAMES maps
  * those onto ours. Every glyph used anywhere in Leniewer must come from here.
  */
 const g = (...children: React.ReactNode[]) => <>{children.map((c, i) => <React.Fragment key={i}>{c}</React.Fragment>)}</>;
+/** Drawn on a 24 px grid, at the same line weight. */
+const g24 = (...children: React.ReactNode[]) => <g transform="scale(.8333)" strokeWidth={1.8}>{g(...children)}</g>;
 const P = (d: string, extra: React.SVGProps<SVGPathElement> = {}) => <path d={d} {...extra} />;
 const dot = (cx: number, cy: number, r = 1.25) => <circle cx={cx} cy={cy} r={r} fill="currentColor" stroke="none" />;
 
@@ -77,13 +79,33 @@ const GLYPHS: Record<string, React.ReactNode> = {
   'panel-left': g(<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1" />, P('M7.5 3.75v12.5')),
   'panel-right': g(<rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1" />, P('M12.5 3.75v12.5')),
   findings: g(P('M4 4.5h12M4 10h12M4 15.5h7'), dot(16, 15.5, 1.25)),
-  star: g(P('M10 2.75l2.1 4.3 4.65.65-3.37 3.3.8 4.65L10 13.45l-4.18 2.2.8-4.65-3.37-3.3 4.65-.65z', { strokeLinejoin: 'round' })),
   target: g(<circle cx="10" cy="10" r="6" />, P('M10 2v4M10 14v4M2 10h4M14 10h4')),
-  // Room light (theme)
-  room: g(<rect x="2.75" y="4" width="14.5" height="9.5" rx="1" />, P('M7 16.5h6M10 13.5v3'), P('M6 8.75h8', { strokeOpacity: 0.6 })),
-  moon: g(P('M15.5 12.25A6.5 6.5 0 0 1 7.75 4.5a6.5 6.5 0 1 0 7.75 7.75z')),
-  sun: g(<circle cx="10" cy="10" r="3.25" />, P('M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4')),
-  lamp: g(P('M6 3.5h8l2 6H4z'), P('M10 9.5v6M6.5 16.5h7')),
+  // The dock and the reading screen. Shapes from Lucide (ISC, see THIRD_PARTY_NOTICES), on its 24 px grid.
+  'g-window': g24(<circle cx="12" cy="12" r="10" />, P('M12 18a6 6 0 0 0 0-12z')),
+  'g-measure': g24(P('M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z'), P('m14.5 12.5 2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2')),
+  'g-region': g24(<circle cx="12" cy="12" r="1" />, <circle cx="12" cy="12" r="10" />),
+  'g-mark': g24(P('M13 21h8M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z')),
+  'g-planes': g24(P('m15.194 13.707 3.814 1.86-1.86 3.814M16.472 7.528A5 10 0 1 0 13 21.798M21.798 11A10 5 0 1 0 19 15.57')),
+  'g-3d': g24(P('M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16ZM3.3 7l8.7 5 8.7-5M12 22V12')),
+  'g-compare': g24(<rect width="18" height="18" x="3" y="3" rx="2" />, P('M12 3v18')),
+  star: g24(P('M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z')),
+  look: g24(P('M12 2v2M14.837 16.385a6 6 0 1 1-7.223-7.222c.624-.147.97.66.715 1.248a4 4 0 0 0 5.26 5.259c.589-.255 1.396.09 1.248.715M16 12a4 4 0 0 0-4-4M19 5l-1.256 1.256M20 12h2')),
+  options: g24(P('M14 17H5M19 7h-9'), <circle cx="17" cy="17" r="3" />, <circle cx="7" cy="7" r="3" />),
+  warning: g24(P('m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01')),
+  current: g24(<circle cx="12" cy="12" r="1" />, <circle cx="12" cy="12" r="10" />),
+  prior: g24(P('M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2')),
+  newer: g24(P('M5 12h14M12 5l7 7-7 7')),
+  'same-day': g24(P('M5 9h14M5 15h14')),
+  undated: g24(<circle cx="12" cy="12" r="10" />, P('M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01')),
+  'image-off': g24(P('M2 2l20 20M10.41 10.41a2 2 0 1 1-2.83-2.83M13.5 13.5L6 21M18 12l3 3M3.59 3.59A2 2 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59M21 15V5a2 2 0 0 0-2-2H9')),
+  document: g24(P('M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M10 9H8M16 13H8M16 17H8')),
+  focus: g24(<circle cx="12" cy="12" r="3" />, P('M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2')),
+  play: g24(P('M6 3l14 9-14 9z')),
+  pause: g24(P('M7 4h3v16H7zM14 4h3v16h-3z')),
+  fit: g24(P('M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3')),
+  'rotate-left': g(<rect x="8" y="8" width="9" height="9" rx="1" />, P('M12 3.5H8.5a5 5 0 0 0-5 5V11'), P('M5.5 9.25L3.5 11.25l-2-2')),
+  'flip-down': g(P('M2.5 10h15', { strokeDasharray: '2 2' }), P('M5 7.5L15 3v4.5zM5 12.5L15 17v-4.5z')),
+  text: g24(P('M4 7V4h16v3M9 20h6M12 4v16')),
   // Fallback: a neutral square, never the engine's glyph.
   unknown: g(<rect x="4.5" y="4.5" width="11" height="11" rx="1" strokeDasharray="2 2" />),
 };
@@ -126,6 +148,7 @@ const ENGINE_NAMES: Record<string, string> = {
   'toggle-dicom-overlay': 'overlays',
   'tool-more-menu': 'more',
   'leniewer-key-image': 'star',
+  'leniewer-report': 'document',
 };
 
 export function hasIcon(name: string) {
@@ -148,8 +171,8 @@ export function Icon({
       fill="none"
       stroke="currentColor"
       strokeWidth={1.5}
-      strokeLinecap="square"
-      strokeLinejoin="miter"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       className={['lw-icon', className].filter(Boolean).join(' ')}
       data-icon={ENGINE_NAMES[name] ?? name}
       aria-hidden={title ? undefined : true}

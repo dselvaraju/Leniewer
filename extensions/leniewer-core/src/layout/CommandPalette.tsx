@@ -6,7 +6,7 @@ import { EDITS, isNonImageViewport, toolApplies } from '../nonImage/active';
 import { openSettings } from '../settings/SettingsMenu';
 
 /**
- * Command palette (Darkroom): Ctrl K (⌘K on a Mac) opens a search over every
+ * Command palette: Ctrl K (⌘K on a Mac) opens a search over every
  * tool, view, layout and setting, so nothing is more than a few keystrokes
  * away. Arrow keys move, Enter runs, Esc closes.
  */
@@ -79,10 +79,10 @@ function useActions({ servicesManager, commandsManager, extras }): Action[] {
     for (const name of THEME_NAMES) {
       list.push({
         id: `theme:${name}`,
-        group: 'Room light',
+        group: 'Look',
         label: THEME_LABELS[name].label,
-        icon: name === 'daylight' ? 'sun' : name === 'clinic' ? 'lamp' : 'moon',
-        keywords: 'theme room light brightness dark',
+        icon: 'look',
+        keywords: 'theme look room light brightness dark reading daylight',
         run: () => setLeniewerTheme(name),
       });
     }

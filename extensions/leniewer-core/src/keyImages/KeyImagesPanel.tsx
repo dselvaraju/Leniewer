@@ -2,7 +2,6 @@ import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Icon, Kbd, Tip } from '../ui';
 import { keyImageStore } from './keyImageStore';
-import { KEY_COLOR } from './KeyImageBadge';
 import { keyImageSync } from './keyImageSync';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { matchOf, useOpenStudies } from '../overlays/useStudyRelation';
@@ -69,7 +68,7 @@ export function KeyImagesPanel() {
                 onClick={() => commandsManager.run('leniewerShowKeyImage', { imageId: k.imageId })}
                 className="lw-finding-main"
               >
-                <span style={{ color: KEY_COLOR, display: 'inline-flex' }}>
+                <span className="lw-key-mark">
                   <Icon name="star" size={16} />
                 </span>
                 <span className="lw-finding-text">

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Icon, ScanLine } from '../ui';
+import { Button, Icon, ScanLine, wearWorklistLook } from '../ui';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -185,6 +185,7 @@ export function LocalImportControls() {
 
 /** `/local`: a Leniewer page for opening local files (replaces the engine's stock page). */
 export function LocalImportPage() {
+  useEffect(wearWorklistLook, []);
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
   const { state, importFiles, clearError } = useLocalImport();

@@ -8,7 +8,7 @@ import { arrangeAfresh, fillEmptySlots } from '../hangingProtocols/hangStudies';
 import { matchRecords, recordsOf, StudyRelation } from '../worklist/patientMatch';
 import { searchStudies, WorklistStudy } from '../worklist/archiveSearch';
 import { addressStudyUids as studiesAsked, currentStudyUid, openStudy, useOpenStudies } from '../overlays/useStudyRelation';
-import { Button, Icon } from '../ui';
+import { Button, Icon, wearWorklistLook } from '../ui';
 import { retryStudy, studyOutcome, useStudyLoads } from './studyLoad';
 
 const { formatDate } = utils;
@@ -208,6 +208,7 @@ export function MissingStudies({ extensionManager, servicesManager }: { extensio
 
 /** Where the engine goes when the archive does not confirm that a study exists. */
 export function StudyNotFoundPage({ extensionManager }: any) {
+  useEffect(wearWorklistLook, []);
   const navigate = useNavigate();
   const [appConfig] = useAppConfig();
   // The engine comes here without a reason, so the archive is asked once more.

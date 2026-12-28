@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSystem, hotkeys as hotkeysModule } from '@ohif/core';
-import { Button, Select, Switch, THEME_LABELS, THEME_NAMES, ThemeName, getLeniewerTheme, setLeniewerTheme } from '../ui';
+import { Button, Select, Switch, THEME_LABELS, THEME_NAMES, ThemeName, getLeniewerTheme, setLeniewerTheme, themeFrom } from '../ui';
 import { ShortcutField } from './ShortcutField';
 import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
@@ -113,7 +113,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   // Reset only the draft; nothing changes until Save.
   const reset = () => {
     setDraft(prefs.defaults());
-    setRoom(((window as any).config?.leniewer?.theme as ThemeName) ?? 'reading');
+    setRoom(themeFrom((window as any).config?.leniewer?.theme) ?? 'tide');
     const defaults = {};
     (hotkeysManager.hotkeyDefaults ?? []).forEach(def => {
       defaults[hotkeysManager.generateHash(def)] = def;
@@ -143,13 +143,13 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
         <div className="lw-settings-body">
           {tab === 'general' && (
             <>
-              <Section title="Room light">
-                <Row label="Interface brightness" hint="Images always stay on black. Remembered on this workstation.">
+              <Section title="Look">
+                <Row label="Interface look" hint="Tide is dark, for reading. Studio is light, for bright offices. Images always stay on black.">
                   <Select
                     value={room}
                     onValueChange={v => setRoom(v as ThemeName)}
                     options={THEME_NAMES.map(n => ({ value: n, label: THEME_LABELS[n].label }))}
-                    aria-label="Room light"
+                    aria-label="Look"
                     data-cy="settings-room-light"
                   />
                 </Row>

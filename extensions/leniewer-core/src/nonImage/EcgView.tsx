@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Icon, PALETTES, Select } from '../ui';
+import { Icon, PANE_PALETTE, Select } from '../ui';
 import type { EcgGroup } from './data/ecg';
 import { ecgGutter, EcgLayout, hiddenLeads, LARGE, layoutEcg, SMALL, timeToX, valueToY } from './data/ecgLayout';
 import { OpenProblem } from './data/problem';
@@ -7,7 +7,7 @@ import { MessageState } from './MessageState';
 import { keepNavigationKeys } from './scrollKeys';
 
 /** Viewports are black in every theme, so the dark palette applies in all of them. */
-const INK = PALETTES.reading;
+const INK = PANE_PALETTE;
 
 function verticalLines(ctx: CanvasRenderingContext2D, from: number, to: number, step: number, x0: number, h: number) {
   ctx.beginPath();
@@ -33,7 +33,7 @@ function draw(
   canvas.height = Math.round(size.h * dpr);
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = INK.viewport;
+  ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, size.w, size.h);
   const traceW = Math.min(size.w - gutter, layout.width - scroll.x);
   const bottom = Math.min(size.h, layout.height - scroll.y);
@@ -45,8 +45,8 @@ function draw(
   const large = layout.box * LARGE;
   ctx.lineWidth = 1;
   for (const [step, colour] of [
-    [layout.box, INK.line],
-    [large, INK.textLow],
+    [layout.box, '#2A3031'],
+    [large, '#5F6869'],
   ] as const) {
     ctx.strokeStyle = colour;
     ctx.globalAlpha = step === large ? 0.6 : 1;

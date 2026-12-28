@@ -5,7 +5,7 @@ import * as RadixDialog from '@radix-ui/react-dialog';
 import { Icon } from './icons';
 
 /**
- * Leniewer's own interface components (Darkroom). Headless Radix primitives
+ * Leniewer's own interface components. Headless Radix primitives
  * for behaviour and accessibility, our own styles (lw-* classes in
  * componentCss.ts) for every pixel. Leniewer code uses these, never the
  * engine's component library.

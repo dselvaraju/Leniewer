@@ -4,7 +4,7 @@ import { Icon, Tip } from '../ui';
 import { needsCheck, RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
 
 /**
- * Inspector (Darkroom): the right-hand column. Findings first: every
+ * Inspector: the right-hand column. Findings first: every
  * measurement and annotation on the open studies, grouped by series, with its
  * value in mono. Click jumps the active viewport to it; the eye hides it; the
  * bin deletes it. Panels contributed by Leniewer extensions (for example key

@@ -3,7 +3,7 @@
  * installed-app manifest and window title. The engine's app shell ships its
  * own; we replace them at start-up from code, so nothing under ohif/ changes.
  */
-const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#131314"/><rect x="11" y="11" width="42" height="42" rx="10" fill="none" stroke="#E4E2DC" stroke-width="3.2"/><path d="M23 20v24h18" fill="none" stroke="#E4E2DC" stroke-width="4"/><path d="M16 32h32" stroke="#A08CFF" stroke-width="3.2"/></svg>`;
+const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#131718"/><rect x="11" y="11" width="42" height="42" rx="10" fill="none" stroke="#EEF1F1" stroke-width="3.2"/><path d="M23 20v24h18" fill="none" stroke="#EEF1F1" stroke-width="4"/><path d="M16 32h32" stroke="#8FF0D2" stroke-width="3.2"/></svg>`;
 
 export const LENIEWER_ICON_URL = `data:image/svg+xml,${encodeURIComponent(ICON_SVG)}`;
 
@@ -30,8 +30,8 @@ export function installLeniewerAppShell() {
     description: 'Leniewer medical image viewer',
     display: 'standalone',
     start_url: `${window.location.origin}${(window as any).PUBLIC_URL ?? '/'}`,
-    background_color: '#0B0B0C',
-    theme_color: '#131314',
+    background_color: '#000000',
+    theme_color: '#131718',
     icons: [{ src: LENIEWER_ICON_URL, sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
   };
   try {
@@ -48,6 +48,6 @@ export function installLeniewerAppShell() {
       meta.name = name;
       document.head.appendChild(meta);
     }
-    meta.content = name === 'theme-color' ? '#131314' : 'Leniewer';
+    meta.content = name === 'theme-color' ? '#131718' : 'Leniewer';
   }
 }

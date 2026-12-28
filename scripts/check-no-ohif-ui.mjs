@@ -5,9 +5,9 @@
  * Fails when Leniewer code (extensions/, modes/) imports the engine's UI
  * component libraries (@ohif/ui-next, @ohif/ui) for anything visible: icons,
  * buttons, menus, dialogs, loading indicators. Leniewer components live in
- * extensions/leniewer-core/src/ui (the Darkroom UI kit).
+ * extensions/leniewer-core/src/ui (the Leniewer UI kit).
  *
- * There are no exceptions: since Darkroom phase 2 the reading layout, series
+ * There are no exceptions: the reading layout, series
  * tray, inspector, layout picker, dialogs and menus are all Leniewer's own.
  * ALLOWED stays as the one place to record a reviewed, temporary exception.
  *

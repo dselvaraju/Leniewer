@@ -18,9 +18,9 @@ window.config = {
     worklist: true,
     // 'today' | '3d' | '7d' | '30d' | 'all'. Production sites usually want 'today'.
     worklistDefaultRange: 'all',
-    // Darkroom room theme for workstations that haven't picked one:
-    // 'reading' (dim reading room), 'clinic' (brighter rooms) or 'daylight'.
-    theme: 'reading',
+    // The look for workstations that haven't picked one: 'tide' (dark) or
+    // 'studio' (light, for bright offices).
+    theme: 'tide',
   },
   whiteLabeling: {
     // Leniewer mark (frame, L, scan line) and name; used by any engine screen
@@ -35,7 +35,7 @@ window.config = {
           { width: 22, height: 22, viewBox: '0 0 22 22', 'aria-hidden': true },
           h('rect', { x: 1.5, y: 1.5, width: 19, height: 19, rx: 5, fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }),
           h('path', { d: 'M7 6v10h8', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75 }),
-          h('path', { d: 'M4 11h14', stroke: 'var(--lw-iris)', strokeWidth: 1.5 })
+          h('path', { d: 'M4 11h14', stroke: 'var(--lw-accent)', strokeWidth: 1.5 })
         ),
         h('span', { className: 'text-[15px] font-semibold' }, 'Leniewer')
       );

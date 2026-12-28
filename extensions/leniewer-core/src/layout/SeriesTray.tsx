@@ -13,7 +13,7 @@ import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relati
 const { formatDate } = utils;
 
 /**
- * Series tray (Darkroom): the studies in view, newest current on top, priors
+ * Series tray: the studies in view, newest current on top, priors
  * marked in the Prior colour, every series as a thumbnail with its own load
  * line. One click shows a series in the active viewport; drag drops it on any
  * viewport. Other studies with the same ID are listed below and load on
@@ -243,7 +243,7 @@ function SeriesThumb({
         )}
         {!compact && strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
         {series.imageIds.length > 0 && loaded < 1 && (
-          <ScanLine className="lw-thumb-load" progress={loaded * 100} tone={isPrior ? 'prior' : 'iris'} label="Series loading" />
+          <ScanLine className="lw-thumb-load" progress={loaded * 100} tone={isPrior ? 'prior' : 'accent'} label="Series loading" />
         )}
       </button>
     </Tip>

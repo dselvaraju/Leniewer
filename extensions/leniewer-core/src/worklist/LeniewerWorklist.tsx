@@ -3,7 +3,7 @@ import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, R
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
-import { Button, Dialog, Icon, RoomLightMenu, ScanLine, Tip } from '../ui';
+import { Button, Dialog, Icon, LookSwitch, ScanLine, Tip, wearWorklistLook } from '../ui';
 import { SettingsMenu } from '../settings/SettingsMenu';
 import { SavedList, deleteList, markOpened, saveList, useOpened, useSavedLists } from './worklistStores';
 import { useAppConfig } from '@state';
@@ -210,6 +210,8 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     setModalities(ms => (ms.includes(m) ? ms.filter(x => x !== m) : [...ms, m]));
   };
 
+  useEffect(wearWorklistLook, []);
+
   const builtIn = [
     { id: 'all', label: 'All studies', count: undefined as number | undefined, apply: () => applyList(null) },
   ];
@@ -240,7 +242,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           <Tip content="Refresh the worklist">
             <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
           </Tip>
-          <RoomLightMenu />
+          <LookSwitch />
           <SettingsMenu />
         </div>
       </header>

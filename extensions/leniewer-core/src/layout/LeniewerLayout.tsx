@@ -10,7 +10,7 @@ import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
 import { ToolPalette } from '../toolbar/ToolPalette';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
-import { Button, Icon, LoadingScreen, RoomLightMenu, Tip } from '../ui';
+import { Button, Icon, LoadingScreen, LookSwitch, Tip } from '../ui';
 import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
@@ -128,7 +128,7 @@ function UndoRedo({ servicesManager, commandsManager }) {
  *   │ series tray │               viewport grid                  │ inspector (findings) │
  *   └ data source · load progress · timings ................... regulatory label ┘
  *
- * Every piece is Leniewer's own (Darkroom): no engine panels, strips or modals.
+ * Every piece is Leniewer's own: no engine panels, strips or modals.
  */
 function LeniewerLayout({
   extensionManager,
@@ -245,7 +245,7 @@ function LeniewerLayout({
             onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
           />
         </Tip>
-        <RoomLightMenu />
+        <LookSwitch />
         <SettingsMenu />
       </header>
 

@@ -11,7 +11,7 @@ const COMMON: { rows: number; cols: number; label: string }[] = [
 ];
 
 /**
- * Viewport layout (Darkroom): hover the grid to size it, click to apply, or
+ * Viewport layout: hover the grid to size it, click to apply, or
  * pick a common layout by name. Replaces the engine's layout selector.
  */
 export function LayoutPicker() {

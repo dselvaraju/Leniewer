@@ -4,7 +4,7 @@ import { segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { Icon, Tip } from '../ui';
 
 /**
- * Derived-series badge (Darkroom): the viewport corner control for
+ * Derived-series badge: the viewport corner control for
  * segmentations, RT structure sets and structured reports. It replaces the
  * engine's load badge and navigation arrows with one Leniewer chip:
  *
