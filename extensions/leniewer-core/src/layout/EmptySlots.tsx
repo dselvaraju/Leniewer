@@ -1,25 +1,36 @@
 import React, { useEffect, useState } from 'react';
+import { currentStudyUid, matchOf, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
+import { emptySlotText, matchRecords, recordsOf } from '../worklist/patientMatch';
+import { useSameIdStudies } from '../worklist/sameIdStudies';
 
 /**
  * Labels for hanging-protocol slots that no series filled, the way cleared
- * workstations do ("No R CC", "No prior L MLO"), so an empty pane reads as a
- * missing view rather than a viewer fault. Drawn over the viewport grid;
+ * workstations do ("No R CC", "No prior L MLO", "No prior found"), so an empty pane reads as a
+ * missing view or study rather than a viewer fault. Drawn over the viewport grid;
  * pointer events pass through so a series can still be dropped there.
  */
 const VIEW = /^([RL])(CC|MLO|ML|LM|XCCL|SPOT)?(Prior)?$/;
 
-export function slotLabel(selectorId?: string): string {
-  if (!selectorId) return 'No matching series';
-  const m = selectorId.match(VIEW);
-  if (m && m[2]) return `No ${m[3] ? 'prior ' : ''}${m[1]} ${m[2]}`;
-  if (/prior$/i.test(selectorId)) return 'No prior for comparison';
-  return 'No matching series';
+/** The words for a slot of the study being read, or undefined for a comparison slot. */
+export function currentSlotLabel(selectorId: string | undefined, currentOpen: boolean): string | undefined {
+  if (/prior(DisplaySetId)?$/i.test(selectorId ?? '')) return undefined;
+  if (!currentOpen) return 'Current study not loaded';
+  const m = selectorId?.match(VIEW);
+  return m?.[2] ? `No ${m[1]} ${m[2]}` : 'No matching series';
 }
 
-type Slot = { id: string; x: number; y: number; w: number; h: number; label: string };
+/** "R CC" for a mammogram slot. */
+const viewOf = (selectorId?: string) => {
+  const m = selectorId?.match(VIEW);
+  return m?.[2] ? `${m[1]} ${m[2]}` : undefined;
+};
+
+type Slot = { id: string; x: number; y: number; w: number; h: number; selectorId?: string };
 
 export function EmptySlots({ servicesManager }) {
-  const { viewportGridService, hangingProtocolService } = servicesManager.services;
+  const { viewportGridService, hangingProtocolService, displaySetService } = servicesManager.services;
+  useOpenStudies(displaySetService);
+  const archive = useSameIdStudies();
   const [slots, setSlots] = useState<Slot[]>([]);
 
   useEffect(() => {
@@ -38,7 +49,7 @@ export function EmptySlots({ servicesManager }) {
             y: vp.y ?? 0,
             w: vp.width ?? 1,
             h: vp.height ?? 1,
-            label: slotLabel(stage.viewports[i].displaySets?.[0]?.id),
+            selectorId: stage.viewports[i].displaySets?.[0]?.id,
           });
         }
         i++;
@@ -55,6 +66,15 @@ export function EmptySlots({ servicesManager }) {
   }, [viewportGridService, hangingProtocolService]);
 
   if (!slots.length) return null;
+  const current = openStudy(displaySetService, currentStudyUid());
+  const openUids = openStudyUids(displaySetService);
+  const records = recordsOf(current);
+  const open = openUids.map(uid => matchOf(displaySetService, uid).relation);
+  const listed = archive.studies
+    .filter(o => !openUids.includes(o.studyInstanceUid))
+    .flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
+  const label = (id?: string) =>
+    currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check }) : 'Current study not loaded');
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (
@@ -66,7 +86,7 @@ export function EmptySlots({ servicesManager }) {
           data-cy="lw-empty-slot"
           style={{ left: `${pct(s.x)}%`, top: `${pct(s.y)}%`, width: `${pct(s.w)}%`, height: `${pct(s.h)}%` }}
         >
-          <span>{s.label}</span>
+          <span>{label(s.selectorId)}</span>
         </div>
       ))}
     </div>

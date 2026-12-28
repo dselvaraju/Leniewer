@@ -1,66 +1,416 @@
 /**
- * Same-patient check shared by the worklist, the series tray and every
- * Current/Prior label. A study is only trusted as the same patient when MRN,
- * name and birth date all match; an MRN on its own is not enough (merged or
- * reused MRNs, typos at the scanner). Two hospitals can give out the same MRN,
- * so where both studies name the issuer, that must match too.
+ * The one rule for "same patient?" and "which came first?"
+ * (docs/features/patient-match-and-order.md). Worklist, pane tags, header,
+ * series list, hanging protocols, empty slots, findings and load messages all
+ * ask here. Pure: no engine, no browser, so that every row of the decision
+ * table is a unit test.
  */
-export const normalizeName = (n: unknown) => {
-  const s = typeof n === 'string' ? n : (n as any)?.Alphabetic ?? (n as any)?.[0]?.Alphabetic ?? '';
-  return String(s).normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** What the rule reads from a study, whether from its images or the archive's list. */
+export type Study = {
+  mrn?: string;
+  issuer?: string;
+  /** A DICOM person name, with all the groups that were sent. */
+  name?: unknown;
+  birthDate?: string;
+  sex?: string;
+  date?: string;
+  time?: string;
+  modalities?: string;
 };
 
-export type PatientIdentity = { mrn?: string; issuer?: string; name?: unknown; birthDate?: string };
+/** `unknown`: the study being read is not open, so there is nothing to compare with. */
+export type StudyRelation =
+  | 'current'
+  | 'prior'
+  | 'newer'
+  | 'same-day'
+  | 'undated'
+  | 'unconfirmed'
+  | 'different'
+  | 'unknown';
 
-export function isSamePatient(a: PatientIdentity, b: PatientIdentity) {
-  return (
-    !!a.mrn &&
-    a.mrn === b.mrn &&
-    (!a.issuer || !b.issuer || a.issuer === b.issuer) &&
-    normalizeName(a.name) !== '' &&
-    normalizeName(a.name) === normalizeName(b.name) &&
-    (a.birthDate || '') === (b.birthDate || '')
-  );
-}
-
-/** The patient named in an instance's metadata. */
-export const patientOf = (instance: any): PatientIdentity => ({
-  mrn: instance?.PatientID,
-  issuer: instance?.IssuerOfPatientID,
-  name: instance?.PatientName,
-  birthDate: instance?.PatientBirthDate,
-});
-
-/**
- * What a study is to the one being read. `different`: not confirmed to be the
- * same patient, so never a prior. `unknown`: the study being read is not open,
- * so there is nothing to compare with.
- */
-export type StudyRelation = 'current' | 'prior' | 'different' | 'unknown';
-
-export function studyRelation(currentUid: string | undefined, current: any, instance: any): StudyRelation {
-  if (!currentUid || instance?.StudyInstanceUID === currentUid) return 'current';
-  if (!current) return 'unknown';
-  return isSamePatient(patientOf(current), patientOf(instance)) ? 'prior' : 'different';
-}
+export type StudyMatch = {
+  relation: StudyRelation;
+  /** Why the patient is not confirmed, or is different. */
+  reasons: string[];
+  /** Confirmed, but not everything could be checked. */
+  note?: string;
+  /** "5 days earlier"; only for a prior or newer study. */
+  gap?: string;
+};
 
 export const RELATION_LABEL: Record<StudyRelation, string> = {
   current: 'Current',
   prior: 'Prior',
+  newer: 'Newer',
+  'same-day': 'Same day',
+  undated: 'Order not known',
+  unconfirmed: 'Patient not confirmed',
   different: 'Different patient',
   unknown: 'Not the current study',
 };
 
-const instanceOf = (study: any) => study?.series?.[0]?.instances?.[0] ?? study;
+/** The patient has to be checked before comparing: shown as a warning, with the reasons. */
+export const needsCheck = (r?: StudyRelation) => r === 'unconfirmed' || r === 'different';
+
+// ---------- Placeholders ----------
+
+const PLACEHOLDER_IDS = new Set(
+  'UNKNOWN UNIDENTIFIED ANON ANONYMOUS NONE NA N/A NULL TEST TEMP 123456'.split(' ')
+);
+const PLACEHOLDER_WORDS = new Set(['PATIENT', 'NAME', 'NO', 'MALE', 'FEMALE']);
+
+const text = (v: unknown): string => String((Array.isArray(v) ? v[0] : v) ?? '').trim();
+const isPlaceholderId = (id: string) => {
+  const s = id.normalize('NFKC').toUpperCase();
+  return PLACEHOLDER_IDS.has(s) || /^(.)\1+$/u.test(s);
+};
+
+// ---------- Names ----------
+
+const GROUPS = ['Alphabetic', 'Ideographic', 'Phonetic'] as const;
+
+/** The three groups of a person name, in any of the shapes the engine hands out. */
+function nameGroups(pn: unknown): string[] {
+  const v: any = Array.isArray(pn) ? pn[0] : pn;
+  if (v === undefined || v === null) return ['', '', ''];
+  if (typeof v === 'string' || v instanceof String) {
+    const parts = String(v).split('=');
+    return GROUPS.map((_, i) => parts[i] ?? '');
+  }
+  return GROUPS.map(g => text(v[g]));
+}
+
+/** Upper case, one width, no accents on Latin letters. Marks of other scripts stay. */
+const fold = (s: string) =>
+  s
+    .normalize('NFKC')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .replace(/[ŁØĐ]/g, c => ({ Ł: 'L', Ø: 'O', Đ: 'D' })[c]!)
+    .normalize('NFC');
+const squeeze = (s: string) => s.replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+
+type Name = { family: string; given: string; middle: string; suffix: string };
+
+function isPlaceholderName(folded: string): boolean {
+  if (/UNKNOWN|UNIDENTIFIED|ANONYMOUS/.test(folded)) return true;
+  // Family, given and middle: a title or suffix does not make a name.
+  const words = folded
+    .split('^')
+    .slice(0, 3)
+    .flatMap(part => part.split(/[\s,._-]+/))
+    .map(w => (w === 'N/A' ? w : squeeze(w)))
+    .filter(Boolean);
+  if (words.length === 2 && words.includes('DOE') && (words.includes('JOHN') || words.includes('JANE'))) return true;
+  return words.length > 0 && words.every(w => PLACEHOLDER_WORDS.has(w) || isPlaceholderId(w));
+}
+
+/** One name group, or undefined when it is blank or a placeholder. */
+function parseGroup(group: string): Name | undefined {
+  const folded = fold(group);
+  if (isPlaceholderName(folded)) return undefined;
+  const [family = '', given = '', middle = '', , suffix = ''] = folded.split('^').map(squeeze);
+  return family || given || middle ? { family, given, middle, suffix } : undefined;
+}
+
+/** Rule 12: the first group that is filled, as shown to the reader; '' when all are blank. */
+export function displayName(pn: unknown): string {
+  const group = nameGroups(pn).find(g => squeeze(g));
+  if (!group) return '';
+  const [family, ...rest] = group.split('^').map(p => p.trim());
+  return [family, rest.filter(Boolean).join(' ')].filter(Boolean).join(', ');
+}
+
+export const NO_NAME = 'No name';
+
+// ---------- Dates and times ----------
+
+/** YYYYMMDD of a date that exists, else ''. */
+function realDate(v: unknown): string {
+  const m = /^(\d{4})[.-]?(\d{2})[.-]?(\d{2})$/.exec(text(v));
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  d.setUTCFullYear(+m[1]);
+  return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? m[1] + m[2] + m[3] : '';
+}
+
+/** The digits of a time that exists, as precise as it was given, else ''. */
+function realTime(v: unknown): string {
+  const m = /^(\d{2})(?::?(\d{2})(?::?(\d{2})(?:\.(\d{1,6}))?)?)?$/.exec(text(v));
+  if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59 || +(m[3] ?? 0) > 60) return '';
+  return m.slice(1).join('');
+}
+
+function birthDateOf(s: Study): string {
+  const born = realDate(s.birthDate);
+  const made = realDate(s.date);
+  return born === '19000101' || (made && born > made) ? '' : born;
+}
+
+// ---------- The three identifiers ----------
+
+type Verdict = { is: 'agrees' | 'contradicts' | 'unchecked'; reasons: string[] };
+const agrees: Verdict = { is: 'agrees', reasons: [] };
+const contradicts = (...reasons: string[]): Verdict => ({ is: 'contradicts', reasons });
+const unchecked = (...reasons: string[]): Verdict => ({ is: 'unchecked', reasons });
+
+/** Says which side a value is missing on. */
+const missing = (what: string, a: boolean, b: boolean) => `${what} missing in ${a && b ? 'both studies' : 'one study'}`;
+
+const issuerOf = (s: Study) => text(s.issuer).toUpperCase();
+
+function compareIds(a: Study, b: Study): Verdict {
+  const [x, y] = [text(a.mrn), text(b.mrn)];
+  if (!x || !y) return unchecked(missing('patient ID', !x, !y));
+  if (isPlaceholderId(x) || isPlaceholderId(y)) return unchecked('placeholder ID');
+  const [i, j] = [issuerOf(a), issuerOf(b)];
+  const reasons = [
+    ...(x.toUpperCase() !== y.toUpperCase() ? ['different ID'] : []),
+    ...(i && j && i !== j ? ['different ID issuer'] : []),
+  ];
+  if (reasons.length) return contradicts(...reasons);
+  return x === y ? agrees : unchecked('ID differs in upper and lower case');
+}
+
+function compareNames(a: Study, b: Study): Verdict {
+  const [raw, other] = [nameGroups(a.name), nameGroups(b.name)];
+  const pairs = raw.map((g, i) => [parseGroup(g), parseGroup(other[i])] as const);
+  const shared = pairs.filter((p): p is readonly [Name, Name] => !!p[0] && !!p[1]);
+  if (!shared.length) {
+    const blank = [raw, other].map(groups => !groups.some(squeeze));
+    if (blank[0] || blank[1]) return unchecked(missing('name', blank[0], blank[1]));
+    const real = [0, 1].every(side => pairs.some(p => p[side]));
+    return unchecked(real ? 'names in different scripts' : 'placeholder name');
+  }
+  if (shared.some(([p, q]) => p.family !== q.family || p.given !== q.given)) return contradicts('different name');
+  const reasons = [
+    ...(shared.some(([p, q]) => p.middle && q.middle && p.middle !== q.middle) ? ['different middle name'] : []),
+    ...(shared.some(([p, q]) => p.suffix !== q.suffix) ? ['different name suffix'] : []),
+  ];
+  return reasons.length ? unchecked(...reasons) : agrees;
+}
+
+function compareBirthDates(a: Study, b: Study): Verdict {
+  const [x, y] = [birthDateOf(a), birthDateOf(b)];
+  if (x && y) return x === y ? agrees : contradicts('different birth date');
+  const filled = [!!text(a.birthDate), !!text(b.birthDate)];
+  // Something was sent, but it is not a birth date.
+  if ((filled[0] && !x) || (filled[1] && !y)) return unchecked('placeholder or impossible birth date');
+  return unchecked(missing('birth date', !x, !y));
+}
+
+// ---------- Which came first ----------
+
+const DAY_MS = 86_400_000;
+const utc = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+
+/** Days under 60, then whole months under 24, then whole years, rounded down. */
+function dateGap(from: string, to: string): string {
+  const days = Math.round((utc(to) - utc(from)) / DAY_MS);
+  if (days < 60) return plural(days, 'day');
+  const [y, m, d] = [from, to].map(s => [+s.slice(0, 4), +s.slice(4, 6), +s.slice(6, 8)]).reduce((f, t) => t.map((v, i) => v - f[i]));
+  const months = y * 12 + m - (d < 0 ? 1 : 0);
+  return months < 24 ? `${months} mo` : `${Math.floor(months / 12)} y`;
+}
+
+const seconds = (t: string) => +t.slice(0, 2) * 3600 + +(t.slice(2, 4) || 0) * 60 + +(t.slice(4, 6) || 0);
+function timeGap(from: string, to: string): string {
+  const s = seconds(to) - seconds(from);
+  return s >= 3600 ? `${Math.floor(s / 3600)} h` : s >= 60 ? `${Math.floor(s / 60)} min` : 'under 1 min';
+}
+
+/** Rule 6: study date, then study time to the precision both share. Nothing else. */
+function compareOrder(current: Study, other: Study): Pick<StudyMatch, 'relation' | 'gap'> {
+  const [d, e] = [realDate(current.date), realDate(other.date)];
+  if (!d || !e) return { relation: 'undated' };
+  if (d !== e) return e < d ? { relation: 'prior', gap: `${dateGap(e, d)} earlier` } : { relation: 'newer', gap: `${dateGap(d, e)} later` };
+  const [t, u] = [realTime(current.time), realTime(other.time)];
+  const shared = Math.min(t.length, u.length);
+  const [v, w] = [t.slice(0, shared), u.slice(0, shared)];
+  if (v === w) return { relation: 'same-day' };
+  return w < v
+    ? { relation: 'prior', gap: `same day, ${timeGap(w, v)} earlier` }
+    : { relation: 'newer', gap: `same day, ${timeGap(v, w)} later` };
+}
+
+// ---------- The rule ----------
+
+/** What `other` is to `current`. Whether it is the same patient does not depend on which is which. */
+export function matchStudies(current: Study, other: Study): StudyMatch {
+  const id = compareIds(current, other);
+  const name = compareNames(current, other);
+  const born = compareBirthDates(current, other);
+  const all = [id, name, born];
+  const [m, n] = [current, other].map(s => text(s.sex).toUpperCase());
+  const sexDiffers = (m === 'M' && n === 'F') || (m === 'F' && n === 'M');
+  const reasons = [...all.flatMap(v => v.reasons), ...(sexDiffers ? ['different sex'] : [])];
+
+  if (all.filter(v => v.is === 'contradicts').length >= 2) return { relation: 'different', reasons };
+
+  const bothBlank = !birthDateOf(current) && !birthDateOf(other);
+  const sameIssuer = issuerOf(current) === issuerOf(other);
+  const birthOk = born.is === 'agrees' || (bothBlank && sameIssuer);
+  if (id.is === 'agrees' && name.is === 'agrees' && !sexDiffers && birthOk) {
+    return { ...compareOrder(current, other), reasons: [], note: bothBlank ? 'No birth date to check' : undefined };
+  }
+  if (bothBlank && !sameIssuer && id.is === 'agrees') reasons.push('ID issuer missing in one study');
+  return { relation: 'unconfirmed', reasons };
+}
+
+export const isSamePatient = (a: Study, b: Study) => !needsCheck(matchStudies(a, b).relation);
+
+/** "Prior · 5 days earlier" */
+export const relationText = (m: StudyMatch) => [RELATION_LABEL[m.relation], m.gap].filter(Boolean).join(' · ');
+
+/** The line under a study that needs checking, or whose check was not complete. */
+export const reasonText = (m: StudyMatch): string | undefined =>
+  needsCheck(m.relation) ? `Check before comparing: ${m.reasons.join(', ')}` : m.note;
+
+// ---------- Studies as the engine holds them ----------
+
+export const fromInstance = (i: any): Study => ({
+  mrn: i?.PatientID,
+  issuer: i?.IssuerOfPatientID,
+  name: i?.PatientName,
+  birthDate: i?.PatientBirthDate,
+  sex: i?.PatientSex,
+  date: i?.StudyDate,
+  time: i?.StudyTime,
+});
+
+const FIELDS = ['mrn', 'issuer', 'name', 'birthDate', 'sex', 'date', 'time'] as const;
+const filled = (f: (typeof FIELDS)[number], v: unknown) => (f === 'name' ? nameGroups(v).some(squeeze) : text(v) !== '');
+
+/** The first image or object of every series that has one. A bare instance stands for its study. */
+const instancesOf = (study: any): any[] =>
+  Array.isArray(study?.series) ? study.series.map((s: any) => s?.instances?.[0]).filter(Boolean) : study ? [study] : [];
 
 /**
- * For hanging protocols: 0 for the study being read, 1 for the first prior in
- * the order asked for, and so on; -1 for another patient's study, which is
- * never hung as a prior.
+ * What an open study says of its patient. Every series is asked, because one
+ * that comes later may contradict the first. A value one series leaves out is
+ * taken from the others.
+ */
+export function recordsOf(study: any): Study[] {
+  const said = instancesOf(study).map(fromInstance);
+  const common: Study = {};
+  for (const f of FIELDS) (common as any)[f] = said.find(s => filled(f, s[f]))?.[f];
+  const distinct = new Map<string, Study>();
+  for (const s of said) {
+    const whole: Study = { ...common };
+    for (const f of FIELDS) if (filled(f, s[f])) (whole as any)[f] = s[f];
+    distinct.set(JSON.stringify(FIELDS.map(f => (f === 'name' ? nameGroups(whole.name) : text(whole[f])))), whole);
+  }
+  return [...distinct.values()];
+}
+
+const STRICTER: StudyRelation[] = ['prior', 'newer', 'same-day', 'undated', 'unconfirmed', 'different'];
+
+/** The strictest answer that any part of the two studies gives. Undefined when either has nothing to compare. */
+export function matchRecords(current: Study[], other: Study[]): StudyMatch | undefined {
+  const all = current.flatMap(a => other.map(b => matchStudies(a, b)));
+  const relations = new Set(all.map(m => m.relation));
+  // Two dates within one study leave the order open.
+  if (relations.has('prior') && (relations.has('newer') || relations.has('same-day'))) all.push({ relation: 'undated', reasons: [] });
+  return all.sort((a, b) => STRICTER.indexOf(b.relation) - STRICTER.indexOf(a.relation))[0];
+}
+
+/** What an open study is to the one being read. */
+export function matchOpen(currentUid: string | undefined, current: any, study: any): StudyMatch {
+  if (!currentUid || study?.StudyInstanceUID === currentUid) return { relation: 'current', reasons: [] };
+  return matchRecords(recordsOf(current), recordsOf(study)) ?? { relation: 'unknown', reasons: [] };
+}
+
+export const studyRelation = (currentUid: string | undefined, current: any, study: any): StudyRelation =>
+  matchOpen(currentUid, current, study).relation;
+
+// ---------- Which prior ----------
+
+const NON_IMAGE = new Set(['KO', 'SR', 'PR', 'DOC', 'OT', 'REG', 'SEG', 'RTSTRUCT']);
+
+const imageModalities = (modalities?: string) =>
+  new Set(
+    String(modalities ?? '')
+      .toUpperCase()
+      .split(/[\\/,\s]+/)
+      .filter(m => m && !NON_IMAGE.has(m))
+  );
+
+/**
+ * Rule 8: priors in the order a reader wants them. Those that share an image
+ * modality with the current study first (a chest X-ray is compared with the
+ * last chest X-ray, not with last week's MR), each newest first.
+ */
+export function rankPriors<T extends Study>(current: Study, studies: T[], relationOf: (s: T) => StudyRelation): T[] {
+  const wanted = imageModalities(current.modalities);
+  const shares = (s: T) => [...imageModalities(s.modalities)].some(m => wanted.has(m));
+  const when = (s: T) => realDate(s.date) + realTime(s.time);
+  return studies
+    .filter(s => relationOf(s) === 'prior')
+    .sort((a, b) => Number(shares(b)) - Number(shares(a)) || (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0));
+}
+
+const modalitiesOf = (study: any) =>
+  [...(study?.series ?? []).map((s: any) => s?.Modality ?? s?.instances?.[0]?.Modality), study?.Modality].filter(Boolean).join('\\');
+
+/**
+ * For hanging protocols: 0 for the study being read, which is the first of
+ * `studies`; 1 for the prior to compare with, 2 for the next; -1 for every
+ * study that is never hung by itself.
  */
 export function studyOrder(study: any, studies: any[] = []): number {
-  const list = studies.filter(Boolean);
-  const current = instanceOf(list[0]);
-  const same = list.filter((s, i) => i === 0 || isSamePatient(patientOf(current), patientOf(instanceOf(s))));
-  return same.findIndex(s => s.StudyInstanceUID === study?.StudyInstanceUID);
+  const current = studies[0];
+  if (!study || !current) return -1;
+  if (study.StudyInstanceUID === current.StudyInstanceUID) return 0;
+  const open = studies.slice(1).filter(Boolean);
+  const described = open.map(s => ({ ...(recordsOf(s)[0] ?? {}), modalities: modalitiesOf(s), study: s }));
+  const ranked = rankPriors({ modalities: modalitiesOf(current) }, described, d =>
+    studyRelation(current.StudyInstanceUID, current, d.study)
+  );
+  const i = ranked.findIndex(d => d.study.StudyInstanceUID === study.StudyInstanceUID);
+  return i < 0 ? -1 : i + 1;
+}
+
+// ---------- Empty slots ----------
+
+export type ArchiveCheck = 'searching' | 'done' | 'failed';
+
+/**
+ * Why a comparison slot is empty. `open` and `listed` are what the open studies
+ * and those only in the archive are to the study being read; `view` is the
+ * mammogram view the slot is for.
+ */
+export function emptySlotText({ view, open, listed, archive }: { view?: string; open: StudyRelation[]; listed: StudyRelation[]; archive: ArchiveCheck }): string {
+  if (open.includes('prior')) return view ? `No prior ${view}` : 'No matching series in prior';
+  if (archive === 'searching') return 'Looking for priors';
+  const all = [...open, ...listed];
+  if (listed.includes('prior')) return 'Prior not opened';
+  if (all.includes('unconfirmed')) return 'Possible prior: patient not confirmed';
+  for (const [relation, kind] of [['newer', 'newer'], ['same-day', 'same-day'], ['undated', 'undated']] as const) {
+    if (all.includes(relation)) return `No earlier study: ${kind} study in series list`;
+  }
+  return archive === 'failed' ? 'Could not check for priors' : 'No prior found';
+}
+
+// ---------- Counts ----------
+
+const KIND_COUNT: [StudyRelation, (n: number) => string][] = [
+  ['prior', n => plural(n, 'prior')],
+  ['newer', n => `${n} newer`],
+  ['same-day', n => `${n} same-day`],
+  ['undated', n => `${n} with order not known`],
+  ['unconfirmed', n => `${n} not confirmed`],
+  ['different', n => plural(n, 'different patient')],
+];
+
+/** "Open with 1 prior and 1 not confirmed" */
+export function openLabel(ticked: StudyRelation[]): string {
+  const parts = KIND_COUNT.map(([r, say]) => [ticked.filter(t => t === r).length, say] as const)
+    .filter(([n]) => n)
+    .map(([n, say]) => say(n));
+  if (!parts.length) return 'Open';
+  return `Open with ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
 }

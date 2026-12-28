@@ -1,5 +1,6 @@
 import { fusionBadgeItem } from './fusionBadge';
 import { keyImageBadgeItem } from '../keyImages/KeyImageBadge';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { studyTagItem, studyTagLeftItem } from './studyTag';
 
 /**
@@ -32,11 +33,7 @@ export const leniewerOverlayCustomizations = {
   'viewportOverlay.topLeft': {
     $set: [
       studyTagLeftItem,
-      item('lnw-patient', 'Patient name', p => {
-        const pn = ri(p).PatientName;
-        const s = typeof pn === 'string' ? pn : pn?.Alphabetic ?? pn?.[0]?.Alphabetic;
-        return s ? s.replace(/\^+/g, ', ').replace(/, $/, '') : undefined;
-      }),
+      item('lnw-patient', 'Patient name', p => (p.referenceInstance ? displayName(ri(p).PatientName) || NO_NAME : undefined)),
       item('lnw-mrn', 'Patient ID', p => ri(p).PatientID, 'ID'),
       item('lnw-dob-sex', 'Birth date and sex', p => {
         const r = ri(p);

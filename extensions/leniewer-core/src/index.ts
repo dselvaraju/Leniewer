@@ -34,7 +34,8 @@ import { startKeyImageImport } from './keyImages/keyImageSync';
 import { installNotices } from './errors/notices';
 import { guardedScreen } from './errors/ScreenBoundary';
 import { StudyNotFoundPage } from './errors/StudyProblems';
-import { hangLoadedStudies, trackStudyLoad } from './errors/studyLoad';
+import { trackStudyLoad } from './errors/studyLoad';
+import { installStudyHanging } from './hangingProtocols/hangStudies';
 import { engineParts, reportMissingParts } from './errors/engineParts';
 import { guardCommands } from './nonImage/active';
 import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
@@ -47,6 +48,7 @@ let stopReportImport: (() => void) | undefined;
 let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
+let stopStudyHanging: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -74,7 +76,8 @@ const leniewerCoreExtension = {
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
     keepGridTargets(services.viewportGridService);
-    hangLoadedStudies(servicesManager.services.hangingProtocolService);
+    stopStudyHanging?.();
+    stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
     installDarkroomAnnotationStyle(extensionManager);
@@ -108,6 +111,8 @@ const leniewerCoreExtension = {
   },
 
   onModeExit: () => {
+    stopStudyHanging?.();
+    stopStudyHanging = undefined;
     stopKeyImageImport?.();
     stopKeyImageImport = undefined;
     stopReportImport?.();

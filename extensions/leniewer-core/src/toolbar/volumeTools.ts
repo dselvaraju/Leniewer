@@ -10,13 +10,38 @@ const activeDisplaySets = (servicesManager: any, viewportId?: string): any[] => 
   return uids.map(uid => displaySetService.getDisplaySetByUID(uid)).filter(Boolean);
 };
 
+/** The series a volume view would show: that of the active pane, or the one a segmentation there is drawn on. */
+export function volumeSeries(servicesManager: any, viewportId?: string): any {
+  const [base] = activeDisplaySets(servicesManager, viewportId);
+  if (!base?.isOverlayDisplaySet) return base;
+  const { displaySetService } = servicesManager.services;
+  return (
+    displaySetService.getDisplaySetByUID(base.referencedDisplaySetInstanceUID ?? '') ??
+    displaySetService
+      .getActiveDisplaySets()
+      .find((ds: any) => ds.StudyInstanceUID === base.StudyInstanceUID && base.referencedSeriesInstanceUID && ds.SeriesInstanceUID === base.referencedSeriesInstanceUID) ??
+    base
+  );
+}
+
 /** Why the active series cannot be shown as a volume, or undefined when it can. */
 export function volumeRefusal(servicesManager: any, viewportId?: string): string | undefined {
   if (!canDrawImages()) return noGraphics().message;
-  const [base] = activeDisplaySets(servicesManager, viewportId);
-  if (!base) return 'Open an image series first.';
-  // A segmentation or other result drawn on a series says nothing of the series itself.
-  return base.isReconstructable || base.isOverlayDisplaySet ? undefined : NO_VOLUME;
+  const series = volumeSeries(servicesManager, viewportId);
+  if (!series) return 'Open an image series first.';
+  return series.isReconstructable ? undefined : NO_VOLUME;
+}
+
+/** Hanging-protocol attribute: this series is the one to show as a volume. */
+export const VOLUME_SERIES = 'leniewerVolumeSeries';
+let wanted: string | undefined;
+export const chooseVolumeSeries = (uid?: string) => void (wanted = uid);
+
+/** Nothing chosen (a volume view asked for in the address): the study being read. */
+export function isVolumeSeries(displaySet: any, options?: { studies?: any[] }): boolean {
+  // A series the reader puts in a volume view by hand is checked without the studies.
+  if (!options) return true;
+  return wanted ? displaySet?.displaySetInstanceUID === wanted : displaySet?.StudyInstanceUID === options.studies?.[0]?.StudyInstanceUID;
 }
 
 export function isVolumeProtocol(hangingProtocolService: any, protocolId?: string): boolean {

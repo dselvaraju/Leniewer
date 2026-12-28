@@ -35,7 +35,7 @@ test('series tray lists current and prior; a click shows the series in the activ
   // Patient safety: another study with the same MRN but a different name or
   // birth date (the fixtures' "other patient") is flagged, never one click away.
   await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toBeVisible({ timeout: 15_000 });
-  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toContainText('different name or birth date');
+  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toContainText('Check before comparing: different name, different birth date');
   await expect(tray.locator('[data-cy=lw-tray-older-study]', { hasText: /other patient/i })).toHaveCount(0);
   await expect(tray.locator('[data-cy=lw-tray-mismatch] button')).toHaveCount(0);
 

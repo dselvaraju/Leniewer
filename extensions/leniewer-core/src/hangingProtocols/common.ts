@@ -1,5 +1,5 @@
 /** Shared pieces of Leniewer's hanging protocols. */
-/** 0 is the study being read, 1 its first prior. Another patient's study is neither (see attributes.ts). */
+/** 0 is the study being read, 1 the prior to compare with. No other study matches either (see patientMatch.ts). */
 export const studyIndex = (index: number) => ({
   attribute: 'leniewerStudyOrder',
   required: true,

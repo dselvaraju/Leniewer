@@ -4,9 +4,9 @@ import { studyIndex } from './common';
 /**
  * Current vs. most recent prior, side by side.
  *
- * Matches when the study list passes another study of the same patient. The
+ * Matches when a confirmed prior is open. The
  * left viewport shows the best current series, the right shows the matching
- * prior series. Falls back to the default single-viewport protocol otherwise.
+ * prior series. The single pane of hpCurrent.ts is used otherwise.
  */
 const imageSeriesRules = [
   {

@@ -98,6 +98,18 @@ on-demand compilation and are not comparable.
 Budgets are in `tests/perf/budgets.ts` (first image 1.5 s, full CT load 6 s) and can be
 overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceilings.
 
+## End-to-end fixtures
+
+`pnpm test:e2e` skips the flows whose studies are not named in the environment. The patient matching flows
+([rule](docs/features/patient-match-and-order.md)) use:
+
+| Variable | Fixture |
+| --- | --- |
+| `LENIEWER_MATCH_STUDIES` | `generate_ct.py OUT_DIR --match-pairs`, the text after `match=`: `row:reading,other` for each pair, joined by `/` |
+| `LENIEWER_CR_OTHER_STUDY` | `generate_hanging.py OUT_DIR`, the text after `cr_other=`: an MR of the chest X-ray patient |
+
+The CI workflow (`.github/workflows/ci.yml`) shows how each of the other studies is made and loaded.
+
 ## Hosted demo
 
 Every push to `main` publishes a demo to GitHub Pages at

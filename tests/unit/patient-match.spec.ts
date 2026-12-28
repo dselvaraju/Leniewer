@@ -1,0 +1,259 @@
+import { expect, test } from '@playwright/test';
+import { missingSeries } from '../../extensions/leniewer-core/src/errors/studyOutcome';
+import {
+  displayName,
+  emptySlotText,
+  isSamePatient,
+  matchOpen,
+  matchStudies,
+  openLabel,
+  rankPriors,
+  reasonText,
+  relationText,
+  Study,
+  studyOrder,
+  StudyRelation,
+} from '../../extensions/leniewer-core/src/worklist/patientMatch';
+
+/** docs/features/patient-match-and-order.md: the decision table, a test for each row. */
+const reading: Study = { mrn: 'A1', name: 'One^Ann', birthDate: '19700101', sex: 'F', date: '20260601', time: '100000' };
+const older: Study = { ...reading, date: '20260101' };
+
+type Row = {
+  row: string;
+  /** Changes to both studies, to the one being read, and to the other. */
+  both?: Study;
+  current?: Study;
+  other?: Study;
+  is: StudyRelation;
+  says?: string;
+};
+
+const ideographic = (s: string) => ({ Ideographic: s });
+const rows: Row[] = [
+  { row: '1 nothing differs', is: 'prior' },
+  { row: '2 spaces, case and empty name parts', other: { mrn: 'A1 ', name: 'ONE^ANN^^' }, is: 'prior' },
+  { row: '3 a title', other: { name: 'One^Ann^^Dr' }, is: 'prior' },
+  { row: '4 a middle name on one side', other: { name: 'One^Ann^Mary' }, is: 'prior' },
+  { row: '5 an accent', other: { name: 'Oné^Ann' }, is: 'prior' },
+  { row: '6 an issuer on one side', other: { issuer: 'North' }, is: 'prior' },
+  { row: '7 no birth date in both', both: { birthDate: '' }, is: 'prior', says: 'No birth date to check' },
+  { row: '8 no birth date in both, issuer on one side', both: { birthDate: '' }, other: { issuer: 'North' }, is: 'unconfirmed', says: 'ID issuer missing in one study' },
+  { row: '9 birth date on one side', other: { birthDate: '' }, is: 'unconfirmed', says: 'Check before comparing: birth date missing in one study' },
+  { row: '10 another birth date', other: { birthDate: '19700110' }, is: 'unconfirmed', says: 'different birth date' },
+  { row: '11 a new surname', other: { name: 'Two^Ann' }, is: 'unconfirmed', says: 'different name' },
+  { row: '12 M against F', other: { sex: 'M' }, is: 'unconfirmed', says: 'different sex' },
+  { row: '13 sex O', other: { sex: 'O' }, is: 'prior' },
+  { row: '13 sex blank', other: { sex: '' }, is: 'prior' },
+  { row: '14 ID in another case', other: { mrn: 'a1' }, is: 'unconfirmed' },
+  { row: '15 a suffix', other: { name: 'One^Ann^^^Jr' }, is: 'unconfirmed', says: 'different name suffix' },
+  { row: '16 two middle names', current: { name: 'One^Ann^Mary' }, other: { name: 'One^Ann^Rose' }, is: 'unconfirmed', says: 'different middle name' },
+  { row: '17 another ID', other: { mrn: 'B2' }, is: 'unconfirmed', says: 'different ID' },
+  { row: '18 another ID and name', other: { mrn: 'B2', name: 'Two^Bob' }, is: 'different', says: 'different ID, different name' },
+  { row: '19 another ID and birth date', other: { mrn: 'B2', birthDate: '19800101' }, is: 'different' },
+  { row: '20 another name and birth date', other: { name: 'Two^Bob', birthDate: '19800101' }, is: 'different' },
+  { row: '21 two issuers', current: { issuer: 'North' }, other: { issuer: 'South' }, is: 'unconfirmed', says: 'different ID issuer' },
+  { row: '22 two issuers and another name', current: { issuer: 'North' }, other: { issuer: 'South', name: 'Two^Bob' }, is: 'different' },
+  { row: '23 two unknown people, F and M', both: { mrn: 'UNKNOWN', name: 'Unknown^Unknown', birthDate: '' }, other: { sex: 'M' }, is: 'unconfirmed', says: 'placeholder ID, placeholder name' },
+  { row: '24 ID UNKNOWN in both', both: { mrn: 'UNKNOWN' }, is: 'unconfirmed', says: 'placeholder ID' },
+  { row: '25 only an ideographic name', both: { name: ideographic('山田^太郎') }, is: 'prior' },
+  { row: '26 ideographic against alphabetic', current: { name: ideographic('山田^太郎') }, is: 'unconfirmed', says: 'names in different scripts' },
+  { row: '27 same alphabetic, other ideographic', current: { name: 'Yamada^Taro=山田^太郎' }, other: { name: 'Yamada^Taro=山田^次郎' }, is: 'unconfirmed', says: 'different name' },
+  { row: '28 made later', other: { date: '20261201' }, is: 'newer' },
+  { row: '29 same date, 08:00', other: { date: '20260601', time: '080000' }, is: 'prior' },
+  { row: '29 same date, 12:00', other: { date: '20260601', time: '120000' }, is: 'newer' },
+  { row: '30 same date, no time', other: { date: '20260601', time: '' }, is: 'same-day' },
+  { row: '30 same date and time', other: { date: '20260601' }, is: 'same-day' },
+  { row: '31 no date on the other', other: { date: '' }, is: 'undated' },
+  { row: '31 no date on the one being read', current: { date: '' }, is: 'undated' },
+  { row: '32 birth date on one side, made later', other: { birthDate: '', date: '20261201' }, is: 'unconfirmed' },
+];
+
+for (const { row, both, current, other, is, says } of rows) {
+  test(`table row ${row}: ${is}`, () => {
+    const a = { ...reading, ...both, ...current };
+    const b = { ...older, ...both, ...other };
+    const match = matchStudies(a, b);
+    expect(match.relation).toBe(is);
+    if (says) expect(reasonText(match)).toContain(says);
+    else if (['prior', 'newer', 'same-day', 'undated'].includes(is)) expect(reasonText(match)).toBeUndefined();
+    // Whether it is the same patient does not depend on which study is asked about first.
+    const back = matchStudies(b, a).relation;
+    expect(isSamePatient(b, a)).toBe(isSamePatient(a, b));
+    const mirrored: Partial<Record<StudyRelation, StudyRelation>> = { prior: 'newer', newer: 'prior' };
+    expect(back).toBe(mirrored[is] ?? is);
+  });
+}
+
+const relation = (a: Study, b: Study = a) => matchStudies({ ...reading, ...a }, { ...older, ...b }).relation;
+
+test('placeholder IDs are no ID', () => {
+  for (const mrn of ['0000', 'XXX', 'unknown', 'Unidentified', 'ANON', 'anonymous', 'NONE', 'NA', 'N/A', 'null', 'TEST', 'temp', '123456', ' ', '']) {
+    expect(relation({ mrn }), mrn).toBe('unconfirmed');
+  }
+  for (const mrn of ['1234567', '0001', 'TEST-7']) expect(relation({ mrn }), mrn).toBe('prior');
+});
+
+test('placeholder names are no name', () => {
+  for (const name of ['Unknown^Male 3', 'Doe^John', 'DOE^JANE', 'John Doe', 'Patient^Name', 'No^Name', 'Female', 'Test^Patient', 'XXX^XXX', 'N/A', 'Doe^John^^Mr']) {
+    expect(relation({ name }), name).toBe('unconfirmed');
+  }
+  for (const name of ['Doe^Mary', 'Doe^John^Edward', 'Noble^Ann', 'Male^Ann']) expect(relation({ name }), name).toBe('prior');
+  // Placeholders do not contradict a real name either.
+  expect(relation({ name: 'Unknown^Unknown' }, { mrn: 'B2' })).toBe('unconfirmed');
+});
+
+test('a birth date that cannot be one is no birth date', () => {
+  for (const birthDate of ['19000101', '19700231', '20270101', 'abc']) {
+    expect(relation({}, { birthDate }), birthDate).toBe('unconfirmed');
+  }
+  // Later than its own study.
+  expect(relation({ birthDate: '20260301' })).toBe('unconfirmed');
+  expect(relation({ birthDate: '20260101' })).toBe('prior'); // born on the day of the study
+});
+
+test('names: width, punctuation and Latin accents do not count, marks of other scripts do', () => {
+  expect(relation({ name: "O'Neil^Mary Ann" }, { name: 'ONEIL^MARY-ANN' })).toBe('prior');
+  expect(relation({ name: 'Łoś^Øyvind' }, { name: 'LOS^OYVIND' })).toBe('prior');
+  expect(relation({ name: '=ﾔﾏﾀﾞ^ﾀﾛｳ' }, { name: '=ヤマダ^タロウ' })).toBe('prior');
+  expect(relation({ name: '=ハト^タロウ' }, { name: '=バト^タロウ' })).toBe('unconfirmed');
+  expect(relation({ name: 'Müller^Ann' }, { name: 'Mueller^Ann' })).toBe('unconfirmed');
+});
+
+test('names are read in every shape the engine and the archive send', () => {
+  expect(relation({ name: [{ Alphabetic: 'One^Ann' }] })).toBe('prior');
+  expect(relation({ name: { Alphabetic: 'One^Ann', Ideographic: '' } })).toBe('prior');
+  expect(displayName([{ Alphabetic: '', Ideographic: '山田^太郎' }])).toBe('山田, 太郎');
+  expect(displayName('^^^^=^=やまだ^たろう')).toBe('やまだ, たろう');
+  expect(displayName('One^Ann^Mary')).toBe('One, Ann Mary');
+  expect(displayName({ Alphabetic: '^' })).toBe('');
+  expect(displayName(undefined)).toBe('');
+});
+
+test('study time counts only as far as both studies give it', () => {
+  const at = (time: string, other: string) => matchStudies({ ...reading, time }, { ...reading, time: other }).relation;
+  expect(at('10', '103000')).toBe('same-day');
+  expect(at('1030', '102959')).toBe('prior');
+  expect(at('100000.5', '100000.4')).toBe('prior');
+  expect(at('100000', '10:00:00')).toBe('same-day');
+  expect(at('100000', '9900')).toBe('same-day'); // not a time
+});
+
+test('the gap is rounded down, in days, then months, then years', () => {
+  const gap = (from: string, to: string) => relationText(matchStudies({ ...reading, date: to }, { ...reading, date: from }));
+  expect(gap('20260527', '20260601')).toBe('Prior · 5 days earlier');
+  expect(gap('20260531', '20260601')).toBe('Prior · 1 day earlier');
+  expect(gap('20260403', '20260601')).toBe('Prior · 59 days earlier');
+  expect(gap('20260402', '20260601')).toBe('Prior · 1 mo earlier');
+  expect(gap('20240602', '20260601')).toBe('Prior · 23 mo earlier');
+  expect(gap('20240601', '20260601')).toBe('Prior · 2 y earlier');
+  expect(gap('20261201', '20260601')).toBe('Newer · 6 mo later');
+  expect(relationText(matchStudies(reading, { ...reading, time: '080000' }))).toBe('Prior · same day, 2 h earlier');
+  expect(relationText(matchStudies(reading, { ...older, birthDate: '' }))).toBe('Patient not confirmed');
+});
+
+// ---------- Studies as the engine holds them ----------
+
+const image = (over: object = {}) => ({
+  PatientID: 'A1', PatientName: [{ Alphabetic: 'One^Ann' }], PatientBirthDate: '19700101', PatientSex: 'F',
+  StudyDate: '20260601', StudyTime: '100000', Modality: 'CT', ...over,
+});
+/** The engine's shape: series carry instances, the study itself only its UID and modalities. */
+const study = (uid: string, ...series: (object | undefined)[]) => ({
+  StudyInstanceUID: uid,
+  ModalitiesInStudy: [],
+  series: series.map((over, i) => ({ SeriesInstanceUID: `${uid}.${i}`, instances: over ? [image(over)] : [] })),
+});
+const current = study('1', {});
+
+test('protocols: a study whose first series is still empty is placed by the first that has an image', () => {
+  const prior = study('2', undefined, { StudyDate: '20260101' });
+  const all = [study('1', undefined, {}), prior];
+  expect(all.map(s => studyOrder(s, all))).toEqual([0, 1]);
+  // Nothing has come of it yet: not known, so not hung.
+  const none = [current, study('2', undefined, undefined)];
+  expect(studyOrder(none[1], none)).toBe(-1);
+});
+
+test('protocols: the current study keeps its place, and only priors get one', () => {
+  const all = [
+    current,
+    study('2', { StudyDate: '20261201' }),
+    study('3', { StudyDate: '20260601' }),
+    study('4', { StudyDate: '' }),
+    study('5', { PatientBirthDate: '', StudyDate: '20260101' }),
+    study('6', { PatientID: 'B2', PatientName: 'Two^Bob', StudyDate: '20260101' }),
+    study('7', { StudyDate: '20260101' }),
+  ];
+  expect(all.map(s => studyOrder(s, all))).toEqual([0, -1, -1, -1, -1, -1, 1]);
+  // The study being read did not come: nothing is compared with nothing.
+  const without = [{ StudyInstanceUID: '1', series: [] }, all[6]];
+  expect(without.map(s => studyOrder(s, without))).toEqual([0, -1]);
+});
+
+test('protocols: the newest prior sharing a modality comes first, whatever the order of the address', () => {
+  const oldCt = study('2', { StudyDate: '20250101' });
+  const newCt = study('3', { StudyDate: '20260101' });
+  const mr = study('4', { StudyDate: '20260501', Modality: 'MR' });
+  for (const others of [[oldCt, newCt, mr], [mr, newCt, oldCt], [newCt, mr, oldCt]]) {
+    const all = [current, ...others];
+    expect([newCt, oldCt, mr].map(s => studyOrder(s, all))).toEqual([1, 2, 3]);
+  }
+});
+
+test('a prior is chosen by image modality, not by key images or reports', () => {
+  const priors = [
+    { ...older, date: '20260501', modalities: 'MR\\KO\\SR' },
+    { ...older, date: '20250101', modalities: 'CT' },
+  ];
+  const all = (cur: Study) => rankPriors(cur, priors, () => 'prior').map(p => p.date);
+  expect(all({ ...reading, modalities: 'CT\\KO' })).toEqual(['20250101', '20260501']);
+  expect(all({ ...reading, modalities: 'US\\SR' })).toEqual(['20260501', '20250101']);
+  expect(rankPriors(reading, priors, () => 'unconfirmed')).toEqual([]);
+});
+
+test('a series that contradicts the first ones makes the answer stricter', () => {
+  const at = (...series: object[]) => matchOpen('1', current, study('2', ...series)).relation;
+  const prior = { StudyDate: '20260101' };
+  expect(at(prior)).toBe('prior');
+  expect(at(prior, { ...prior, PatientSex: 'M' })).toBe('unconfirmed');
+  expect(at(prior, { ...prior, PatientID: 'B2', PatientBirthDate: '19800101' })).toBe('different');
+  expect(at(prior, { StudyDate: '20261201' })).toBe('undated');
+  // What one series leaves out is not a contradiction.
+  expect(at(prior, { ...prior, PatientBirthDate: '' })).toBe('prior');
+  // And so when it is the study being read that contradicts itself.
+  expect(matchOpen('1', study('1', {}, { PatientSex: 'M' }), study('2', prior)).relation).toBe('unconfirmed');
+});
+
+// ---------- Words ----------
+
+test('an empty slot gives the first reason that fits', () => {
+  const say = (o: Partial<Parameters<typeof emptySlotText>[0]>) => emptySlotText({ open: ['current'], listed: [], archive: 'done', ...o });
+  expect(say({ view: 'R CC', open: ['current', 'prior'] })).toBe('No prior R CC');
+  expect(say({ open: ['current', 'prior'], archive: 'failed' })).toBe('No matching series in prior');
+  expect(say({ listed: ['prior', 'unconfirmed'] })).toBe('Prior not opened');
+  expect(say({ listed: ['newer', 'unconfirmed'] })).toBe('Possible prior: patient not confirmed');
+  expect(say({ open: ['current', 'newer'] })).toBe('No earlier study: newer study in series list');
+  expect(say({ listed: ['same-day'] })).toBe('No earlier study: same-day study in series list');
+  expect(say({ listed: ['undated'] })).toBe('No earlier study: undated study in series list');
+  expect(say({ archive: 'failed' })).toBe('Could not check for priors');
+  expect(say({ archive: 'searching' })).toBe('Looking for priors');
+  expect(say({ listed: ['different'] })).toBe('No prior found');
+  expect(say({})).toBe('No prior found');
+});
+
+test('the button names each kind that is ticked', () => {
+  expect(openLabel([])).toBe('Open');
+  expect(openLabel(['prior'])).toBe('Open with 1 prior');
+  expect(openLabel(['unconfirmed', 'prior'])).toBe('Open with 1 prior and 1 not confirmed');
+  expect(openLabel(['prior', 'prior', 'newer', 'different'])).toBe('Open with 2 priors, 1 newer and 1 different patient');
+});
+
+test('series that are still loading count as not here', () => {
+  const load = { listed: true, series: 5, settled: 2, failedSeries: ['a'], failed: false } as any;
+  expect(missingSeries(load)).toEqual({ failed: 1, loading: 3 });
+  expect(missingSeries({ ...load, settled: 5, failedSeries: [] })).toEqual({ failed: 0, loading: 0 });
+  expect(missingSeries({ ...load, listed: false, failedSeries: [] }).loading).toBeGreaterThan(0);
+  expect(missingSeries({ ...load, failed: true, failedSeries: [] }).failed).toBeGreaterThan(0);
+  expect(missingSeries(undefined)).toEqual({ failed: 0, loading: 0 });
+});

@@ -95,7 +95,7 @@ export function pictureState(viewport: any): { refuse?: string; warnings: string
     };
   }
   if (!viewport.getAllVolumeIds?.()?.length) return { refuse: 'There is no image on screen to export.', warnings: [] };
-  const counts = volumesOf(viewport).map(v => countVolume(v, failed));
+  const counts = volumesOf(viewport).map(v => countVolume(v, failed, viewport));
   if (counts.length && counts.every(c => !c.have)) return { refuse: 'None of the images of this view could be loaded.', warnings: [] };
   return { warnings: incompleteText(counts) };
 }

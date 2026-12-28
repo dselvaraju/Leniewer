@@ -1,18 +1,19 @@
 import React from 'react';
 import { utils } from '@ohif/core';
 import { StudyTag } from '../overlays/studyTag';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { Button, Icon, ScanLine } from '../ui';
 import type { ItemKind } from './classify';
 import type { OpenProblem, ProblemKind } from './data/problem';
 
-const { formatPN, formatDate } = utils;
+const { formatDate } = utils;
 
 /** Whose item this is and from which study, on the viewport itself. */
 export function Identity({ instance, servicesManager }) {
   return (
     <div className="lw-item-id" data-cy="lw-item-identity">
       <StudyTag instance={instance} servicesManager={servicesManager} />
-      <strong>{formatPN(instance.PatientName) || 'Unknown patient'}</strong>
+      <strong>{displayName(instance.PatientName) || NO_NAME}</strong>
       <span>ID {instance.PatientID || 'none'}</span>
       {instance.StudyDate && <span>{formatDate(instance.StudyDate)}</span>}
       <span>{instance.SeriesDescription}</span>

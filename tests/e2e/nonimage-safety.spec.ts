@@ -537,10 +537,12 @@ test('13: a prior that did not come is announced beside the current study, and R
   await expect.poll(() => page.locator('[data-cy=lw-series-thumb]').count()).toBeGreaterThan(before);
 });
 
-test('13: when the current study did not come, the prior is shown and the reader is told which is missing', async ({ page }) => {
+test('13: when the current study did not come, the reader is told, and the prior does not take its pane', async ({ page }) => {
   test.skip(!ct || !prior, 'Set LENIEWER_CURRENT_STUDY and LENIEWER_PRIOR_STUDY');
   await page.route(u => u.href.includes(`${ct!}/metadata`), r => r.fulfill({ status: 500, body: '' }));
   await page.goto(`/reading?StudyInstanceUIDs=${ct},${prior}`);
   await expect(page.locator('[data-cy=lw-study-missing]')).toContainText('The current study could not be loaded and is not shown.', { timeout: 20_000 });
   await expect(page.locator('[data-cy=lw-series-thumb]').first()).toBeVisible();
+  await expect(page.locator('[data-cy=lw-empty-slot]').first()).toHaveText('Current study not loaded');
+  await expect(page.locator('[data-cy=lw-viewport-study-tag]')).toHaveCount(0);
 });

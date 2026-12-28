@@ -1,26 +1,18 @@
 import { useEffect, useReducer } from 'react';
 import { isRefusal } from '../nonImage/data/imageProblem';
 import { markExplained } from './noticeText';
+import { missingSeries, StudyLoad } from './studyOutcome';
+
+export { studyOutcome } from './studyOutcome';
 
 /**
  * Whether each study asked for has arrived. The engine logs a failed request
  * and waits for ever; it also keeps the failure, so asking again never reaches
  * the archive. Both are put right here.
  */
-export type StudyLoad = { listed: boolean; failed: boolean; series: number; settled: number; failedSeries: string[]; refused?: boolean };
-
 const studies = new Map<string, StudyLoad>();
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach(l => l());
-
-/** `waiting` until every series has come or failed. Pure, for the tests. */
-export function studyOutcome(s: StudyLoad | undefined): 'waiting' | 'failed' | 'incomplete' | 'done' {
-  if (!s) return 'waiting';
-  if (s.failed) return 'failed';
-  if (!s.listed || s.settled < s.series) return 'waiting';
-  if (!s.failedSeries.length) return 'done';
-  return s.failedSeries.length === s.series ? 'failed' : 'incomplete';
-}
 
 const WRAPPED = Symbol('leniewer.studyLoad');
 
@@ -83,23 +75,8 @@ export function trackStudyLoad(dataSource: any) {
   series.metadata = wrapped;
 }
 
-/**
- * A study that did not come is an empty entry in the engine's list, on which it
- * stops before arranging the studies that did.
- */
-export function hangLoadedStudies(hangingProtocolService: any) {
-  const original = hangingProtocolService.run;
-  if (!original || original[WRAPPED]) return;
-  const wrapped = function (this: unknown, data: any, ...rest: unknown[]) {
-    const studies = data?.studies?.filter(Boolean);
-    return original.call(this, studies ? { ...data, studies, activeStudy: data.activeStudy ?? studies[0] } : data, ...rest);
-  };
-  wrapped[WRAPPED] = true;
-  hangingProtocolService.run = wrapped;
-}
-
-/** Series of a study that did not come, so that nobody takes what is here for the whole study. */
-export const seriesNotLoaded = (uid: string): number => studies.get(uid)?.failedSeries.length ?? 0;
+/** Series of a study that are not here, so that nobody takes what is here for the whole study. */
+export const seriesNotLoaded = (uid: string) => missingSeries(studies.get(uid));
 
 /** Asks again for what did not come, leaving what is already open as it is. */
 export async function retryStudy(dataSource: any, uid: string) {

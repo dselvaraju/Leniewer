@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDrag } from 'react-dnd';
 import { cache as csCache } from '@cornerstonejs/core';
 import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
 import { onCannotShowChanged } from '../nonImage/item';
-import { currentStudyUid } from '../overlays/useStudyRelation';
-import { isSamePatient, patientOf, RELATION_LABEL, StudyRelation, studyRelation } from '../worklist/patientMatch';
+import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { currentStudyUid, matchOf, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
+import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
+import { WorklistStudy } from '../worklist/archiveSearch';
+import { matchRecords, needsCheck, NO_NAME, displayName, reasonText, recordsOf, RELATION_LABEL, relationText, StudyMatch } from '../worklist/patientMatch';
 
 const { formatDate } = utils;
 
@@ -13,7 +16,7 @@ const { formatDate } = utils;
  * Series tray (Darkroom): the studies in view, newest current on top, priors
  * marked in the Prior colour, every series as a thumbnail with its own load
  * line. One click shows a series in the active viewport; drag drops it on any
- * viewport. Other studies of the same patient are listed below and load on
+ * viewport. Other studies with the same ID are listed below and load on
  * click. Replaces the engine's study browser.
  */
 
@@ -38,34 +41,27 @@ type StudyGroup = {
   time: string;
   description: string;
   isCurrent: boolean;
-  relation: StudyRelation;
-  monthsBefore: number | null;
+  match: StudyMatch;
+  who: string;
   series: Series[];
 };
 
-type OtherStudy = {
-  studyInstanceUid: string;
-  date: string;
-  description: string;
-  modalities: string;
-  verified: boolean;
-  patientName: string;
-  patientBirthDate: string;
-};
+type OtherStudy = WorklistStudy & { match: StudyMatch };
 
 const NO_IMAGE = new Set(['SR', 'SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'PR', 'KO', 'DOC', 'ECG', 'OT']);
 
-function monthsBetween(a: string, b: string): number | null {
-  if (!a || !b || a.length < 8 || b.length < 8) return null;
-  const m = (Number(a.slice(0, 4)) - Number(b.slice(0, 4))) * 12 + (Number(a.slice(4, 6)) - Number(b.slice(4, 6)));
-  return m;
-}
+/** Name and birth date, for a study that has to be checked. */
+const whoIs = (name: string, birthDate?: string) => [name || NO_NAME, birthDate && formatDate(birthDate)].filter(Boolean).join(', ');
 
-function priorLabel(months: number | null) {
-  if (months === null) return 'Prior';
-  if (months <= 0) return 'Prior · same month';
-  if (months < 24) return `Prior · ${months} mo earlier`;
-  return `Prior · ${Math.round(months / 12)} y earlier`;
+function MatchNote({ match, who }: { match: StudyMatch; who: string }) {
+  const text = reasonText(match);
+  if (!text) return null;
+  return (
+    <div className="lw-match-note" data-relation={match.relation} data-cy="lw-match-note">
+      {text}
+      {needsCheck(match.relation) && ` (${who})`}
+    </div>
+  );
 }
 
 function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
@@ -108,8 +104,8 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
         time: inst?.StudyTime ?? '',
         description: inst?.StudyDescription ?? '',
         isCurrent: false,
-        relation: 'unknown' as StudyRelation,
-        monthsBefore: null as number | null,
+        match: matchOf(displaySetService, studyUid),
+        who: whoIs(displayName(inst?.PatientName), inst?.PatientBirthDate),
         series: series.sort((a, b) => (a.seriesNumber ?? 0) - (b.seriesNumber ?? 0)),
       }));
       // Without the study asked for first, no other study is called current in its place.
@@ -118,22 +114,16 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
         : [...list].sort((a, b) => b.date.localeCompare(a.date))[0];
       for (const g of list) {
         g.isCurrent = g === current;
-        g.relation = studyRelation(primary ?? current?.studyUid, current?.inst, g.inst);
-        g.monthsBefore = g.isCurrent ? null : monthsBetween(current?.date ?? '', g.date);
       }
       list.sort((a, b) => (a.isCurrent ? -1 : b.isCurrent ? 1 : b.date.localeCompare(a.date)));
       setGroups(list);
     };
     compute();
-    const subs = [
-      displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, compute),
-      displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_CHANGED, compute),
-      displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_REMOVED, compute),
-    ];
+    const stopStudies = onStudiesChanged(displaySetService, compute);
     const stopNotices = onCannotShowChanged(compute);
     return () => {
       stopNotices();
-      subs.forEach(s => s.unsubscribe());
+      stopStudies();
     };
   }, [displaySetService, dataSource]);
 
@@ -262,12 +252,12 @@ function SeriesThumb({
 }
 
 export function SeriesTray({ servicesManager, commandsManager, extensionManager, compact, onToggleCompact }) {
-  const { displaySetService, customizationService, viewportGridService, hangingProtocolService } = servicesManager.services;
+  const { displaySetService, customizationService, viewportGridService, hangingProtocolService, uiNotificationService } = servicesManager.services;
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   const groups = useStudyGroups(servicesManager, dataSource);
   const { shown, active } = useShown(servicesManager);
-  const [others, setOthers] = useState<OtherStudy[]>([]);
-  const fetchedFor = useRef<string | null>(null);
+  useSameIdSearch(servicesManager, dataSource);
+  const archive = useSameIdStudies();
 
   const getImageSrc = useMemo(() => {
     try {
@@ -286,63 +276,45 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     }
   }, [extensionManager]);
 
-  // Other studies of the same patient, for loading on demand.
-  const currentUid = groups.find(g => g.isCurrent)?.studyUid;
-  useEffect(() => {
-    if (!currentUid || !dataSource?.query?.studies?.search || fetchedFor.current === currentUid) return;
-    fetchedFor.current = currentUid;
-    const inst = displaySetService.getActiveDisplaySets().find(ds => ds.StudyInstanceUID === currentUid)?.instances?.[0];
-    const mrn = inst?.PatientID;
-    if (!mrn) return;
-    const me = patientOf(inst);
-    dataSource.query.studies
-      .search({ patientId: mrn, disableWildcard: true })
-      .then((rows: any[]) =>
-        setOthers(
-          (rows ?? [])
-            .filter(r => r.mrn === undefined || r.mrn === mrn)
-            .map(r => ({
-              studyInstanceUid: r.studyInstanceUid,
-              date: r.date ?? '',
-              description: r.description ?? '',
-              modalities: r.modalities ?? '',
-              patientName: r.patientName ?? '',
-              patientBirthDate: r.patientBirthDate ?? '',
-              // An MRN match alone is not the same patient: name and birth date must match too.
-              verified: isSamePatient(me, { mrn: r.mrn ?? mrn, name: r.patientName, birthDate: r.patientBirthDate }),
-            }))
-        )
-      )
-      .catch(() => setOthers([]));
-  }, [currentUid, dataSource, displaySetService]);
-
+  // Other studies filed under the same ID, for loading on demand.
   const loadedStudyUids = new Set(groups.map(g => g.studyUid));
-  const notLoaded = others
+  const current = recordsOf(openStudy(displaySetService, currentStudyUid()));
+  const notLoaded: OtherStudy[] = archive.studies
     .filter(o => !loadedStudyUids.has(o.studyInstanceUid))
-    .sort((a, b) => b.date.localeCompare(a.date));
-  // Opened from a prior, the patient may have newer studies: list them apart.
-  const currentDate = groups.find(g => g.isCurrent)?.date ?? '';
-  const newer = notLoaded.filter(o => currentDate && o.date > currentDate);
-  const older = notLoaded.filter(o => !newer.includes(o));
+    .flatMap(o => {
+      const match = matchRecords(current, [o.study]);
+      return match ? [{ ...o, match }] : [];
+    });
+  const sections = [
+    { id: 'lw-tray-newer', title: 'Newer studies', list: notLoaded.filter(o => o.match.relation === 'newer') },
+    { id: 'lw-tray-older', title: 'Older studies', list: notLoaded.filter(o => o.match.relation === 'prior') },
+    { id: 'lw-tray-others', title: 'Other studies with this ID', list: notLoaded.filter(o => !['newer', 'prior'].includes(o.match.relation)) },
+  ].filter(s => s.list.length);
 
-  const otherRows = (list: OtherStudy[]) =>
-    list.map(o =>
-      o.verified ? (
-        <button key={o.studyInstanceUid} type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
-          <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-          <span className="lw-mono">{o.date ? formatDate(o.date) : ''}</span>
-        </button>
-      ) : (
-        // Never one click away: same MRN but a different name or birth date.
-        <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
-          <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-          <span className="lw-tray-mismatch-note">
-            Same MRN, different name or birth date ({o.patientName || 'no name'}
-            {o.patientBirthDate ? `, ${formatDate(o.patientBirthDate)}` : ''}). Not offered for comparison; open it from the worklist after checking.
-          </span>
-        </div>
-      )
+  const otherRow = (o: OtherStudy) => {
+    const line = (
+      <>
+        <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
+        <span className="lw-mono">{o.date ? formatDate(o.date) : 'No date'}</span>
+        <span className="lw-rel" data-relation={o.match.relation}>{relationText(o.match)}</span>
+      </>
     );
+    return needsCheck(o.match.relation) ? (
+      // Never one click away; it can be ticked in the worklist.
+      <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
+        {line}
+        <MatchNote match={o.match} who={whoIs(o.patientName, o.patientBirthDate)} />
+        <span>Open it from the worklist after checking.</span>
+      </div>
+    ) : (
+      <React.Fragment key={o.studyInstanceUid}>
+        <button type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
+          {line}
+        </button>
+        <MatchNote match={o.match} who="" />
+      </React.Fragment>
+    );
+  };
 
   const open = useCallback(
     async (displaySetInstanceUID: string) => {
@@ -366,9 +338,14 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     [customizationService, viewportGridService, commandsManager, servicesManager, extensionManager, hangingProtocolService]
   );
 
-  const loadStudy = (uid: string) => {
+  const loadStudy = async (uid: string) => {
     if (displaySetService.getActiveDisplaySets().some(ds => ds.StudyInstanceUID === uid)) return;
-    dataSource?.retrieve?.series?.metadata?.({ StudyInstanceUID: uid });
+    try {
+      await dataSource?.retrieve?.series?.metadata?.({ StudyInstanceUID: uid });
+      fillEmptySlots(servicesManager);
+    } catch {
+      uiNotificationService?.show({ title: 'Series list', message: 'The study could not be loaded. Try again.', type: 'error', duration: 6000 });
+    }
   };
 
   return (
@@ -388,18 +365,19 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
           </div>
         )}
         {groups.map(g => (
-          <section key={g.studyUid} className="lw-tray-study" data-prior={!g.isCurrent} data-relation={g.relation} data-cy={`lw-tray-${g.relation}`}>
+          <section key={g.studyUid} className="lw-tray-study" data-prior={g.match.relation === 'prior'} data-relation={g.match.relation} data-cy={`lw-tray-${g.match.relation}`}>
             <header className="lw-tray-study-head">
-              <span className="lw-tray-study-tag">{g.relation === 'prior' && !compact ? priorLabel(g.monthsBefore) : RELATION_LABEL[g.relation]}</span>
+              <span className="lw-tray-study-tag">{compact ? RELATION_LABEL[g.match.relation] : relationText(g.match)}</span>
               {!compact && <span className="lw-mono lw-tray-date">{g.date ? formatDate(g.date) : ''}</span>}
             </header>
             {!compact && g.description && <div className="lw-tray-study-desc">{g.description}</div>}
+            {!compact && <MatchNote match={g.match} who={g.who} />}
             <div className="lw-tray-grid">
               {g.series.map(s => (
                 <SeriesThumb
                   key={s.uid}
                   series={s}
-                  isPrior={!g.isCurrent}
+                  isPrior={g.match.relation === 'prior'}
                   inActive={active.has(s.uid)}
                   onScreen={shown.has(s.uid)}
                   compact={compact}
@@ -410,21 +388,17 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
             </div>
           </section>
         ))}
-        {!compact && newer.length > 0 && (
-          <section className="lw-tray-study" data-cy="lw-tray-newer">
-            <header className="lw-tray-study-head">
-              <span className="lw-tray-study-tag lw-tray-older">Newer studies</span>
-            </header>
-            {otherRows(newer)}
-          </section>
-        )}
-        {!compact && older.length > 0 && (
-          <section className="lw-tray-study" data-cy="lw-tray-older">
-            <header className="lw-tray-study-head">
-              <span className="lw-tray-study-tag lw-tray-older">Older studies</span>
-            </header>
-            {otherRows(older)}
-          </section>
+        {!compact &&
+          sections.map(({ id, title, list }) => (
+            <section key={id} className="lw-tray-study" data-cy={id}>
+              <header className="lw-tray-study-head">
+                <span className="lw-tray-study-tag lw-tray-older">{title}</span>
+              </header>
+              {list.map(otherRow)}
+            </section>
+          ))}
+        {!compact && current.length > 0 && archive.check === 'failed' && (
+          <div className="lw-match-note" data-cy="lw-tray-not-checked">Could not check for priors</div>
         )}
       </div>
     </aside>

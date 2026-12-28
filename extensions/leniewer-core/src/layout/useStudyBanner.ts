@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { utils } from '@ohif/core';
-import { studyRelation } from '../worklist/patientMatch';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
+import { currentStudyUid, matchOf, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
 
-const { formatPN, formatDate } = utils;
+const { formatDate } = utils;
 
 const DERIVED_MODALITIES = new Set(['SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'SR', 'KO', 'PR', 'DOC']);
 
@@ -18,6 +19,9 @@ export type StudyBanner = {
   modalities: string;
   priorsCount: number;
   mixedPatients: boolean;
+  unconfirmedPatient: boolean;
+  /** Other studies came, the one being read did not. */
+  currentMissing: boolean;
 };
 
 const empty: StudyBanner = {
@@ -32,6 +36,8 @@ const empty: StudyBanner = {
   modalities: '',
   priorsCount: 0,
   mixedPatients: false,
+  unconfirmedPatient: false,
+  currentMissing: false,
 };
 
 function ageFrom(dob?: string, at?: string): string {
@@ -44,7 +50,7 @@ function ageFrom(dob?: string, at?: string): string {
 
 /**
  * Patient and study banner data for the primary (first-listed) study, with a
- * count of prior studies in view and a mixed-patient safety flag.
+ * count of prior studies in view and flags for other or unconfirmed patients.
  */
 export function useStudyBanner(servicesManager): StudyBanner {
   const { displaySetService } = servicesManager.services;
@@ -58,14 +64,11 @@ export function useStudyBanner(servicesManager): StudyBanner {
         .filter(Boolean);
       if (!instances.length) return;
 
-      const primaryUID = new URLSearchParams(window.location.search)
-        .get('StudyInstanceUIDs')
-        ?.split(',')[0];
-      const primary =
-        instances.find(i => i.StudyInstanceUID === primaryUID) ?? instances[0];
-      const others = [...new Map(instances.map(i => [i.StudyInstanceUID, i])).values()].map(i =>
-        studyRelation(primary.StudyInstanceUID, primary, i)
-      );
+      const primaryUID = currentStudyUid();
+      const primary = primaryUID ? instances.find(i => i.StudyInstanceUID === primaryUID) : instances[0];
+      // No other study takes its place here.
+      if (!primary) return setBanner({ ...empty, currentMissing: true });
+      const others = openStudyUids(displaySetService).map(uid => matchOf(displaySetService, uid).relation);
       const primaryModalities = [
         ...new Set(
           displaySets
@@ -77,7 +80,7 @@ export function useStudyBanner(servicesManager): StudyBanner {
       ];
 
       setBanner({
-        patientName: formatPN(primary.PatientName) || 'Unknown patient',
+        patientName: displayName(primary.PatientName) || NO_NAME,
         patientId: primary.PatientID ?? '',
         sex: primary.PatientSex ?? '',
         dob: primary.PatientBirthDate ? formatDate(primary.PatientBirthDate) : '',
@@ -88,15 +91,13 @@ export function useStudyBanner(servicesManager): StudyBanner {
         modalities: primaryModalities.join('/'),
         priorsCount: others.filter(r => r === 'prior').length,
         mixedPatients: others.includes('different'),
+        unconfirmedPatient: others.includes('unconfirmed'),
+        currentMissing: false,
       });
     };
 
     compute();
-    const subs = [
-      displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, compute),
-      displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_CHANGED, compute),
-    ];
-    return () => subs.forEach(s => s.unsubscribe());
+    return onStudiesChanged(displaySetService, compute);
   }, [displaySetService]);
 
   return banner;

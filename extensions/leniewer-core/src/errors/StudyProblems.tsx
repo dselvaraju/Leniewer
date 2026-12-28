@@ -4,8 +4,10 @@ import { useAppConfig } from '@state';
 import { utils } from '@ohif/core';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { SIGN_IN_AGAIN, isRefusal } from '../nonImage/data/imageProblem';
-import { studyRelation } from '../worklist/patientMatch';
-import { currentStudyUid } from '../overlays/useStudyRelation';
+import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { matchRecords, recordsOf, StudyRelation } from '../worklist/patientMatch';
+import { searchStudies, WorklistStudy } from '../worklist/archiveSearch';
+import { addressStudyUids as studiesAsked, currentStudyUid, openStudy } from '../overlays/useStudyRelation';
 import { Button, Icon } from '../ui';
 import { retryStudy, studyOutcome, useStudyLoads } from './studyLoad';
 
@@ -36,9 +38,6 @@ export function useOpenState(loading: boolean): OpenState {
   if (!settled) return 'slow';
   return outcomes.some(o => o !== 'done') ? 'failed' : 'empty';
 }
-
-const studiesAsked = () =>
-  (new URLSearchParams(window.location.search).get('StudyInstanceUIDs') ?? '').split(',').filter(Boolean);
 
 const WORDS: Record<'slow' | 'failed' | 'empty', [string, string]> = {
   slow: ['The archive has not answered yet', 'Leniewer is still waiting for the study. You can keep waiting or try again.'],
@@ -87,21 +86,17 @@ export function Problem({ title, text, kind, onRetry, onWorklist }: { title: str
   );
 }
 
-type Listed = { patient?: any; date?: string; description?: string };
-
 /** What the archive's list says about studies whose contents did not come. */
-function useListed(dataSource: any, uids: string[]): Map<string, Listed> {
-  const [listed, setListed] = useState(new Map<string, Listed>());
+function useListed(dataSource: any, uids: string[]): Map<string, WorklistStudy> {
+  const [listed, setListed] = useState(new Map<string, WorklistStudy>());
   const key = uids.join(',');
   useEffect(() => {
     let live = true;
     key.split(',').filter(Boolean).forEach(uid =>
-      Promise.resolve(dataSource?.query?.studies?.search?.({ studyInstanceUid: uid })).then(
-        (rows: any[]) => {
-          const r = rows?.find(x => x.studyInstanceUid === uid);
-          if (!live || !r) return;
-          const patient = { StudyInstanceUID: uid, PatientID: r.mrn, PatientName: r.patientName, PatientBirthDate: r.patientBirthDate };
-          setListed(old => new Map(old).set(uid, { patient, date: r.date, description: r.description }));
+      searchStudies(dataSource, { studyInstanceUid: uid }).then(
+        rows => {
+          const row = rows.find(x => x.studyInstanceUid === uid);
+          if (live && row) setListed(old => new Map(old).set(uid, row));
         },
         () => {} // the study is then named without its date
       )
@@ -110,6 +105,15 @@ function useListed(dataSource: any, uids: string[]): Map<string, Listed> {
   }, [dataSource, key]);
   return listed;
 }
+
+const STUDY_KIND: Partial<Record<StudyRelation, string>> = {
+  prior: 'prior study',
+  newer: 'newer study',
+  'same-day': 'same-day study',
+  undated: 'study with order not known',
+  unconfirmed: 'study with patient not confirmed',
+  different: 'study of a different patient',
+};
 
 /** Some of what was asked for is open and some never came: said for as long as that is so. */
 export function MissingStudies({ extensionManager, servicesManager }: { extensionManager: any; servicesManager: any }) {
@@ -123,13 +127,12 @@ export function MissingStudies({ extensionManager, servicesManager }: { extensio
   useEffect(() => void window.dispatchEvent(new Event('resize')), [shown]);
   if (!shown) return null;
 
-  const current = servicesManager.services.displaySetService.getActiveDisplaySets().find((d: any) => d.StudyInstanceUID === asked[0]);
+  const current = recordsOf(openStudy(servicesManager.services.displaySetService, asked[0]));
   const nameOf = (uid: string) => {
     if (asked.length === 1) return 'this study';
     if (uid === asked[0]) return 'the current study';
     const l = listed.get(uid);
-    const relation = l && studyRelation(asked[0], current?.instances?.[0] ?? current?.instance, l.patient);
-    const kind = relation === 'prior' ? 'prior study' : relation === 'different' ? 'study of a different patient' : 'other study';
+    const kind = STUDY_KIND[(l && matchRecords(current, [l.study])?.relation) ?? 'unknown'] ?? 'other study';
     if (asked.length === 2) return `the ${kind}`;
     const which = [l?.date && `of ${formatDate(l.date)}`, l?.description && `(${l.description})`].filter(Boolean).join(' ');
     return which ? `the ${kind} ${which}` : `study ${asked.indexOf(uid) + 1} of the ${asked.length} asked for`;
@@ -150,7 +153,7 @@ export function MissingStudies({ extensionManager, servicesManager }: { extensio
         variant="secondary"
         icon="refresh"
         data-cy="lw-study-missing-retry"
-        onClick={() => missing.forEach(m => retryStudy(dataSource, m.uid))}
+        onClick={() => void Promise.all(missing.map(m => retryStudy(dataSource, m.uid))).then(() => fillEmptySlots(servicesManager))}
       >
         Retry
       </Button>

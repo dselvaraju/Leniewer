@@ -16,17 +16,18 @@ test('the gap is called empty only when every missing slice was drawn as empty',
   expect(gapText([v, { ...v, have: 40, blanked: false }])).toContain('drawn as empty');
 });
 
-const ann = { StudyInstanceUID: '1', PatientID: 'A1', PatientName: 'Ann^One', PatientBirthDate: '19700101' };
+const ann = { StudyInstanceUID: '1', PatientID: 'A1', PatientName: 'Ann^One', PatientBirthDate: '19700101', StudyDate: '20260601' };
+const before = { ...ann, StudyDate: '20260101' };
 test('prior is said only of the same patient', () => {
-  const relation = (other: object) => studyRelation('1', ann, { ...ann, StudyInstanceUID: '2', ...other });
+  const relation = (other: object) => studyRelation('1', ann, { ...before, StudyInstanceUID: '2', ...other });
   expect(studyRelation('1', ann, ann)).toBe('current');
   expect(relation({})).toBe('prior');
-  expect(relation({ PatientID: 'B2' })).toBe('different');
-  expect(relation({ PatientID: undefined })).toBe('different');
-  expect(relation({ PatientName: 'Bob^Two' })).toBe('different');
-  expect(relation({ PatientBirthDate: '19800101' })).toBe('different');
+  expect(relation({ PatientID: 'B2' })).toBe('unconfirmed');
+  expect(relation({ PatientID: undefined })).toBe('unconfirmed');
+  expect(relation({ PatientName: 'Bob^Two' })).toBe('unconfirmed');
+  expect(relation({ PatientBirthDate: '19800101' })).toBe('unconfirmed');
   // The same number given out by two hospitals.
-  expect(studyRelation('1', { ...ann, IssuerOfPatientID: 'North' }, { ...ann, StudyInstanceUID: '2', IssuerOfPatientID: 'South' })).toBe('different');
+  expect(studyRelation('1', { ...ann, IssuerOfPatientID: 'North' }, { ...ann, StudyInstanceUID: '2', IssuerOfPatientID: 'South' })).toBe('unconfirmed');
   expect(relation({ IssuerOfPatientID: 'North' })).toBe('prior');
   expect(studyRelation('1', undefined, { ...ann, StudyInstanceUID: '2' })).toBe('unknown');
   expect(isSamePatient({ mrn: '', name: 'A' }, { mrn: '', name: 'A' })).toBe(false);
@@ -34,7 +35,7 @@ test('prior is said only of the same patient', () => {
 
 test('another patient is passed over when priors are hung', () => {
   const bob = { ...ann, StudyInstanceUID: '2', PatientID: 'B2' };
-  const older = { ...ann, StudyInstanceUID: '3' };
+  const older = { ...before, StudyInstanceUID: '3' };
   const all = [ann, bob, older];
   expect(all.map(s => studyOrder(s, all))).toEqual([0, -1, 1]);
 });

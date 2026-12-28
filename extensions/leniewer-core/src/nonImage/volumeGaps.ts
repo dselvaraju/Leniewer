@@ -10,6 +10,8 @@ const STALL_MS = 30_000;
 const EMPTY = Enums.ImageQualityStatus.LOSSY; // above a neighbour's copy, below a real image, so only the real one replaces it
 /** Images drawn as empty or asked for again; to be put in place when they come. */
 const awaited = new Set<string>();
+/** Images that came late and are in the volume, but not yet in the picture of this viewport. */
+const undrawn = new WeakMap<object, Set<string>>();
 const progress = new WeakMap<object, { have: number; at: number }>();
 
 const hasSlice = (volume: any, i: number) =>
@@ -31,17 +33,39 @@ export function missingSlices(volume: any): number[] {
   return missing;
 }
 
+function notInPicture(volume: any, viewport: object): number[] {
+  const waiting = undrawn.get(viewport);
+  const missing: number[] = [];
+  volume.imageIds.forEach((id: string, i: number) => {
+    if (!hasSlice(volume, i) || awaited.has(id) || waiting?.has(id)) missing.push(i);
+  });
+  return missing;
+}
+
+/** Call before asking for the drawing that puts these images in the picture. */
+export function expectDrawn(viewport: any, imageIds: string[]) {
+  if (!imageIds.length) return;
+  // One set for the viewport: more images may come before the first ones are drawn.
+  const waiting = undrawn.get(viewport) ?? new Set<string>();
+  imageIds.forEach(id => waiting.add(id));
+  undrawn.set(viewport, waiting);
+  viewport.element?.addEventListener(Enums.Events.IMAGE_RENDERED, () => imageIds.forEach(id => waiting.delete(id)), { once: true });
+}
+
 /** Drawn as empty for now. Such an image is no longer on its way as far as the picture goes. */
 const isBlank = (volume: any, i: number) => (cache as any).getImageQuality(volume.imageIds[i]) === EMPTY;
 
-export function countVolume(volume: any, failed: Map<string, OpenProblem>): VolumeCount {
-  const missing = missingSlices(volume);
+/** With a viewport: what its picture holds. A late image counts only once it has been drawn there. */
+export function countVolume(volume: any, failed: Map<string, OpenProblem>, viewport?: object): VolumeCount {
+  const arrived = missingSlices(volume);
   const total = volume.imageIds.length;
-  const have = total - missing.length;
+  const come = total - arrived.length;
   const before = progress.get(volume);
   const now = Date.now();
-  if (!before || before.have !== have) progress.set(volume, { have, at: now });
-  const stalled = missing.length > 0 && !!before && before.have === have && now - before.at > STALL_MS;
+  if (!before || before.have !== come) progress.set(volume, { have: come, at: now });
+  const stalled = arrived.length > 0 && !!before && before.have === come && now - before.at > STALL_MS;
+  const missing = viewport ? notInPicture(volume, viewport) : arrived;
+  const have = total - missing.length;
   const gone = missing.filter(i => failed.has(volume.imageIds[i]) || isBlank(volume, i));
   return {
     name: volume.metadata?.Modality || 'Series',
@@ -96,16 +120,16 @@ export function blankMissing(volume: any, failed: Map<string, OpenProblem>): boo
   return true;
 }
 
-/** Puts an image that came after all, by whatever route, in place of its empty slice. */
-export function adoptArrived(volume: any): boolean {
-  let changed = false;
+/** Puts an image that came after all, by whatever route, in place of its empty slice. Returns those images. */
+export function adoptArrived(volume: any): string[] {
+  const adopted: string[] = [];
   volume.imageIds.forEach((imageId: string, i: number) => {
     if (!awaited.has(imageId) || (cache as any).getImageQuality(imageId) !== FULL) return;
     if (volume.cachedFrames) volume.cachedFrames[i] = FULL;
     volume.vtkOpenGLTexture?.setUpdatedFrame?.(i);
-    changed = true;
+    adopted.push(imageId);
   });
-  if (changed) {
+  if (adopted.length) {
     volume.voxelManager?.invalidateCache?.();
     triggerEvent(eventTarget, Enums.Events.IMAGE_VOLUME_MODIFIED, {
       volumeId: volume.volumeId,
@@ -114,7 +138,7 @@ export function adoptArrived(volume: any): boolean {
       framesProcessed: volume.framesProcessed,
     });
   }
-  return changed;
+  return adopted;
 }
 
 /** Called once every volume has taken the image. */

@@ -1,4 +1,5 @@
 import { metaData } from '@cornerstonejs/core';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { isDrawn, pictureState, stackState } from '../nonImage/imageState';
 
 /**
@@ -37,17 +38,12 @@ async function drawSvg(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, width:
   }
 }
 
-const personName = (pn: any) => {
-  const raw = typeof pn === 'string' ? pn : (pn?.Alphabetic ?? pn?.[0]?.Alphabetic ?? '');
-  return String(raw).split('^').filter(Boolean).join(', ');
-};
-
 function drawLabel(ctx: CanvasRenderingContext2D, imageId: string, scale: number) {
   const inst: any = metaData.get('instance', imageId) ?? {};
   const d = String(inst.StudyDate ?? '');
   const date = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '';
   const lines = [
-    [personName(inst.PatientName), inst.PatientID].filter(Boolean).join(' · '),
+    [displayName(inst.PatientName) || NO_NAME, inst.PatientID].filter(Boolean).join(' · '),
     [date, inst.Modality, inst.SeriesNumber !== undefined ? `Se ${inst.SeriesNumber}` : '', inst.InstanceNumber ? `Im ${inst.InstanceNumber}` : '']
       .filter(Boolean)
       .join(' · '),

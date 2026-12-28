@@ -1,6 +1,7 @@
 import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { collectFindings, collectKeyImages } from './collect';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
 
@@ -13,11 +14,7 @@ const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const date = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(6, 8)}-${MONTHS[+d.slice(4, 6) - 1]}-${d.slice(0, 4)}` : '');
-const name = (pn: any) => {
-  const raw = typeof pn === 'string' ? pn : (pn?.Alphabetic ?? pn?.[0]?.Alphabetic ?? '');
-  const [family, given] = String(raw).split('^');
-  return [family, given].filter(Boolean).join(', ');
-};
+const name = (pn: unknown) => displayName(pn) || NO_NAME;
 const paragraphs = (t: string) =>
   t.trim() ? t.trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p class="none">None recorded.</p>';
 

@@ -76,7 +76,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
     : undefined;
   const count = target ? instancesInScope(target).length : 0;
   const warnings = target ? burnedInWarnings(target) : [];
-  const seriesMissing = scope === 'study' && studyUid ? seriesNotLoaded(studyUid) : 0;
+  const { failed: seriesFailed, loading: seriesLoading } = scope === 'study' && studyUid ? seriesNotLoaded(studyUid) : { failed: 0, loading: 0 };
   const dicomAllowed = canExportDicom(extensionManager);
 
   const exportImage = async () => {
@@ -206,9 +206,11 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
               <span className="lw-set-hint" data-cy="lw-export-progress">
                 {progress
                   ? `Exporting ${progress.done} of ${progress.total}…`
-                  : seriesMissing
-                    ? `${seriesMissing} series of this study could not be loaded, so the whole study cannot be exported. Retry it first.`
-                    : ''}
+                  : seriesFailed
+                    ? `${seriesFailed} series of this study could not be loaded, so the whole study cannot be exported. Retry it first.`
+                    : seriesLoading
+                      ? 'This study is still loading. The whole study can be exported when every series is here.'
+                      : ''}
               </span>
               <div className="lw-row-gap">
                 {progress && (
@@ -216,7 +218,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
                     Cancel
                   </Button>
                 )}
-                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress || seriesMissing > 0} data-cy="lw-export-dicom">
+                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress || seriesFailed + seriesLoading > 0} data-cy="lw-export-dicom">
                   Export DICOM
                 </Button>
               </div>

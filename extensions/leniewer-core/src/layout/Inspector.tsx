@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { relationTo } from '../overlays/useStudyRelation';
+import { matchOf, onStudiesChanged } from '../overlays/useStudyRelation';
 import { Icon, Tip } from '../ui';
-import { RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
+import { needsCheck, RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
 
 /**
  * Inspector (Darkroom): the right-hand column. Findings first: every
@@ -55,9 +55,7 @@ function useFindings(servicesManager): Finding[] {
         where: secondary.join(' · '),
         seriesKey: m.displaySetInstanceUID ?? m.referenceSeriesUID ?? 'unknown',
         seriesName,
-        relation: m.referenceStudyUID
-          ? relationTo(displaySetService, ds?.instances?.[0] ?? ds?.instance ?? { StudyInstanceUID: m.referenceStudyUID })
-          : 'current',
+        relation: m.referenceStudyUID ? matchOf(displaySetService, m.referenceStudyUID).relation : 'current',
         visible: m.isVisible !== false,
       };
     });
@@ -70,9 +68,12 @@ function useFindings(servicesManager): Finding[] {
     const subs = [E.MEASUREMENT_ADDED, E.RAW_MEASUREMENT_ADDED, E.MEASUREMENT_UPDATED, E.MEASUREMENT_REMOVED, E.MEASUREMENTS_CLEARED]
       .filter(Boolean)
       .map(ev => measurementService.subscribe(ev, update));
-    subs.push(displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, update));
+    const stopStudies = onStudiesChanged(displaySetService, update);
     update();
-    return () => subs.forEach(s => s.unsubscribe());
+    return () => {
+      stopStudies();
+      subs.forEach(s => s.unsubscribe());
+    };
   }, [measurementService, displaySetService, read]);
   return list;
 }
@@ -115,11 +116,11 @@ function Findings({ servicesManager, commandsManager }) {
   return (
     <div className="lw-insp-list" data-cy="lw-findings">
       {groups.map(([key, g]) => (
-        <section key={key} className="lw-insp-group" data-prior={g.relation !== 'current'}>
+        <section key={key} className="lw-insp-group" data-prior={g.relation === 'prior'} data-relation={g.relation}>
           <header className="lw-insp-group-head">
             <span className="lw-insp-group-name">{g.name}</span>
             {g.relation !== 'current' && (
-              <span className={`lw-chip ${g.relation === 'prior' ? 'lw-chip--prior' : 'lw-chip--warning'}`}>{RELATION_LABEL[g.relation]}</span>
+              <span className={`lw-chip ${g.relation === 'prior' ? 'lw-chip--prior' : needsCheck(g.relation) ? 'lw-chip--warning' : ''}`} data-cy="lw-finding-relation">{RELATION_LABEL[g.relation]}</span>
             )}
             <span className="lw-mono lw-insp-count">{g.items.length}</span>
           </header>

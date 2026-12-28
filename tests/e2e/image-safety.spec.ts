@@ -48,7 +48,13 @@ async function hang(page: Page, sops: string[]) {
     answerNew: () => void (released = true),
     release: async () => {
       released = true;
-      await Promise.all(held.map(r => r.continue().catch(() => {})));
+      await Promise.all(held.splice(0).map(r => r.continue().catch(() => {})));
+    },
+    /** Answers for one image only. */
+    releaseOne: async (sop: string) => {
+      lost.delete(sop);
+      const mine = held.filter(r => sopOf(r.request().url()) === sop);
+      await Promise.all(mine.map(r => r.continue().catch(() => {})));
     },
   };
 }
@@ -115,6 +121,61 @@ test('B, E: an unanswered slice shows that it loads, then that it failed, and is
   await page.locator('[data-cy=lw-item-retry]').click();
   await expect(message(page)).toHaveCount(0, { timeout: 10_000 });
   await expect(loading(page)).toHaveCount(0);
+});
+
+test('B: the export itself refuses an image that is no longer the one on screen', async ({ page }) => {
+  // Far from the first image, so that it is not on screen or asked for yet.
+  await hang(page, [(await slices(page))[150]]);
+  await open(page, ct!);
+  await expect.poll(() => imageOnScreen(page), { timeout: 15_000 }).toBeTruthy();
+  await run(page, 'leniewerOpenExport');
+  await expect(page.locator('[data-cy=lw-export-image]')).toBeEnabled({ timeout: 15_000 });
+  let saved = false;
+  page.on('download', () => (saved = true));
+  // The picture changes and the button is pressed before the window can turn it off.
+  const wasEnabled = await page.evaluate(() => {
+    const { viewportGridService, cornerstoneViewportService } = (window as any).services;
+    const v = cornerstoneViewportService.getCornerstoneViewport(viewportGridService.getActiveViewportId());
+    void v.setImageIdIndex(150);
+    const button = document.querySelector('[data-cy=lw-export-image]') as HTMLButtonElement;
+    const enabled = !button.disabled;
+    button.click();
+    return enabled;
+  });
+  expect(wasEnabled).toBe(true);
+  await expect(page.locator('[data-cy=lw-notice]')).toContainText('Image 151 of 200 is still loading');
+  expect(saved).toBe(false);
+});
+
+test('C: a late slice counts as missing for the export until it is drawn', async ({ page }) => {
+  test.setTimeout(120_000);
+  const late = (await slices(page)).slice(98, 102);
+  const requests = await hang(page, late);
+  await open(page, ct!);
+  await mpr(page).click();
+  await expect(message(page).first()).toContainText('4 of 200 images are missing', { timeout: 60_000 });
+  await run(page, 'leniewerOpenExport');
+  const incomplete = page.locator('[data-cy=lw-export-incomplete]');
+  await expect(incomplete).toContainText('4 of 200 images are missing');
+  // Hold back the drawing: the slices are there, the picture is still the old one.
+  const drawing = (on: boolean) =>
+    page.evaluate(draw => {
+      const { cornerstoneViewportService: service } = (window as any).services;
+      const engine = service.getCornerstoneViewport('mpr-axial').getRenderingEngine();
+      if (draw) {
+        delete engine._setViewportsToBeRenderedNextFrame;
+        engine.render();
+      } else engine._setViewportsToBeRenderedNextFrame = () => {};
+    }, on);
+  await drawing(false);
+  // In two parts, as they may come before the next drawing.
+  await requests.releaseOne(late[0]);
+  await expect(message(page).first()).toContainText('3 of 200 images are missing', { timeout: 20_000 });
+  await requests.release();
+  await expect(message(page)).toHaveCount(0, { timeout: 20_000 }); // they have all come
+  await expect(incomplete).toContainText('4 of 200 images');
+  await drawing(true);
+  await expect(incomplete).toHaveCount(0, { timeout: 10_000 });
 });
 
 test('E: a first image that never answers is not a black pane', async ({ page }) => {

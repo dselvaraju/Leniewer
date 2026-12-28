@@ -1,6 +1,6 @@
 import React from 'react';
 import { RELATION_LABEL } from '../worklist/patientMatch';
-import { useStudyRelation } from './useStudyRelation';
+import { useStudyMatch } from './useStudyRelation';
 
 /**
  * Right-breast mammograms hang chest wall on the right of the pane, so the
@@ -10,16 +10,15 @@ const isRightBreast = (ri: any) =>
   ri?.Modality === 'MG' && String(ri?.ImageLaterality ?? ri?.Laterality ?? '').toUpperCase() === 'R';
 
 /**
- * Top-right viewport tag that says which study the viewport shows: Current in
- * Iris, Prior in the prior colour, and Different patient as a warning. Shown
- * only when more than one study is open, so a comparison can never be read the
- * wrong way round.
+ * Top-right viewport tag that says which study the viewport shows. Shown as
+ * soon as anything but the study being read is open, so a comparison can never
+ * be read the wrong way round.
  */
 export function StudyTag({ instance, servicesManager }: { instance: any; servicesManager: any }) {
-  const relation = useStudyRelation(servicesManager, instance);
+  const relation = useStudyMatch(servicesManager, instance)?.relation;
   if (!relation) return null;
   return (
-    <span className="lw-vp-tag" data-prior={relation !== 'current'} data-relation={relation} data-cy="lw-viewport-study-tag">
+    <span className="lw-vp-tag" data-relation={relation} data-cy="lw-viewport-study-tag">
       {RELATION_LABEL[relation]}
     </span>
   );

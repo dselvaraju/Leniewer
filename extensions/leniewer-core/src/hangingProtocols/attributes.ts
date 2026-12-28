@@ -1,3 +1,4 @@
+import { isVolumeSeries, VOLUME_SERIES } from '../toolbar/volumeTools';
 import { studyOrder } from '../worklist/patientMatch';
 
 /**
@@ -101,9 +102,10 @@ export function registerLeniewerHpAttributes(hangingProtocolService: any) {
   add('leniewerBreastImage', 'Breast laterality and view (RCC, LMLO …)', breastImage);
   add('leniewerXrayView', 'Radiograph view (PA, AP, LAT)', xrayView);
   add('leniewerMrSequence', 'MR sequence family', mrSequence);
-  add('leniewerStudyOrder', 'Current study 0, priors of the same patient 1, 2 …', (study, options) => studyOrder(study, options?.studies));
-  add('leniewerHasPrior', 'Another study of the same patient is open', (_, options) =>
+  add('leniewerStudyOrder', 'Current study 0, confirmed priors 1, 2 …, others -1', (study, options) => studyOrder(study, options?.studies));
+  add('leniewerHasPrior', 'A confirmed prior is open', (_, options) =>
     (options?.studies ?? []).some((s: any) => studyOrder(s, options.studies) > 0)
   );
+  add(VOLUME_SERIES, 'The series to show as a volume', isVolumeSeries);
   add('leniewerStudyKind', 'Study kind (MG, XR, MR, CT …)', studyKind);
 }

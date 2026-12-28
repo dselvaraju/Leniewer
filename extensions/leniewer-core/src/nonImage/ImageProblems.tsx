@@ -7,7 +7,7 @@ import { OpenProblem } from './data/problem';
 import { canDrawImages, noGraphics } from './graphics';
 import { askAgain, failed, forgetImages, heardFrom, imageName, onlyWanted, stackProgress, stackState, stopWaiting } from './imageState';
 import { Identity, LoadingState, MessageState } from './MessageState';
-import { adoptArrived, blankMissing, countVolume, forgetArrived, retryVolume, volumesOf } from './volumeGaps';
+import { adoptArrived, blankMissing, countVolume, expectDrawn, forgetArrived, retryVolume, volumesOf } from './volumeGaps';
 
 /**
  * Images that did not load, or have not come yet. The engine leaves the
@@ -75,12 +75,16 @@ function findNotices(servicesManager: any): Notice[] {
 
   // Every volume first, so that panes sharing one are drawn from the same state.
   const all = new Set<any>(panes.flatMap(p => p.volumes));
-  const changed = new Set([...all].filter(v => [adoptArrived(v), blankMissing(v, failed)].some(Boolean)));
+  const adopted = new Map([...all].map(v => [v, adoptArrived(v)] as const));
+  const changed = new Set([...all].filter(v => blankMissing(v, failed) || adopted.get(v)!.length > 0));
   forgetArrived();
   const wanted = new Set<string>();
 
   panes.forEach(({ vp, viewportId, ds, viewport, volumes }) => {
-    if (volumes.some((v: any) => changed.has(v))) viewport.render?.();
+    if (volumes.some((v: any) => changed.has(v))) {
+      expectDrawn(viewport, volumes.flatMap((v: any) => adopted.get(v) ?? []));
+      viewport.render?.();
+    }
     const found: Found | undefined = !canDraw
       ? { key: 'graphics', cover: { name: imageName([], 0, ds.Modality), problem: noGraphics() } }
       : volumes.length
