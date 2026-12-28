@@ -248,3 +248,15 @@ Measured: a 200 px line on the public CT read 91.7 mm (calculated 91.7), and 125
 
 Not tested: `pnpm test:perf`, printing to the end, a 60-finding study, 3840 px, colour blindness simulation, contrast of every
 surface, real touch devices, a lost archive connection. The old build was compared by reading its code, not by running it.
+
+## PET/CT fusion colours (added after the review round)
+
+- The engine painted a fused PET with a flat rainbow, so tissue without uptake got a dark red veil, and a
+  blend shown as 60% was painted at about 11%.
+- A fused PET or NM now starts in hot iron at 60%. Its strength follows the uptake: nothing at the bottom of
+  the PET window, the full blend from 40% of the window up. The ramp follows the PET window. The four colour
+  maps and the blend slider stay, and the reader's choice survives a layout change.
+- The blend shown is the blend painted (30, 60 and 90% measured within 5 points, also after MIP).
+- For this the layer is sampled 2 mm deep instead of 0.1 mm. Slice counts and the CT are not affected.
+- Needs a radiologist: hot iron at 60% and full strength from 40% of the window as the starting values.
+- Tests: `tests/e2e/fusion-colours.spec.ts`. Code: `extensions/leniewer-core/src/overlays/petColours.ts`.

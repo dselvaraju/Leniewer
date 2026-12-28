@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSystem } from '@ohif/core';
 import { Enums as csEnums, eventTarget } from '@cornerstonejs/core';
+import { overlayColours, setOverlayColours } from './petColours';
 import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger, Tip } from '../ui';
 
 /**
@@ -12,8 +13,8 @@ import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger
  */
 
 const COLORMAPS = [
-  { name: 'hsv', label: 'Rainbow' },
   { name: 'hot_iron', label: 'Hot iron' },
+  { name: 'hsv', label: 'Rainbow' },
   { name: 'Black-Body Radiation', label: 'Black body' },
   { name: 'Grayscale', label: 'Grayscale' },
 ];
@@ -33,17 +34,6 @@ function findLayer(servicesManager, viewportId: string): Layer | null {
   return { volumeId: actor.referencedId ?? actor.uid, modality: fg.Modality, base: sets[0]?.Modality ?? '' };
 }
 
-function readProps(vp, volumeId: string): { opacity: number; colormap: string | undefined } {
-  try {
-    const props = vp.getProperties(volumeId) ?? {};
-    const op = props.colormap?.opacity;
-    const opacity = typeof op === 'number' ? op : Array.isArray(op) ? (op[op.length - 1]?.opacity ?? 1) : 1;
-    return { opacity, colormap: props.colormap?.name };
-  } catch {
-    return { opacity: 1, colormap: undefined };
-  }
-}
-
 export default function FusionControl({ viewportId }: { viewportId: string }) {
   const { servicesManager } = useSystem();
   const [layer, setLayer] = useState<Layer | null>(null);
@@ -57,9 +47,9 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
       setLayer(l);
       const vp = cornerstoneViewportService.getCornerstoneViewport(viewportId);
       if (l && vp) {
-        const p = readProps(vp, l.volumeId);
-        setOpacity(p.opacity);
-        setColormap(p.colormap);
+        const colours = overlayColours(vp, l.volumeId);
+        setOpacity(colours.opacity);
+        setColormap(colours.name);
       }
     };
     const subs = [
@@ -79,15 +69,13 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
 
   if (!layer) return null;
 
-  const apply = (next: { opacity?: number; colormap?: string }) => {
+  const apply = (next: { opacity?: number; name?: string }) => {
     const vp = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
     if (!vp) return;
-    const name = next.colormap ?? colormap ?? 'hsv';
-    const op = next.opacity ?? opacity;
-    vp.setProperties({ colormap: { name, opacity: op } }, layer.volumeId);
-    vp.render();
-    setOpacity(op);
-    setColormap(name);
+    setOverlayColours(vp, layer.volumeId, next);
+    const colours = overlayColours(vp, layer.volumeId);
+    setOpacity(colours.opacity);
+    setColormap(colours.name);
   };
 
   const pct = Math.round(opacity * 100);
@@ -120,7 +108,7 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
         <MenuSeparator />
         <MenuLabel>Colour map</MenuLabel>
         {COLORMAPS.map(c => (
-          <MenuCheckItem key={c.name} checked={colormap === c.name} onSelect={() => apply({ colormap: c.name })}>
+          <MenuCheckItem key={c.name} checked={colormap === c.name} onSelect={() => apply({ name: c.name })}>
             {c.label}
           </MenuCheckItem>
         ))}

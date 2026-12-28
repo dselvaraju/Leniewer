@@ -22,6 +22,7 @@ import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
+import { installPetColours } from './overlays/petColours';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
@@ -50,6 +51,7 @@ let stopKeyImageImport: (() => void) | undefined;
 let stopReportImport: (() => void) | undefined;
 let stopDropDegenerate: (() => void) | undefined;
 let stopMammoOrientation: (() => void) | undefined;
+let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
 let stopPaneState: (() => void) | undefined;
@@ -101,6 +103,9 @@ const leniewerCoreExtension = {
     // Mammograms hang chest wall to chest wall, mirrored where stored the other way.
     stopMammoOrientation?.();
     stopMammoOrientation = installMammoOrientation({ servicesManager });
+    // PET over CT or MR: no colour where there is no uptake.
+    stopPetColours?.();
+    stopPetColours = installPetColours({ servicesManager });
     // Re-check the viewport corner chips when a segmentation appears or goes,
     // so the SEG chip stays on the image after Load.
     stopSegRefresh?.();
@@ -129,6 +134,8 @@ const leniewerCoreExtension = {
     stopReportImport = undefined;
     stopMammoOrientation?.();
     stopMammoOrientation = undefined;
+    stopPetColours?.();
+    stopPetColours = undefined;
     stopSegRefresh?.();
     stopSegRefresh = undefined;
   },
