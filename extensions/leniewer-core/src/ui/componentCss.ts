@@ -93,11 +93,12 @@ ${B} .lw-vmenu-hint { display: flex; align-items: center; gap: 8px; flex: none; 
 ${B} .lw-vmenu-hint kbd { min-width: 12px; font: inherit; text-align: center; color: var(--lw-text-high); }
 ${B} .lw-menu-sep { height: 1px; margin: 4px 6px; background: var(--lw-line); }
 
-/* Scan line: Leniewer's loading signature, used instead of any spinner */
+/* Scan line: Leniewer's loading signature, used instead of any spinner. It rests for .8 s: without a
+   graphics card (remote desktops), drawing its movement held up the first image. */
 ${B} .lw-scan { position: relative; height: 2px; overflow: hidden; background: color-mix(in srgb, var(--lw-line) 60%, transparent); }
 ${B} .lw-scan > span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--lw-accent); transition: width 160ms linear; }
 ${B} .lw-scan--prior > span { background: var(--lw-prior); }
-${B} .lw-scan--sweep > span { width: 28%; animation: lw-sweep 1.1s cubic-bezier(.4,0,.2,1) infinite; }
+${B} .lw-scan--sweep > span { width: 28%; animation: lw-sweep 1.1s cubic-bezier(.4,0,.2,1) .8s infinite; }
 ${B} .lw-loading {
   position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   background: var(--lw-surface-1); color: var(--lw-text-mid); font: 500 12px/16px var(--lw-font-ui);

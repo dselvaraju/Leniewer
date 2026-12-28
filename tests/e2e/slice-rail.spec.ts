@@ -111,7 +111,7 @@ test('panes stay equal, the rail is narrower from three columns, and single imag
   await open(page);
   await setLayout(page, '2x3');
   await expect(rails(page).first()).toBeVisible();
-  expect((await rails(page).first().boundingBox())!.width).toBe(16);
+  await expect.poll(async () => (await rails(page).first().boundingBox())?.width).toBe(16);
   const widths = await page.locator('[data-cy=viewport-pane]').evaluateAll(els => els.map(e => Math.round(e.getBoundingClientRect().width - parseFloat(getComputedStyle(e).paddingRight))));
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
 

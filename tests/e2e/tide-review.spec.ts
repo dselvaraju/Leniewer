@@ -277,7 +277,7 @@ for (const width of [1366, 1024, 900]) {
     const parts = width < 1024 ? ['.lw-line'] : ['.lw-cap', '.lw-reg'];
     await page.locator('.lw-panes').focus();
     await page.mouse.move(width - 5, 300);
-    /** How bright each part is on average, with its text: what dims it changes this, the smoothing of a letter does not. */
+    /** How bright each part's background and its brightest letters are. Dimming changes them; how a browser smooths the edges of letters does not. */
     const look = async () => {
       const shots: string[] = [];
       for (const p of parts) shots.push((await page.locator(p).screenshot({ animations: 'disabled' })).toString('base64'));
@@ -293,9 +293,10 @@ for (const width of [1366, 1024, 900]) {
               const g = c.getContext('2d')!;
               g.drawImage(img, 0, 0);
               const { data: px } = g.getImageData(0, 0, c.width, c.height);
-              let sum = 0;
-              for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
-              return sum / ((px.length / 4) * 3);
+              const light: number[] = [];
+              for (let i = 0; i < px.length; i += 4) light.push((px[i] + px[i + 1] + px[i + 2]) / 3);
+              light.sort((x, y) => x - y);
+              return [light[light.length >> 1], light[light.length - 1]];
             })
           ),
         shots
@@ -317,7 +318,7 @@ for (const width of [1366, 1024, 900]) {
       for (const p of parts) expect(overlap(d, (await page.locator(p).boundingBox())!), `${name} over ${p}`).toBe(false);
       expect(d.x + d.width <= width && d.y + d.height <= 768 && d.y >= 0, name).toBe(true);
       const now = await look();
-      parts.forEach((p, i) => expect(Math.abs(now[i] / before[i] - 1), `${name} dims ${p}`).toBeLessThan(0.03));
+      parts.forEach((p, i) => now[i].forEach((v, k) => expect(Math.abs(v - before[i][k]), `${name} dims ${p}: ${before[i]} to ${now[i]}`).toBeLessThanOrEqual(3)));
       await page.keyboard.press('Escape');
       await expect(page.locator(dialog)).toHaveCount(0);
     }

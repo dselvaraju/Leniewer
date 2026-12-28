@@ -71,6 +71,7 @@ jobs:
           scripts/load-dicom.sh fixtures-out
           echo "LENIEWER_CURRENT_STUDY=$(grep current= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           echo "LENIEWER_PRIOR_STUDY=$(grep prior= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_OTHER_PATIENT_STUDY=$(grep mismatch= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # Small pairs of studies for the patient matching rule
           python3 tests/fixtures/generate_ct.py fixtures-match --match-pairs | tee fixtures-match.txt
           scripts/load-dicom.sh fixtures-match
@@ -79,6 +80,7 @@ jobs:
           python3 tests/fixtures/generate_ct.py fixtures-pet --slices 80 --patient-id LENIEWER-SYN-PET | tee fixtures-pet.txt
           scripts/load-dicom.sh fixtures-pet
           echo "LENIEWER_PETCT_STUDY=$(grep current= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_PETCT_PRIOR_STUDY=$(grep prior= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # Small CT full of identifying attributes, for the de-identification check
           python3 tests/fixtures/generate_identifiable.py fixtures-ident | tee fixtures-ident.txt
           scripts/load-dicom.sh fixtures-ident

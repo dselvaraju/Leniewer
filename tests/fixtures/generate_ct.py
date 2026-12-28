@@ -197,8 +197,9 @@ def main():
         write_pet(os.path.join(a.out_dir, "current-pet"), current_uid, current_for, a.slices, a.size, current_date, "CT Chest")
     if a.mismatch_study:
         older = (today - datetime.timedelta(days=400)).strftime("%Y%m%d")
-        write_study(os.path.join(a.out_dir, "mismatch"), 10, 128, older, "CT Head (other patient)", 6,
-                    patient_name="Other^Person", birth_date="19851231")
+        mismatch_uid, _ = write_study(os.path.join(a.out_dir, "mismatch"), 10, 128, older, "CT Head (other patient)", 6,
+                                      patient_name="Other^Person", birth_date="19851231")
+        print(f"mismatch={mismatch_uid}")
     print(f"current={current_uid}\nprior={prior_uid}")
 
 

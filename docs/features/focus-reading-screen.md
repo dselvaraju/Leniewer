@@ -399,3 +399,8 @@ presets are off, with the reason, for a PET without SUV. Open: a study with an i
 **Not tested:** MIP, RT structures or the incomplete CT onto 3D of a whole series, enhanced multiframe by hand, key image slice number from planes, mammogram and ultrasound films after planes, phones, other themes, `test:perf`. Gaps and the missing weight were made by altering the metadata answers.
 
 **Public demo:** the open defect need not stop a demo of only public de-identified and synthetic scans labelled "Not cleared for diagnostic use".
+
+### After the retest of 2722290 (builder)
+- After planes, a pane of a layout the reader chose takes any film again (X-ray, ECG, PDF, a CT with missing slices). In planes and 3D as arranged, films that are not volumes are still refused. Test: `mixed-series.spec.ts`.
+- First image on GitHub's runner: the moving loading line made the browser redraw the whole screen while the first image was being drawn. Without a graphics card that is slow. The line now rests for 0.8 s before it moves, so a normal opening never draws it. Measured with the browser's own graphics drawing on (`CHROMIUM_FULL_AS_SHIPPED=1` here): 1157 ms against 1439 ms for main; before, 1990 against 1481.
+- Eight flows failed on that runner. Four used public scans that are not loaded there; they now use the synthetic ones. One read a width too early. Three compared the average brightness of the label, which changed by 6% on that runner and not here, probably from how its browser smooths letters (not confirmed). They now compare the background and the brightest letters, and still catch dimming (186 falls to 84 when the label is put under the dialog's shade).
