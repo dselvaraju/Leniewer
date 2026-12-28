@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { pick, setLayout } from './dock';
 
 /** A series the engine itself refuses is not built into a volume from an empty plane either. */
 const ct = process.env.LENIEWER_CURRENT_STUDY;
@@ -63,3 +64,18 @@ for (const gap of [false, true]) {
     }
   });
 }
+
+test('after planes, a pane of a layout the reader chose shows any film again', async ({ page }) => {
+  const { LENIEWER_MR_STUDY: mr, LENIEWER_CR_STUDY: cr } = process.env;
+  test.skip(!mr || !cr, 'Set LENIEWER_MR_STUDY and LENIEWER_CR_STUDY');
+  await page.goto(`/reading?StudyInstanceUIDs=${mr},${cr}`);
+  await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, { timeout: 60_000 });
+  await pick(page, 'leniewer.mpr');
+  await expect(page.locator('[data-part=plane]').first()).toBeVisible({ timeout: 30_000 });
+  await setLayout(page, '1x1');
+  await page.locator('.lw-film', { hasText: /PA|LAT|Chest/ }).first().dblclick();
+  await expect
+    .poll(() => page.evaluate(() => { const [e] = (window as any).cornerstone.getEnabledElements(); return `${e?.viewport.type} ${e?.viewport.getCurrentImageId?.() ? 'image' : ''}`; }), { timeout: 20_000 })
+    .toBe('stack image');
+  await expect(page.locator('body')).not.toContainText('can’t be turned into a volume');
+});

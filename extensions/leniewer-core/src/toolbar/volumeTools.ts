@@ -72,19 +72,27 @@ const drawsVolume = (viewport: any) => /^(volume|orthographic)/.test(viewport?.v
  * first viewport there is.
  * Only a series that makes a true volume may go into a pane that builds one.
  */
-export function keepGridTargets({ viewportGridService, displaySetService, uiNotificationService }: any) {
+export function keepGridTargets({ hangingProtocolService, viewportGridService, displaySetService, uiNotificationService }: any) {
   const original = viewportGridService.setDisplaySetsForViewports;
   if (!original || original[WRAPPED]) return;
   const wrapped = function (this: unknown, updates: any[], ...rest: unknown[]) {
-    const { viewports } = viewportGridService.getState();
+    const { viewports, isHangingProtocolLayout } = viewportGridService.getState();
     const first = [...(viewports?.keys() ?? [])][0];
-    const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).filter(u => {
-      if (!u.viewportId) return false;
-      if (!drawsVolume(u.viewportOptions?.viewportType ? u : viewports?.get(u.viewportId))) return true;
+    // Planes or 3D as arranged. In a layout the reader chose since, a pane is for anything again.
+    const arranged = isHangingProtocolLayout !== false && isVolumeProtocol(hangingProtocolService, activeProtocolId(hangingProtocolService));
+    const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).flatMap(u => {
+      if (!u.viewportId) return [];
+      const pane = viewports?.get(u.viewportId);
+      if (!drawsVolume(u.viewportOptions?.viewportType ? u : pane)) return [u];
       const sets = (u.displaySetInstanceUIDs ?? []).map((uid: string) => drawnOn(displaySetService, displaySetService.getDisplaySetByUID(uid))).filter((ds: any) => ds && !ds.isOverlayDisplaySet);
       const bad = sets.find((ds: any) => ds.unevenSlices) ?? sets.find((ds: any) => !ds.isReconstructable);
-      if (bad) uiNotificationService?.show({ title: 'Volume view', message: bad.unevenSlices ? UNEVEN_VOLUME : NO_VOLUME, type: 'warning', duration: 8000 });
-      return !bad;
+      if (!bad) return [u];
+      // One series: shown as its images. Fused series need a volume.
+      if (!arranged && u.displaySetInstanceUIDs.length === 1) {
+        return [{ ...u, viewportOptions: { ...pane?.viewportOptions, ...u.viewportOptions, viewportType: 'stack', orientation: undefined, presentationIds: undefined } }];
+      }
+      uiNotificationService?.show({ title: 'Volume view', message: bad.unevenSlices ? UNEVEN_VOLUME : NO_VOLUME, type: 'warning', duration: 8000 });
+      return [];
     });
     return usable.length ? original.call(this, usable, ...rest) : Promise.resolve();
   };

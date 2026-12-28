@@ -378,3 +378,24 @@ the engine's wording when such a film is dropped on filled planes, and one slice
 **After the retest of 91f7468:** the safety defect is fixed: a pane that builds a volume now takes only a series the engine calls a true
 volume, whatever the reason it isn't (`mixed-series.spec.ts`). This also covers projections and ultrasound opened by a planes link. PET
 presets are off, with the reason, for a PET without SUV. Open: a study with an image that has an empty position tag does not load.
+
+## Retest of 2722290
+
+**Gate 4, 28 Dec 2026. Only what changed since 91f7468. Decision: PASS.** No open safety or blocker defect; one should-fix.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Should-fix | **After planes, a single pane goes on refusing films that are not volumes.** CT or MR, Planes, Compare 1 x 1, double-click or drag an X-ray, ECG or PDF film (or a CT with missing slices): it does not open, and the message says only that the series can't be turned into a volume, or "Read this series slice by slice", though one pane is on screen. The first pane of 2 x 2 does the same; the last pane opened the film. Way out: press Planes again, then the film opens. The old picture stays, rightly named. Cause: that pane stays a plane when the layout changes | Refusal new here; the pane staying a plane is older |
+
+**Checked, no fault.**
+- Synthetic study with 4 of 30 slices left out: its CT, SEG and RT structures double-clicked on planes, 3D and four other volume links, and dragged onto two panes of planes and 3D: no volume built, reason given.
+  The same on planes showing a whole series beside it (on 3D there, only the SEG was tried: no volume of it, but no reason seen either). Pressing Planes on the single pane goes back to a stack.
+- SEG and RT structures on the whole series: open on the stack, in planes, in 3D, and by a planes link.
+- Planes and back on the public PET/CT, CT and MR, and with a prior beside it; public CR, US, mammogram and DX refused with the reason and still shown.
+- Key images of two other series, opened from planes, show the right series.
+- PET without patient weight: keys 1, 4 and 8, and 2 in planes, change nothing and say why; Find a tool lists no SUV window; the window menu has none. Fused, key 2 changes the CT only. With SUV: keys 1 to 4 give SUV 0 to 3, 4, 5, 7, and the names in Find a tool match.
+- Reset gives back the opening window: PET with and without SUV, and both layers when fused.
+
+**Not tested:** MIP, RT structures or the incomplete CT onto 3D of a whole series, enhanced multiframe by hand, key image slice number from planes, mammogram and ultrasound films after planes, phones, other themes, `test:perf`. Gaps and the missing weight were made by altering the metadata answers.
+
+**Public demo:** the open defect need not stop a demo of only public de-identified and synthetic scans labelled "Not cleared for diagnostic use".
