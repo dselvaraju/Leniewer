@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { pick, setLayout } from './dock';
+import { openCard, pick, setLayout } from './dock';
 
 /** A series the engine itself refuses is not built into a volume from an empty plane either. */
 const ct = process.env.LENIEWER_CURRENT_STUDY;
@@ -93,6 +93,10 @@ const asSpect = (type: string) => (image: any, rows: any[]) => {
   image['00280030'] = rows[0]['00280030'];
   image['00180050'] = image['00180088'] = { vr: 'DS', Value: [2.5] };
   image['00540080'] = { vr: 'US', Value: rows.map(r => places.indexOf(z(r)) + 1) };
+  if (/GATED/.test(type)) {
+    image['00540070'] = { vr: 'US', Value: rows.map((_, i) => Math.floor(i / places.length) + 1) };
+    image['00540071'] = { vr: 'US', Value: [rows.length / places.length] };
+  }
   image['00540022'] = { vr: 'SQ', Value: [{ '00200032': rows[0]['00200032'], '00200037': rows[0]['00200037'] }] };
 };
 for (const [type, frames, volume] of [
@@ -112,9 +116,41 @@ for (const [type, frames, volume] of [
     await page.goto(`/reading?StudyInstanceUIDs=${ct}`);
     await expect
       .poll(() => page.evaluate(() => { const [e] = (window as any).cornerstone?.getEnabledElements() ?? []; return e?.viewport.getCurrentImageId?.() ? e.viewport.getFrameOfReferenceUID() : ''; }), { timeout: 30_000 })
-      .toMatch(/unplaced$/);
+              // Its own, so that two such images do not share one either.
+        .toMatch(/^[\d.]+\.unplaced$/);
+    const [space, sop, original] = await page.evaluate(() => {
+      const cs = (window as any).cornerstone;
+      const { viewport } = cs.getEnabledElements()[0];
+      const image = cs.metaData.get('instance', viewport.getCurrentImageId());
+      return [viewport.getFrameOfReferenceUID(), image.SOPInstanceUID, image.FrameOfReferenceUID];
+    });
+    expect(space).toBe(`${sop}.unplaced`);
+    expect(original).toBeTruthy();
+    expect(original).not.toContain('unplaced');
   });
 }
+
+test('safety: a key image of a file of many frames names its frame and opens it; no control names a gate', async ({ page }) => {
+  await asOneImage(page, all => [...all.slice(0, 40), ...all.slice(0, 40)], asSpect('RECON GATED TOMO'));
+  await page.goto(`/reading?StudyInstanceUIDs=${ct}`);
+  const pane = page.locator('[data-cy=viewport-pane]').first();
+  await expect(pane).toContainText('1 / 80', { timeout: 30_000 });
+  const go = (i: number) => page.evaluate(n => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(n), i);
+  await go(45);
+  await expect(pane).toContainText('46 / 80');
+  await expect(page.locator('body')).not.toContainText(/TimeSlotVector/);
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('k');
+  await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toBeVisible();
+  await go(79);
+  await expect(pane).toContainText('80 / 80');
+  await openCard(page, 'keyImages');
+  const entry = page.locator('[data-cy=leniewer-key-image-entry]');
+  await expect(entry).toContainText('frame 46');
+  await entry.click();
+  await expect(pane).toContainText('46 / 80');
+  await expect(page.locator('[data-cy=leniewer-key-image-badge]')).toBeVisible();
+});
 
 test('after planes, a pane of a layout the reader chose shows any film again', async ({ page }) => {
   const { LENIEWER_MR_STUDY: mr, LENIEWER_CR_STUDY: cr } = process.env;

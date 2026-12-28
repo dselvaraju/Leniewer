@@ -1,4 +1,5 @@
 import { metaData } from '@cornerstonejs/core';
+import { frameOf, manyFrames, placeOf } from './frames';
 import { keyImageStore } from './keyImageStore';
 import { saveKeyImagesToArchive } from './keyImageSync';
 
@@ -35,6 +36,7 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
         seriesInstanceUid: inst.SeriesInstanceUID ?? ds.SeriesInstanceUID,
         sopInstanceUid: inst.SOPInstanceUID ?? imageId,
         instanceNumber: inst.InstanceNumber,
+        ...(manyFrames(inst) ? { frame: frameOf(imageId) ?? imageIndex + 1 } : {}),
         seriesDescription: ds.SeriesDescription,
         seriesNumber: ds.SeriesNumber,
         modality: ds.Modality,
@@ -73,20 +75,21 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
       const k = keyImageStore.list().find(x => x.imageId === imageId);
       if (!k) return;
       const { viewportGridService, displaySetService, cornerstoneViewportService } = servicesManager.services;
-      const ds =
-        displaySetService.getDisplaySetByUID(k.displaySetInstanceUID) ??
-        displaySetService.getActiveDisplaySets().find(d => d.SeriesInstanceUID === k.seriesInstanceUid);
-      if (!ds) {
+      // The pane it was flagged in first: one series can be shown as several.
+      const flaggedIn = displaySetService.getDisplaySetByUID(k.displaySetInstanceUID);
+      const place = placeOf([flaggedIn, ...displaySetService.getActiveDisplaySets()].filter(Boolean), k.seriesInstanceUid, k.sopInstanceUid, k.frame ?? frameOf(k.imageId));
+      if (!place) {
         notify('That series is not loaded in this session.', 'warning');
         return;
       }
       const viewportId = viewportGridService.getActiveViewportId();
-      const index = Math.max(0, ds.images?.findIndex?.(i => i.imageId === k.imageId) ?? k.imageIndex);
+      const { ds, index } = place;
       // Same series already on screen: just move to the image.
       const shown = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
       const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
       if (shown[0] === ds.displaySetInstanceUID && typeof viewport?.setImageIdIndex === 'function') {
-        viewport.setImageIdIndex(index);
+        const own = viewport.getImageIds?.().indexOf(k.imageId) ?? -1;
+        viewport.setImageIdIndex(own < 0 ? index : own);
         return;
       }
       viewportGridService.setDisplaySetsForViewport({

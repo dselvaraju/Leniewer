@@ -1,3 +1,4 @@
+import { frameOf, imageName, manyFrames } from '../keyImages/frames';
 import { metaData } from '@cornerstonejs/core';
 import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { isDrawn, pictureState, stackState } from '../nonImage/imageState';
@@ -61,7 +62,7 @@ function drawLabel(ctx: CanvasRenderingContext2D, imageId: string, scale: number
   const date = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '';
   const lines = [
     [displayName(inst.PatientName) || NO_NAME, inst.PatientID].filter(Boolean).join(' · '),
-    [date, inst.Modality, inst.SeriesNumber !== undefined ? `Se ${inst.SeriesNumber}` : '', inst.InstanceNumber ? `Im ${inst.InstanceNumber}` : '']
+    [date, inst.Modality, inst.SeriesNumber !== undefined ? `Se ${inst.SeriesNumber}` : '', inst.InstanceNumber || manyFrames(inst) ? imageName({ instanceNumber: inst.InstanceNumber, imageIndex: 0, ...(manyFrames(inst) ? { frame: frameOf(imageId) ?? 1 } : {}) }) : '']
       .filter(Boolean)
       .join(' · '),
   ].filter(Boolean);

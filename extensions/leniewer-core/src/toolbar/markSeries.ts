@@ -7,14 +7,15 @@ const manyFrames = (instance: any) => Number(instance?.NumberOfFrames) > 1;
 const unplaced = new Set<string>();
 let asking = false;
 
-/** Such an image shares no space with other series, so no reference line or linked scrolling points to a false place. */
+/** Such an image shares no space with any other, not even of its kind, so no reference line or linked scrolling points to a false place. */
 function placeProvider(type: string, imageId: string) {
   if (type !== 'imagePlaneModule' || asking || !unplaced.size) return undefined;
-  if (!unplaced.has(metaData.get('instance', imageId)?.SOPInstanceUID)) return undefined;
+  const uid = metaData.get('instance', imageId)?.SOPInstanceUID;
+  if (!unplaced.has(uid)) return undefined;
   asking = true;
   try {
     const plane = metaData.get(type, imageId);
-    return plane && { ...plane, frameOfReferenceUID: `${plane.frameOfReferenceUID}.unplaced` };
+    return plane && { ...plane, frameOfReferenceUID: `${uid}.unplaced` };
   } finally {
     asking = false;
   }
@@ -28,7 +29,11 @@ export function markSeries(displaySetService: any) {
       if (!ds || ds.isOverlayDisplaySet) return;
       const instances: any[] = ds.instances ?? ds.images ?? [];
       const loose = instances.filter(i => manyFrames(i) && !stackedFrames(i));
-      if (loose.length) ds.isReconstructable = false;
+      if (loose.length) {
+        ds.isReconstructable = false;
+        // Its times or gates can be chosen in a volume only; as images, each stands in the list of frames.
+        ds.isDynamicVolume = false;
+      }
       loose.filter(i => i.Modality === 'NM' || i.ImagePositionPatient).forEach(i => unplaced.add(i.SOPInstanceUID));
       // Also where the engine refused by itself, so that every way to a volume knows, and says why.
       if (unevenSlices(slicesOf(instances))) {

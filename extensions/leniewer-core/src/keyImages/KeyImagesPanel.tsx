@@ -2,6 +2,7 @@ import React, { useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Icon, Kbd, Tip } from '../ui';
 import { day } from '../ui/dates';
+import { imageName } from './frames';
 import { keyImageStore } from './keyImageStore';
 import { keyImageSync } from './keyImageSync';
 import { namesTwoPeople } from '../saving/whoseStudy';
@@ -69,7 +70,7 @@ export function KeyImagesPanel() {
                 </span>
                 <span className="lw-finding-text">
                   <span className="lw-finding-label lw-mono">
-                    {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · Im {k.instanceNumber ?? k.imageIndex + 1}
+                    {k.modality} {k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : ''} · {imageName(k)}
                   </span>
                   <span className="lw-finding-where" data-cy="leniewer-key-image-meta">
                     {[day(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}

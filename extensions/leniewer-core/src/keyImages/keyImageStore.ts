@@ -10,6 +10,8 @@ export interface KeyImage {
   sopInstanceUid: string;
   displaySetInstanceUID: string;
   imageIndex: number;
+  /** For a file of many frames, the one flagged, from 1. */
+  frame?: number;
   instanceNumber?: number;
   seriesDescription?: string;
   seriesNumber?: number;

@@ -457,3 +457,28 @@ Both gates returned it for one defect: gated SPECT was still built into a false 
 - **Its place beside other series.** The engine would also give those frames false places for reference lines and linked scrolling. Such an image now shares no space with other series, so neither works with it.
 - **Open, should-fix:** a film opened in a pane that was a plane gives its window once to the planes beside it. Their text shows the new window. The engine links the pane again while it is changing; two ways to stop that did not work.
 - Tests: `mixed-series.spec.ts` (plain and gated SPECT) and `even-slices.spec.ts`.
+
+## Retest of b0c0ea5
+
+**Gate 4, 28 Dec 2026. Only what changed since e22822c, on gated SPECT read as images. Decision: RETURN.** The false volume is fixed. Two safety defects are open in how such an image is read. Both are in code this commit did not change; whether e22822c had them was not run.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **A key image of a multiframe image opens the wrong image.** Open gated SPECT (160 frames), scroll to 10 / 160, press K, press End, open Findings, Key images, click the entry: image 1 / 160 opens, with nothing said. Every entry also reads "Im 140", the number of the file, not of the frame. Expected: 10 / 160, named as such. The same on SPECT that is not gated | `leniewerShowKeyImage` looks for the frame in the series' files, does not find it, and takes the first |
+| Safety | **The bar under gated SPECT names the wrong gate.** Scroll to 46 / 160 (gate 2 of 4): the bar still reads "TimeSlotVector 1 / 4". Moving its slider does nothing but raise "Cannot set properties of undefined (setting 'dimensionGroupNumber')" in the console. Expected: the right gate, or no such control | The engine's player offers its volume control for an image that is not a volume |
+
+**Checked, no fault.**
+- Gated (4 gates), two R-R intervals and two energies: Planes is off with the reason, and no volume is built. Scroll and name are right, and a length matches its end points (99.33 and 94.49 mm). Dragging the window works (tried on gated).
+- Plain SPECT, slices 61 to 100 of the CT: planes of 40 slices, 2.5 mm, first slice at -347.5 mm, as in the CT.
+- Beside the CT, with the frames turned to coronal: plain SPECT gives reference lines both ways, gated SPECT none. With linked scrolling neither the CT nor the gated SPECT moves the other; plain SPECT and the CT do. A crosshair click on the CT's axial plane moves no SPECT image. Length works; K flags the image.
+- Ordinary series: linked scrolling of CT, MR and PET/CT, reference lines on MR (one series turned to coronal), PET/CT fusion.
+- Gated SPECT, Worklist, MR, Worklist, gated SPECT again: each opens with the right name, and the SPECT still shares no space.
+
+**Not tested:** real NM files (all made by altering the metadata answers), key images on ultrasound clips, saved key images and reports of such frames, other widths, phones, themes, `test:perf`. No failing test was added, as asked.
+
+**Public demo:** need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", provided it shows no gated SPECT and no key images on multiframe images. Fix both before any reading use.
+
+### After the retest and safety review of b0c0ea5 (builder)
+- **Key images of a file of many frames** open the frame that was flagged, and are named by it ("Im 140 frame 46") in the list, the report and the exported picture. The report points to the frame too, and flags read back from the archive find it: before, those of any frame but the first were dropped. A file that is not loaded is said to be missing, not replaced by the first image. Tests: `mixed-series.spec.ts`, `frames.spec.ts`.
+- **Gate control.** An image that makes no volume no longer gets the control for times or gates, which works in a volume only.
+- **Reference lines between two such images.** Each now has a space of its own; before, two of them shared one.

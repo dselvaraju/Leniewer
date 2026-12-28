@@ -1,3 +1,4 @@
+import { imageName, manyFrames } from '../keyImages/frames';
 import { DicomMetadataStore } from '@ohif/core';
 import { keyImageStore } from '../keyImages/keyImageStore';
 
@@ -24,6 +25,7 @@ export interface ReportImage {
   seriesInstanceUid: string;
   sopInstanceUid: string;
   sopClassUid?: string;
+  frameNumber?: number;
   where: string;
 }
 
@@ -52,7 +54,7 @@ export function collectFindings(measurementService: any, studyUid: string): Repo
       const inst: any = DicomMetadataStore.getInstance(studyUid, m.referenceSeriesUID, m.SOPInstanceUID) ?? {};
       const primary = (m.displayText?.primary ?? []).map(clean).filter(Boolean);
       const series = inst.SeriesNumber ?? m.metadata?.SeriesNumber;
-      const where = [series !== undefined ? `Se ${series}` : '', inst.InstanceNumber ? `Im ${inst.InstanceNumber}` : '']
+      const where = [series !== undefined ? `Se ${series}` : '', inst.InstanceNumber ? imageName({ instanceNumber: inst.InstanceNumber, imageIndex: 0, ...(manyFrames(inst) ? { frame: Number(m.frameNumber) || 1 } : {}) }) : '']
         .filter(Boolean)
         .join(' · ');
       return {
@@ -78,10 +80,11 @@ export function collectKeyImages(studyUid: string): ReportImage[] {
       seriesInstanceUid: k.seriesInstanceUid,
       sopInstanceUid: k.sopInstanceUid,
       sopClassUid: inst.SOPClassUID,
+      ...((k.frame ?? 1) > 1 ? { frameNumber: k.frame } : {}),
       where: [
         k.modality,
         k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : '',
-        `Im ${k.instanceNumber ?? k.imageIndex + 1}`,
+        imageName(k),
       ]
         .filter(Boolean)
         .join(' · '),

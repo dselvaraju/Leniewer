@@ -1,3 +1,4 @@
+import { frameOf, placeOf } from './frames';
 import { DicomMetadataStore } from '@ohif/core';
 import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
@@ -46,8 +47,6 @@ function setSynced(studyUid: string, kosUid: string, time: number, refs: KosRefe
   version += 1;
   listeners.forEach(l => l());
 }
-
-const frameOf = (imageId: string) => Number(/\/frames\/(\d+)/.exec(imageId)?.[1] ?? 0) || undefined;
 
 /** One image: the instance, plus the frame when it is not the first (multi-frame). */
 const imageKey = (sopInstanceUid: string, frame?: number) => `${sopInstanceUid}#${frame && frame > 1 ? frame : ''}`;
@@ -168,16 +167,14 @@ export function startKeyImageImport({ servicesManager }) {
           missing = true;
           break;
         }
-        const index = ds.images.findIndex(
-          (i: any) =>
-            i.SOPInstanceUID === r.sopInstanceUid && (!r.frameNumber || frameOf(i.imageId) === r.frameNumber)
-        );
-        if (index < 0) continue; // referenced image no longer in the archive
-        const img = ds.images[index];
+        const place = placeOf(displaySetService.getActiveDisplaySets(), r.seriesInstanceUid, r.sopInstanceUid, r.frameNumber);
+        if (!place) continue; // referenced image no longer in the archive
+        const { instance: img, index } = place;
         entries.push({
-          imageId: img.imageId,
+          imageId: place.imageId,
           imageIndex: index,
-          displaySetInstanceUID: ds.displaySetInstanceUID,
+          ...(place.frame ? { frame: place.frame } : {}),
+          displaySetInstanceUID: place.ds.displaySetInstanceUID,
           studyInstanceUid: studyUid,
           seriesInstanceUid: r.seriesInstanceUid,
           sopInstanceUid: r.sopInstanceUid,
