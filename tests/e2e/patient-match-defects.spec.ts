@@ -2,9 +2,7 @@ import { expect, Page, test } from '@playwright/test';
 import { openCard, pick, setLayout } from './dock';
 
 /**
- * Defects found in the tests of patient-match-and-order. Those of ae0f33f and
- * 2eac7e8 are fixed. The last two, minor and found at 6f7c3e1, are open: they
- * are marked test.fail, so take that mark away with the fix.
+ * Defects found in the tests of patient-match-and-order, all fixed.
  * The archive's answers are rewritten on the way, so no fixture is needed
  * beyond those of patient-match.spec.ts.
  */
@@ -190,7 +188,6 @@ test('safety: key images of two people are not stored together as Ann’s', asyn
 });
 
 test('minor: the ID issuer named in the question is in what is saved', async ({ page }) => {
-  test.fail();
   test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
   const issuer = (v: string) => ({ ...ANN, '00100021': { vr: 'LO', Value: [v] } });
   await rewrite(page, row => issuer(modality(row) === 'PT' ? 'South' : 'North'));
@@ -207,7 +204,6 @@ test('minor: the ID issuer named in the question is in what is saved', async ({ 
 });
 
 test('minor: a report that is in the archive is not called a draft when a second person comes', async ({ page }) => {
-  test.fail();
   test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
   let second: object = ANN;
   await rewrite(page, row => (modality(row) === 'PT' ? second : ANN));
@@ -224,4 +220,5 @@ test('minor: a report that is in the archive is not called a draft when a second
   await page.locator('[data-cy=report-btn]').click();
   await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
   await expect(page.locator('[data-cy=leniewer-report-panel]')).not.toContainText('The draft stays', { timeout: 3_000 });
+  await expect(page.locator('[data-cy=lw-report-refused]')).toContainText('in the archive under one of their names and needs checking');
 });

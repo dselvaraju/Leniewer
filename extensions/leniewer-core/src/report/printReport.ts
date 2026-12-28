@@ -1,7 +1,7 @@
 import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { collectFindings, collectKeyImages } from './collect';
-import { displayName, firstInstances, NO_NAME, peopleOf } from '../worklist/patientMatch';
+import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
 
@@ -40,6 +40,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const inst: any = firstInstances(study)[0] ?? {};
   const people = peopleOf(study);
   const patient = people[0] ?? {};
+  const [printedAs, ...others] = savingCheck(study, date).versions;
   const referrer = displayName(inst.ReferringPhysicianName);
   const report = reportStore.get(studyUid);
   const status = reportStore.status(studyUid);
@@ -70,6 +71,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   <span class="status" data-cy="report-status">${esc(statusText)}</span>
   <h1>${esc(inst.StudyDescription || study.StudyDescription || 'Imaging report')}</h1>
   ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
+  ${others.length ? `<p data-cy="report-details-differ"><strong>Patient details differ between series. Printed as: ${esc(printedAs)}. Other series say: ${esc(others.join('; '))}.</strong></p>` : ''}
   <dl>
     <dt>Patient</dt><dd>${esc(name(patient.name))}</dd>
     <dt>MRN</dt><dd>${esc(patient.mrn)}</dd>

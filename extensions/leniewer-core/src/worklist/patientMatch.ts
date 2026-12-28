@@ -429,6 +429,12 @@ function conflict(a: Study, b: Study): 'people' | 'details' | undefined {
   return contradictions >= 2 ? 'people' : contradictions || sexDiffers ? 'details' : undefined;
 }
 
+/** What makes such a conflict: "different birth date". */
+function contradictionsOf(a: Study, b: Study): string[] {
+  const { all, sexDiffers } = compare(a, b);
+  return [...all.filter(v => v.is === 'contradicts').flatMap(v => v.reasons), ...(sexDiffers ? ['different sex'] : [])];
+}
+
 /** The first two that are in such a conflict. */
 function pairIn(records: Study[], kind: 'people' | 'details'): [Study, Study] | undefined {
   for (const [i, a] of records.entries()) {
@@ -479,21 +485,50 @@ export function peopleOf(study: any): Study[] {
 export type SavingCheck = {
   /** Not to be saved at all. */
   twoPeople: boolean;
-  /** The versions of the patient's details, the one to be saved first; empty when they agree. */
+  /** The versions of the patient's details, the one to be saved first, the others after their reason; empty when they agree. */
   versions: string[];
 };
 
 export function savingCheck(study: any, formatDate: (d: string) => string): SavingCheck {
   const records = recordsOf(study);
   if (!detailsDiffer(records)) return { twoPeople: holdsTwoPeople(records), versions: [] };
-  // Every group of the name, as the difference may be in one that the header does not show.
-  const names = (s: Study) => nameGroups(s.name).filter(g => squeeze(g)).map(groupText).join(' / ');
-  const say = (s: Study) =>
-    [names(s) || NO_NAME, text(s.birthDate) && formatDate(text(s.birthDate)), text(s.sex), text(s.mrn) && `ID ${text(s.mrn)}`, text(s.issuer) && `ID issuer ${text(s.issuer)}`]
-      .filter(Boolean)
-      .join(', ');
-  const others = records.filter((r, i) => records.slice(0, i).some(earlier => conflict(earlier, r)));
-  return { twoPeople: false, versions: [...new Set([say(records[0]), ...others.map(o => say(o.sent!))])] };
+  const others = records.flatMap((r, i) => {
+    const against = records.slice(0, i).find(earlier => conflict(earlier, r));
+    return against ? [{ against, r }] : [];
+  });
+  // Two different names can read the same once laid out: One^Ann and "One, Ann".
+  const raw = others.some(({ against, r }) => compareNames(against, r).is === 'contradicts' && allNames(against) === allNames(r));
+  const versions = others.map(({ against, r }) => `${contradictionsOf(against, r).join(', ')}: ${detailsText(r.sent!, formatDate, raw)}`);
+  return { twoPeople: false, versions: [detailsText(records[0], formatDate, raw), ...new Set(versions)] };
+}
+
+/** Every group of the name, as a difference may be in one that the header does not show. */
+const allNames = (s: Study) => nameGroups(s.name).filter(g => squeeze(g)).map(groupText).join(' / ');
+
+/** "One, Ann, 01-Jan-1970, F, ID A1"; `raw` adds the name as it was sent. */
+function detailsText(s: Study, formatDate: (d: string) => string, raw = false): string {
+  const name = allNames(s);
+  const sent = nameGroups(s.name).join('=').replace(/=+$/, '');
+  const born = text(s.birthDate);
+  return [
+    name ? `${name}${raw ? ` (sent as "${sent}")` : ''}` : NO_NAME,
+    born && (formatDate(born) || born),
+    text(s.sex),
+    text(s.mrn) && `ID ${text(s.mrn)}`,
+    text(s.issuer) && `ID issuer ${text(s.issuer)}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** The details that an object saved with the study would carry. */
+export const savedAs = (study: any, formatDate: (d: string) => string): string => detailsText(recordsOf(study)[0] ?? {}, formatDate);
+
+/** What to tell the reader about series that are not here, and so were not checked. */
+export function uncheckedText({ failed, loading }: { failed: number; loading: number }): string[] {
+  const say = (n: number, one: string, more: string) =>
+    n ? [`${n} series ${n === 1 ? one : more}, so ${n === 1 ? 'it was' : 'they were'} not checked.`] : [];
+  return [...say(failed, 'could not be loaded', 'could not be loaded'), ...say(loading, 'is still loading', 'are still loading')];
 }
 
 /** Patient and study tags for an object saved with a study, each from the first series that has it, as in the header. */
@@ -505,6 +540,7 @@ export function savedTags(study: any): Record<string, any> {
     PatientID: patient.mrn,
     PatientBirthDate: patient.birthDate,
     PatientSex: patient.sex,
+    IssuerOfPatientID: text(patient.issuer) || undefined,
   };
   for (const tag of ['StudyDate', 'StudyTime', 'StudyID', 'AccessionNumber']) tags[tag] = instances.map(i => i[tag]).find(v => text(v));
   tags.ReferringPhysicianName = instances.map(i => i.ReferringPhysicianName).find(displayName);
