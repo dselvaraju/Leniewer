@@ -363,7 +363,7 @@ test('7: no failure brings up the engine’s error toast, details or link', asyn
 
 test('8: in a narrow window the ECG keeps a usable trace, or says there is no room', async ({ page }) => {
   await openEcg(page);
-  for (const width of [1200, 800, 700, 600, 500, 450, 390, 320]) {
+  for (const width of [1200, 800, 700, 600, 500, 450, 390, 320, 150]) {
     await page.setViewportSize({ width, height: 800 });
     await page.waitForTimeout(400);
     if (await page.locator('[data-cy=lw-ecg-too-small]').count()) {
@@ -378,7 +378,7 @@ test('8: in a narrow window the ECG keeps a usable trace, or says there is no ro
     expect(from).toBeGreaterThanOrEqual(0);
     expect(to).toBeGreaterThan(from);
   }
-  await expect(page.locator('[data-cy=lw-ecg-too-small]')).toBeVisible(); // 320 px has no room beside the series list
+  await expect(page.locator('[data-cy=lw-ecg-too-small]')).toBeVisible(); // 150 px has no room; under 1024 px the series list no longer takes any
 });
 
 test('9: skew between leads is announced; without it nothing is said', async ({ page }) => {
