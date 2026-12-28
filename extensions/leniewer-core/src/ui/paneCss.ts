@@ -55,6 +55,7 @@ ${PANE} .viewport-overlay.right-viewport-scrollbar { right: 9px; }
 ${B} .lw-corner { display: flex; flex-direction: column; align-items: flex-start; }
 ${B} :is(.lw-corner--tr, .lw-corner--br) { align-items: flex-end; text-align: right; }
 ${B} .lw-corner [data-part='name'] { font-weight: 600; }
+${B} .lw-corner [data-part='plane'] { font: 650 14px/18px var(--lw-font-ui); }
 ${B} .lw-corner [data-part='view'] { font: 600 15px/19px var(--lw-font-id); }
 ${B} .lw-corner [data-part='mini'] { display: none; font-size: 11px; line-height: 14px; }
 ${B} .lw-corner > :is(.lw-vp-tag, .lw-key-badge, .lw-fusion-badge) { margin-bottom: 4px; }
@@ -99,7 +100,7 @@ ${B} .lw-fusion-badge-dim { color: var(--lw-i-mid); }
 
 /* T: corner text off. The tag stays, and whose image it is while another patient is open */
 ${B}.leniewer-no-corner-text .viewport-overlay { visibility: hidden; }
-${B}.leniewer-no-corner-text .viewport-overlay .lw-vp-tag,
+${B}.leniewer-no-corner-text .viewport-overlay :is(.lw-vp-tag, [data-part='plane']),
 ${B}.leniewer-no-corner-text.lw-several-people .viewport-overlay :is([data-part='name'], [data-part='id']) { visibility: visible; }
 ${B}.leniewer-no-corner-text .viewport-wrapper::after {
   content: 'Corner text off (T)'; position: absolute; left: 9px; bottom: 7px; z-index: 5; pointer-events: none;

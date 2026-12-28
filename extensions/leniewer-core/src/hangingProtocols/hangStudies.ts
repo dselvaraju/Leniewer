@@ -1,4 +1,5 @@
 import { DicomMetadataStore } from '@ohif/core';
+import { arrangePlanes } from '../overlays/planes';
 import { currentStudyUid, matchOf, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
 import { chooseVolumeSeries, isVolumeProtocol, VOLUME_SERIES } from '../toolbar/volumeTools';
 import { StudyRelation } from '../worklist/patientMatch';
@@ -51,7 +52,7 @@ function bindEngineProtocols(service: any) {
             const made = protocol(...args);
             return { ...made, protocol: bindProtocol(made.protocol, volume) };
           }, { [WRAPPED]: true })
-        : bindProtocol(protocol, volume);
+        : bindProtocol(id === 'mpr' ? arrangePlanes(protocol) : protocol, volume);
     service.protocols.set(id, bound);
   }
 }

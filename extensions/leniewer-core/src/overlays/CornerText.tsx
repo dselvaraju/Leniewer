@@ -1,9 +1,11 @@
 import React, { useLayoutEffect, useSyncExternalStore } from 'react';
 import { KeyImageBadge } from '../keyImages/KeyImageBadge';
+import { PLANE_COLOURS } from '../ui/tokens';
 import { clock, day } from '../ui/dates';
 import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { FusionBadge } from './fusionBadge';
 import { paneState, paneTextMoved } from './paneState';
+import { planeOf } from './planes';
 import { StudyTag } from './studyTag';
 import { viewName } from './viewName';
 
@@ -42,6 +44,10 @@ function partsOf(p: any, zoom?: number) {
       const line = [text.wl[1], zoom && `${zoom}%`, total && `${(p.imageSliceData?.imageIndex ?? 0) + 1}/${total}`].filter(Boolean).join(' ');
       return line ? <span key="mini" data-part="mini">{line}</span> : null;
     }
+    if (name === 'plane') {
+      const plane = planeOf(p.servicesManager.services.cornerstoneViewportService.getViewportInfo(p.viewportId)?.viewportOptions?.orientation);
+      return plane ? <span key="plane" data-part="plane" style={{ color: PLANE_COLOURS[plane] }}>{plane[0].toUpperCase() + plane.slice(1)}</span> : null;
+    }
     const [title, value] = text[name];
     return value ? <span key={name} data-part={name} title={title}>{value}</span> : null;
   };
@@ -49,7 +55,7 @@ function partsOf(p: any, zoom?: number) {
 
 /** What stands in each corner, top to bottom, for each kind of picture. */
 const USUAL: Record<Corner, string[]> = {
-  tl: ['name', 'id', 'date', 'born', 'place'],
+  tl: ['plane', 'name', 'id', 'date', 'born', 'place'],
   tr: ['tag', 'key', 'fused', 'series', 'desc', 'thick', 'tech'],
   bl: ['wl', 'zoom', 'mini'],
   br: ['n'],

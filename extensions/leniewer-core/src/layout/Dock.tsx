@@ -27,7 +27,7 @@ function useTools(): Map<string, Tool> {
   return new Map(
     toolbarButtons.filter(Boolean).map(({ id, componentProps: p }: any) => {
       const applies = toolApplies(id, nonImage);
-      const toggled = applies && typeof p.className === 'string' && p.className.includes('!text-primary');
+      const toggled = applies && (!!p.isToggled || (typeof p.className === 'string' && p.className.includes('!text-primary')));
       const label = id === 'leniewer.cornerText' && !cornerText ? 'Show corner text' : (SHORT_LABELS[id] ?? p.label ?? id);
       const tool: Tool = {
         id,
@@ -43,7 +43,7 @@ function useTools(): Map<string, Tool> {
     })
   );
 }
-const SWITCHES = new Set(['invert', 'leniewer.mpr', 'leniewer.mip', 'ReferenceLines', 'leniewer.fusion', 'ImageSliceSync', 'ImageOverlayViewer', 'flipHorizontal', 'Cine']);
+const SWITCHES = new Set(['invert', 'Crosshairs', 'leniewer.mpr', 'leniewer.mip', 'ReferenceLines', 'leniewer.fusion', 'ImageSliceSync', 'ImageOverlayViewer', 'flipHorizontal', 'Cine']);
 
 /** Groups that do not fit go into More, from the right; More itself always stays. */
 export function dockFold(width: number, groups: number): number {

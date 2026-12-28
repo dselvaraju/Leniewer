@@ -4,6 +4,7 @@ import {
   NON_IMAGE_HANDLER,
   NON_IMAGE_VIEWPORT,
 } from '@leniewer/extension-core/src/nonImage/sopClassHandler';
+import { styleCrosshair } from '@leniewer/extension-core/src/overlays/planes';
 import { leniewerHotkeys } from '@leniewer/extension-core/src/toolbar/keys';
 import { id } from './id';
 import longitudinalMode, {
@@ -55,6 +56,7 @@ function onModeEnter(this: any, args: withAppTypes) {
   // firstImageMs covers everything the radiologist waits for.
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
+  styleCrosshair(args.servicesManager.services);
   // Mode scope (reset on every mode enter): corner text, Leniewer's keys
   // and the right-click tool menu.
   args.servicesManager.services.customizationService.setCustomizations({

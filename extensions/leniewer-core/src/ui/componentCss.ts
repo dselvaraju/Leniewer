@@ -1,3 +1,5 @@
+import { PLANE_COLOURS } from './tokens';
+
 /**
  * Styles for Leniewer's own components. Plain CSS on Leniewer's tokens, so the
  * look never depends on the engine's component library or its Tailwind preset.
@@ -143,6 +145,9 @@ ${B} .lw-icon { flex-shrink: 0; }
 
 /* Measurements: a black edge all round, so they stay readable on white anatomy */
 ${B} .svg-layer:has(> :not(defs)) { filter: drop-shadow(1.25px 0 #000) drop-shadow(-1.25px 0 #000) drop-shadow(0 1.25px #000) drop-shadow(0 -1.25px #000); }
+
+/* Crosshair: a little stronger than the engine draws it; twice that while it is dragged */
+${B} .svg-layer line:is(${Object.values(PLANE_COLOURS).map(c => `[stroke='${c}']`).join(', ')})[stroke-width='1'] { stroke-width: 1.5; }
 
 /* Dialog */
 ${B} .lw-dialog-overlay { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / .55); animation: lw-fade var(--lw-motion); }
