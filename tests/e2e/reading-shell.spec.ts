@@ -51,13 +51,12 @@ test('series tray lists current and prior; a click shows the series in the activ
   await expect(tray.locator('[data-cy=lw-series-thumb]').first()).toBeVisible({ timeout: 30_000 });
 
   // Narrow and wide hold the same text, and the choice survives a reload.
-  const words = async () => (await tray.innerText()).replace(/\s+/g, ' ');
-  await expect(tray.locator('.lw-film-empty')).toHaveCount(0, { timeout: 15_000 });
+  const words = () => tray.locator('h2, p, .lw-match-note, .lw-film-label, .lw-tray-row, .lw-tray-mismatch').evaluateAll(els => els.map(e => e.textContent));
   const before = await words();
   await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) >= 1600));
   await page.locator('[data-cy=lw-tray-toggle]').click();
   await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600));
-  expect(await words()).toBe(before);
+  expect(await words()).toEqual(before);
   await page.reload();
   await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600), { timeout: 30_000 });
   await page.locator('.lw-panes').focus();

@@ -24,6 +24,7 @@ const ALLOWED = new Set([
   'leniewerToggleCornerText',
   'leniewerToggleStrip',
   'leniewerToggleCard',
+  'leniewerToggleFocus',
   'leniewerSaveKeyImages',
   'leniewerSaveReport',
   'leniewerPrintReport',

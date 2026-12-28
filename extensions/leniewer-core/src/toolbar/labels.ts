@@ -40,6 +40,7 @@ const KEYED: Record<string, { commandName: string; toolName?: string }> = {
   'leniewer.cornerText': { commandName: 'leniewerToggleCornerText' },
   'leniewer.strip': { commandName: 'leniewerToggleStrip' },
   'leniewer.card': { commandName: 'leniewerToggleCard' },
+  'leniewer.focus': { commandName: 'leniewerToggleFocus' },
   nextStage: { commandName: 'nextStage' },
   previousStage: { commandName: 'previousStage' },
 };

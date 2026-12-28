@@ -8,6 +8,8 @@ import { Icon, Tip } from '../ui';
 import { day } from '../ui/dates';
 import { RELATION_LABEL } from '../worklist/patientMatch';
 import { Finding, useFindings } from './findings';
+import { keyOf } from '../toolbar/labels';
+import { toggleCard, toggleStrip } from './screen';
 import { focusPanes, keepFromImage } from './focus';
 
 function Findings({ servicesManager, commandsManager }) {
@@ -143,6 +145,28 @@ export function FindingsPill({ servicesManager, hint, onOpen }: { servicesManage
         <i>{count}</i>
       </button>
     </Tip>
+  );
+}
+
+/** In a small window: the series and the card open from the dock, one at a time, beside the images. */
+export function PanelButtons({ servicesManager, hotkeysManager, drawer }: { servicesManager: any; hotkeysManager: any; drawer: 'strip' | 'card' | null }) {
+  const count = useFindings(servicesManager).length;
+  const unsaved = useUnsaved(servicesManager);
+  const button = (id: string, open: boolean, label: string, title: string, icon: string, key: string, onClick: () => void) => (
+    <Tip side="top" content={<span className="lw-tip-line">{title}{key && <kbd className="lw-kbd">{key}</kbd>}</span>}>
+      <button type="button" className="lw-dock-btn" data-dock={id} tabIndex={-1} data-cy={`lw-dock-${id}`} data-active={open} aria-pressed={open} aria-label={title} onClick={onClick}>
+        <Icon name={icon} size={19} data-unsaved={id === 'findings' && !!unsaved} />
+        <span className="lw-dock-name">{label}</span>
+        {id === 'findings' && count > 0 && <i>{count}</i>}
+      </button>
+    </Tip>
+  );
+  return (
+    <>
+      {button('series', drawer === 'strip', 'Series', 'Series', 'panel-left', keyOf(hotkeysManager, 'leniewer.strip'), toggleStrip)}
+      {button('findings', drawer === 'card', 'Findings', `Findings, ${count}${unsaved && `. ${unsaved}`}`, unsaved ? 'warning' : 'findings', keyOf(hotkeysManager, 'leniewer.card'), toggleCard)}
+      <span className="lw-dock-line" />
+    </>
   );
 }
 

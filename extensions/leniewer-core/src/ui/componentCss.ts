@@ -55,7 +55,6 @@ ${B} .lw-chip {
   display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 7px;
   border: 1px solid var(--lw-control); color: var(--lw-text-mid); font: 600 12px/1 var(--lw-font-ui); white-space: nowrap;
 }
-${B} .lw-chip--prior { border-color: var(--lw-prior); color: var(--lw-prior); }
 ${B} .lw-chip--warning { border-color: transparent; background: var(--lw-chip); color: var(--lw-chip-ink); }
 
 /* Tooltip */
@@ -305,6 +304,25 @@ ${B} .lw-warn-chip span { min-width: 0; }
   ${B} .lw-left[data-wide='true'] .lw-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 }
 
+/* The capsule as a line: focus view, and windows under 1024 px */
+${B} .lw-line { flex: none; background: #000; color: var(--lw-i-mid); font: 500 13px/18px var(--lw-font-ui); }
+${B} .lw-line-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 36px; padding: 3px 6px 3px 12px; }
+${B} .lw-line-row > * { min-width: 0; overflow-wrap: anywhere; }
+${B} .lw-line h1 { margin: 0; font: 700 15px/20px var(--lw-font-ui); color: var(--lw-i-text); }
+${B} .lw-line .lw-id { font-family: var(--lw-font-id); color: var(--lw-i-text); }
+${B} .lw-line-empty { color: var(--lw-i-text); font-weight: 600; }
+${B} .lw-line .lw-warn-chip { width: auto; margin: 2px 0; padding: 4px 9px; }
+${B} .lw-line-label { margin-left: auto; color: var(--lw-i-warning); font: 650 12.5px/16px var(--lw-font-ui); }
+${B} .lw-line .lw-back { margin: 0 0 0 -6px; }
+${B} .lw-line .lw-btn--secondary { height: 28px; border-radius: 99px; font-size: 12.5px; }
+${B} .lw-line .lw-notices { flex-flow: row wrap; justify-content: center; padding: 0 8px 6px; }
+${B} .lw-line .lw-notices .lw-notice { max-width: 100%; }
+${B} .lw-left--drawer { width: 168px; padding: 8px 0 0 8px; }
+${B} .lw-dock-btn { position: relative; }
+${B} .lw-dock-btn i { position: absolute; top: 2px; right: 6px; min-width: 16px; padding: 0 4px; border-radius: 99px; background: var(--lw-surface-3); color: var(--lw-text-high); font: 600 11px/16px var(--lw-font-id); text-align: center; }
+@media (max-width: 1023px) { ${B} .lw-band { display: flex; justify-content: center; } }
+${B} .lw-dock-btn [data-unsaved='true'] { color: var(--lw-warning); }
+
 ${B} .lw-strip { flex: 0 1 auto; min-height: 150px; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--lw-radius-card); background: var(--lw-surface-1); box-shadow: inset 0 0 0 1px var(--lw-line); }
 ${B} .lw-strip-scroll { padding: 10px 8px; overflow-y: auto; }
 ${B} .lw-strip-none { margin: 0; padding: 4px; font-size: 13px; line-height: 18px; color: var(--lw-text-mid); }
@@ -336,6 +354,7 @@ ${B} .lw-thumb-notice { position: absolute; top: 6px; right: 6px; color: var(--l
 ${B} .lw-tray-gap { display: block; }
 ${B} .lw-tray-row { display: flex; flex-direction: column; width: 100%; margin-top: 4px; padding: 6px 8px; border: 0; border-radius: var(--lw-radius-lg); background: var(--lw-surface-2); color: var(--lw-text-high); font: 500 12px/16px var(--lw-font-ui); cursor: pointer; text-align: left; }
 ${B} .lw-tray-row:hover { background: var(--lw-surface-3); }
+${B} :is(.lw-tray-row, .lw-tray-mismatch) .lw-rel { white-space: normal; }
 ${B} .lw-tray-row .lw-mono { color: var(--lw-text-mid); font-size: 12px; }
 ${B} .lw-tray-mismatch { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding: 6px 8px; border-radius: var(--lw-radius-lg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lw-warning) 45%, transparent); font-size: 12px; line-height: 16px; color: var(--lw-text-mid); overflow-wrap: anywhere; }
 ${B} .lw-match-note { padding: 0 4px 6px; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; color: var(--lw-text-mid); }

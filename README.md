@@ -21,6 +21,12 @@ and Onest (Studio), with Atkinson Hyperlegible Next for IDs, corner text and val
 outside. A scan line stands in for spinners. Tokens, icons and components live in
 `extensions/leniewer-core/src/ui`; the measured contrast of every colour is in
 [the feature's design](docs/features/focus-reading-screen.md#tokens).
+
+The reading screen has one left column (who is on screen, the films, the "not cleared" label) and one
+dock of tools above the images; nothing lies over the anatomy. **S** shows or hides the films, **P** the
+card with findings, key images and report, **F** the focus view, and **F6** moves between the parts.
+Windows narrower than 1024 px keep the patient on one line and open films and findings from the dock.
+
 `pnpm check:no-ohif` (in CI) fails on any import of the engine's UI components in Leniewer code, and
 `tests/e2e/no-ohif.spec.ts` checks every main screen for OHIF's name, cyan, icons and identity.
 
@@ -146,5 +152,5 @@ pnpm build && pnpm test:perf
 
 ## Status
 
-Phase 1. Not a medical device and not cleared for diagnostic use; the reading status bar says so
-until a clearance is granted.
+Phase 1. Not a medical device and not cleared for diagnostic use; the reading screen always says
+so, at every size and in focus view, until a clearance is granted.

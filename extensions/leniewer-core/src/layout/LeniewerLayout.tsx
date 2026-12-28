@@ -12,9 +12,12 @@ import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
-import { screen, toggleCard, toggleStrip, useScreen, useWindowWidth } from './screen';
-import { CARD, cardWidth, STRIP, stripWidth } from './screenMath';
-import { FindingsCard, FindingsPill } from './FindingsCard';
+import { focusPanes } from './focus';
+import { IdentityLine } from './IdentityLine';
+import { installRegionKeys } from './regions';
+import { openCardOn, screen, toggleCard, toggleFocus, toggleStrip, useScreen, useView, useWindowWidth, viewNow } from './screen';
+import { CARD, cardWidth, SMALL_UNDER, STRIP, stripWidth } from './screenMath';
+import { FindingsCard, FindingsPill, PanelButtons } from './FindingsCard';
 import { CommandPalette } from './CommandPalette';
 import { EmptySlots } from './EmptySlots';
 import { SliceRails } from './SliceRail';
@@ -45,7 +48,8 @@ function markDrop(at: Element | null) {
  *   │ messages       │                                       │      │
  *   └ label          │ one tool band                                ┘
  *
- * Nothing lies over an image. Every piece is Leniewer's own.
+ * In the focus view only the line that says whose
+ * images these are stays. Nothing lies over an image. Every piece is Leniewer's own.
  */
 function LeniewerLayout({
   extensionManager,
@@ -67,7 +71,12 @@ function LeniewerLayout({
   const strip = stripWidth(arrangement, width);
   const wide = strip !== STRIP.narrow;
   const cardW = cardWidth(arrangement, width);
-  const openCard = (cardTab: string) => screen.set({ card: true, cardTab });
+  const { focus, drawer } = useView();
+  const small = width < SMALL_UNDER;
+  // The capsule becomes a line: in the focus view, and where there is no room for a column.
+  const inLine = focus || small;
+  const showStrip = !focus && (!small || drawer === 'strip');
+  const showCard = !focus && (small ? drawer === 'card' : arrangement.card);
   // Snaps between narrow and wide; the wide strip can be drawn wider.
   const resizeStrip = (w: number, byKey?: boolean) =>
     byKey
@@ -78,18 +87,27 @@ function LeniewerLayout({
   useEffect(() => {
     const t = window.setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
     return () => window.clearTimeout(t);
-  }, [strip, cardW, arrangement.card]);
+  }, [strip, cardW, showStrip, showCard, inLine]);
 
   // Anything that activates a Leniewer panel (for example the key image tool)
   // opens the inspector on that tab.
   useEffect(() => {
     const { unsubscribe } = panelService.subscribe(panelService.EVENTS.ACTIVATE_PANEL, ({ panelId }) => {
       if (typeof panelId === 'string' && panelId.startsWith('@leniewer/')) {
-        openCard(panelId);
+        openCardOn(panelId);
       }
     });
     return unsubscribe;
   }, [panelService]);
+
+  // F6 moves between the parts. The focus view ends with the study.
+  useEffect(() => {
+    const stop = installRegionKeys();
+    return () => {
+      stop();
+      viewNow.set({ focus: false, drawer: null });
+    };
+  }, []);
 
   // The worklist shows studies opened on this workstation as read.
   useEffect(() => {
@@ -135,34 +153,57 @@ function LeniewerLayout({
     navigate({ pathname: '/', search: decodeURIComponent(query.toString()) });
   };
 
+  const showPanels = () => {
+    toggleFocus();
+    focusPanes();
+  };
+  const regulatoryLabel = appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use';
+  const filmStrip = (
+    <FilmStrip
+      servicesManager={servicesManager}
+      commandsManager={commandsManager}
+      extensionManager={extensionManager}
+      hotkeysManager={hotkeysManager}
+      wide={!small && wide}
+      opening={openState === 'opening'}
+    />
+  );
   const canGoBack = appConfig.showStudyList || appConfig.leniewer?.worklist;
 
   return (
     <div className="lw-shell" data-cy="leniewer-layout" onKeyDown={pressesButton} onKeyPress={pressesButton}>
-      <div className="lw-left" style={{ width: strip }} data-wide={wide}>
-        <div className="lw-left-main">
-          <IdentityCapsule banner={banner} opening={openState === 'opening'} onWorklist={canGoBack ? goToWorklist : undefined} hotkeysManager={hotkeysManager} />
-          <FilmStrip
-            servicesManager={servicesManager}
-            commandsManager={commandsManager}
-            extensionManager={extensionManager}
-            hotkeysManager={hotkeysManager}
-            wide={wide}
-            opening={openState === 'opening'}
-          />
-          <div className="lw-notice-slot" ref={noticeSlot} />
+      {!inLine && (
+        <div className="lw-left" style={{ width: strip }} data-wide={wide}>
+          <div className="lw-left-main">
+            <IdentityCapsule banner={banner} opening={openState === 'opening'} onWorklist={canGoBack ? goToWorklist : undefined} hotkeysManager={hotkeysManager} />
+            {filmStrip}
+            <div className="lw-notice-slot" ref={noticeSlot} />
+          </div>
+          <div className="lw-reg" data-cy="leniewer-regulatory-label">{regulatoryLabel}</div>
+          <Grip width={strip} min={STRIP.narrow} max={STRIP.max} side="left" label="Series, narrow or wide" onChange={resizeStrip} onPress={toggleStrip} cy="lw-tray-toggle" />
         </div>
-        <div className="lw-reg" data-cy="leniewer-regulatory-label">{appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}</div>
-        <Grip width={strip} min={STRIP.narrow} max={STRIP.max} side="left" label="Series, narrow or wide" onChange={resizeStrip} onPress={toggleStrip} cy="lw-tray-toggle" />
-      </div>
+      )}
       <div className="lw-main">
+      {inLine && (
+        <IdentityLine
+          banner={banner}
+          opening={openState === 'opening'}
+          regulatoryLabel={regulatoryLabel}
+          hint={keyOf(hotkeysManager, 'leniewer.focus')}
+          onWorklist={!focus && canGoBack ? goToWorklist : undefined}
+          onShowPanels={focus ? showPanels : undefined}
+          onWarning={() => viewNow.set({ focus: false, drawer: 'strip' })}
+        />
+      )}
       {openState === 'open' && <MissingStudies extensionManager={extensionManager} servicesManager={servicesManager} />}
       {/* Workspace */}
       <div className="relative flex min-h-0 w-full flex-1 flex-row overflow-hidden">
         {openState === 'opening' && <LoadingScreen />}
         <StudyProblem state={openState} onWorklist={goToWorklist} />
+        {small && showStrip && <div className="lw-left lw-left--drawer">{filmStrip}</div>}
         <div
           tabIndex={-1}
+          data-region="panes"
           className="lw-panes relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
           onDragOverCapture={e => markDrop(e.target as Element)}
           onDragLeave={e => !e.currentTarget.contains(e.relatedTarget as Node) && markDrop(null)}
@@ -177,7 +218,7 @@ function LeniewerLayout({
           <ImageProblems servicesManager={servicesManager} />
           <SliceRails servicesManager={servicesManager} hotkeysManager={hotkeysManager} />
         </div>
-        {arrangement.card && (
+        {showCard && (
           <div className="lw-card-col" style={{ width: cardW }}>
             <Grip width={cardW} min={CARD.min} max={CARD.max} side="right" label="Width of the findings card" onChange={w => screen.set({ cardW: w })} />
             <FindingsCard
@@ -186,18 +227,20 @@ function LeniewerLayout({
               extensionManager={extensionManager}
               hotkeysManager={hotkeysManager}
               tab={arrangement.cardTab}
-              setTab={openCard}
+              setTab={openCardOn}
               onClose={toggleCard}
             />
           </div>
         )}
       </div>
 
-      <CineBar servicesManager={servicesManager} />
-      <footer className="lw-band">
-        <Dock />
-        {!arrangement.card && <FindingsPill servicesManager={servicesManager} hint={keyOf(hotkeysManager, 'leniewer.card')} onOpen={toggleCard} />}
-      </footer>
+      {!focus && <CineBar servicesManager={servicesManager} />}
+      {!focus && (
+        <footer className="lw-band">
+          <Dock panels={small ? <PanelButtons servicesManager={servicesManager} hotkeysManager={hotkeysManager} drawer={drawer} /> : undefined} />
+          {!small && !arrangement.card && <FindingsPill servicesManager={servicesManager} hint={keyOf(hotkeysManager, 'leniewer.card')} onOpen={toggleCard} />}
+        </footer>
+      )}
       </div>
 
       <ViewportMenu />
@@ -209,7 +252,7 @@ function LeniewerLayout({
           {
             id: 'leniewer.strip',
             group: 'Workspace',
-            label: wide ? 'Narrow series list' : 'Wide series list',
+            label: small ? 'Series list' : wide ? 'Narrow series list' : 'Wide series list',
             icon: 'panel-left',
             hint: keyOf(hotkeysManager, 'leniewer.strip'),
             keywords: 'series tray thumbnails collapse expand',
@@ -218,11 +261,20 @@ function LeniewerLayout({
           {
             id: 'leniewer.card',
             group: 'Workspace',
-            label: arrangement.card ? 'Close findings, key images and report' : 'Findings, key images and report',
+            label: showCard ? 'Close findings, key images and report' : 'Findings, key images and report',
             icon: 'panel-right',
             hint: keyOf(hotkeysManager, 'leniewer.card'),
             keywords: 'findings measurements key images report panel card',
             run: toggleCard,
+          },
+          {
+            id: 'leniewer.focus',
+            group: 'Workspace',
+            label: focus ? 'Show panels' : 'Focus view',
+            icon: 'focus',
+            hint: keyOf(hotkeysManager, 'leniewer.focus'),
+            keywords: 'focus full screen hide panels images only',
+            run: toggleFocus,
           },
           ...(canGoBack
             ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]

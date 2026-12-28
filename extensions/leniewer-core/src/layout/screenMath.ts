@@ -34,3 +34,6 @@ export const stripWidth = (s: Screen, width: number) => {
   return wide ? s.stripW : STRIP.narrow;
 };
 export const cardWidth = (s: Screen, width: number) => s.cardW ?? (width < 1280 ? CARD.small : CARD.usual);
+
+/** Narrower than this, the panels are away and open one at a time from the dock. */
+export const SMALL_UNDER = 1024;

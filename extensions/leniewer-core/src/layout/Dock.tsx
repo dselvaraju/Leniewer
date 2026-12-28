@@ -57,7 +57,7 @@ export function dockFold(width: number, groups: number): number {
  * on Window, Measure, Region or Mark takes up the tool last used there and
  * opens its menu; the next press on the image closes it and draws.
  */
-export function Dock({ extra }: { extra?: React.ReactNode }) {
+export function Dock({ panels }: { panels?: React.ReactNode }) {
   const { servicesManager, commandsManager, hotkeysManager } = useSystem() as any;
   const { hangingProtocolService } = servicesManager.services;
   const keep = keepFromImage(hotkeysManager);
@@ -74,7 +74,7 @@ export function Dock({ extra }: { extra?: React.ReactNode }) {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  const fold = width >= 1024 ? 0 : dockFold(width - 16 - (extra ? 104 : 0), DOCK_GROUPS.length);
+  const fold = width >= 1024 ? 0 : dockFold(width - 16 - (panels ? 104 : 0), DOCK_GROUPS.length);
   const more = DOCK_GROUPS[DOCK_GROUPS.length - 1];
   const shown = [...DOCK_GROUPS.slice(0, DOCK_GROUPS.length - 1 - fold), more];
   const folded = DOCK_GROUPS.slice(DOCK_GROUPS.length - 1 - fold, DOCK_GROUPS.length - 1);
@@ -168,7 +168,7 @@ export function Dock({ extra }: { extra?: React.ReactNode }) {
   };
 
   const opened = open && DOCK_GROUPS.find(g => g.id === open.id);
-  const stops = [...shown.map(g => g.id), 'find', 'look', 'menu'];
+  const stops = [...(panels ? ['series', 'findings'] : []), ...shown.map(g => g.id), 'find', 'look', 'menu'];
   const tabStop = (id: string) => ({ 'data-dock': id, tabIndex: stop === id || (!stops.includes(stop) && id === stops[0]) ? 0 : -1, onFocus: () => setStop(id) });
 
   return (
@@ -178,6 +178,7 @@ export function Dock({ extra }: { extra?: React.ReactNode }) {
       role="toolbar"
       aria-label="Tools"
       data-cy="leniewer-tool-palette"
+      data-region="dock"
       // A press with the mouse leaves the keyboard with the image.
       onMouseDown={e => ref.current?.contains(e.target as Node) && e.preventDefault()}
       onKeyPress={keep}
@@ -203,7 +204,7 @@ export function Dock({ extra }: { extra?: React.ReactNode }) {
         e.stopPropagation();
       }}
     >
-      {extra}
+      {panels}
       {shown.map(g => {
         const using = g.tools.map(id => tools.get(id)).find(t => t?.on && !QUIET.has(t.id));
         const tool = using && !using.isSwitch && !g.direct ? using : undefined;

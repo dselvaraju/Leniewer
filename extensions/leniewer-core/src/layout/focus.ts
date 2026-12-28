@@ -6,7 +6,7 @@ export function focusPanes() {
 }
 
 /** Keys that arrange the screen; they work from every part of it. */
-const SCREEN_KEYS = ['leniewer.strip', 'leniewer.card', 'leniewer.cornerText'];
+const SCREEN_KEYS = ['leniewer.strip', 'leniewer.card', 'leniewer.focus', 'leniewer.cornerText'];
 
 /** On a part beside the images, for keydown and keypress: what is typed there does not reach the image. */
 export const keepFromImage = (hotkeysManager: any) => (e: { key: string; ctrlKey: boolean; metaKey: boolean; stopPropagation: () => void }) => {

@@ -251,7 +251,7 @@ function Film({
           )}
         </span>
         <span className="lw-film-label">
-          <span className="lw-thumb-name">{name}</span>
+          <span className="lw-thumb-name">{name.split(/(?<=_)/).map((part, i) => <React.Fragment key={i}>{i > 0 && <wbr />}{part}</React.Fragment>)}</span>
           {!series.itemName && <span className="lw-mono">{series.count}</span>}
         </span>
         {strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
