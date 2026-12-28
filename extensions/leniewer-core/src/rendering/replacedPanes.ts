@@ -73,30 +73,50 @@ const guarded = new WeakSet<object>();
 /** As long as the engine itself waits for a segmentation. */
 const OVERLAY_MS = 120_000;
 
-/** Whether this is what the pane was last given: its series, and those its overlays are drawn on. */
-export function isForPane(services: any, viewportId: string, viewportData: any): boolean {
-  const { viewportGridService, displaySetService } = services;
-  if (!viewportGridService.getState().viewports.has(viewportId)) return true;
-  const given: string[] = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
-  const data = [viewportData?.data].flat().map((d: any) => d?.displaySetInstanceUID).filter(Boolean);
-  if (!given.length || !data.length) return true;
-  const allowed = new Set(given.flatMap(uid => [uid, displaySetService.getDisplaySetByUID(uid)?.referencedDisplaySetInstanceUID]));
-  return given.every(uid => data.includes(uid)) && data.every(uid => allowed.has(uid));
-}
+/** The series a pane is given, in one word; empty when it is not on screen. */
+const givenTo = (services: any, viewportId?: string): string =>
+  (viewportId && services.viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.join()) || '';
 
 /**
  * A series can take long to be made ready, a segmentation above all. When the
  * reader opened another one in the pane meanwhile, the late one is not opened.
+ * What the pane was given when the series was asked for is compared with what it
+ * is given now, and not with the series itself: a report opens the images it
+ * was measured on.
  */
 export function guardPaneData(services: any): void {
-  const service = services.cornerstoneViewportService;
+  const { cornerstoneViewportService: service, cornerstoneCacheService: maker } = services;
   if (guarded.has(service)) return;
   guarded.add(service);
 
+  /** What the pane was given when this was asked for. */
+  const askedWith = new WeakMap<object, string>();
+
+  const create = maker.createViewportData.bind(maker);
+  maker.createViewportData = async (displaySets: any, viewportOptions: any, ...rest: unknown[]) => {
+    const made = create(displaySets, viewportOptions, ...rest);
+    made.catch(() => undefined); // told to the asker below
+    // The pane asks a moment before the grid can say what it was given.
+    await Promise.resolve();
+    const given = givenTo(services, viewportOptions?.viewportId);
+    const data = await made;
+    if (data && given) askedWith.set(data, given);
+    return data;
+  };
+  const renew = maker.invalidateViewportData.bind(maker);
+  maker.invalidateViewportData = async (old: any, ...rest: unknown[]) => {
+    const data = await renew(old, ...rest);
+    const given = old && askedWith.get(old);
+    if (data && given) askedWith.set(data, given);
+    return data;
+  };
+
   for (const name of ['setViewportData', 'updateViewport']) {
     const original = service[name].bind(service);
-    service[name] = (viewportId: string, viewportData: any, ...rest: unknown[]) =>
-      isForPane(services, viewportId, viewportData) ? original(viewportId, viewportData, ...rest) : undefined;
+    service[name] = (viewportId: string, viewportData: any, ...rest: unknown[]) => {
+      const given = viewportData && askedWith.get(viewportData);
+      return given && given !== givenTo(services, viewportId) ? undefined : original(viewportId, viewportData, ...rest);
+    };
   }
 
   const addOverlay = service.addOverlayRepresentationForDisplaySet.bind(service);

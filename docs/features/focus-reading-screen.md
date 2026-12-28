@@ -693,3 +693,30 @@ Gate 4 passed it. Gate 5 found no fault in it, but returned it for an older one 
 - `rendering/replacedPanes.ts`, `guardPaneData`: a series made ready late is opened only while the pane is still meant to show it (its own series, and the one a segmentation is drawn on). A segmentation waited for is never drawn on a pane replaced meanwhile.
 - Tests: `late-series.spec.ts` with a new synthetic study (`generate_seg.py`: a CT, a segmentation, contours). The SEG case failed on cecf269; contours did not have the fault.
 - **Open, should-fix:** planes of one series, another series, then the same planes again, each left while loading: some slices never come, and the pane says how many are missing. Switching planes off and on loads them.
+
+## Retest of 32ad875
+
+**Gate 4, 28 Dec 2026. Only what changed since cecf269. Decision: PASS.** No defect found in this change. Synthetic studies, 1440 x 900. In each step the series a pane was given was compared with the series it drew, and every call the guard refuses was logged.
+
+**Checked, no fault.** The guard refused three calls in all, each a late segmentation whose pane had been given another series.
+- Segmentation and contours: opened by film, left and back, hidden and shown, loaded over the CT, planes on and off, another patient and back, beside the CT in 1x2, 2x2 and 1x1.
+- Held 3 s, then another patient, their own CT, planes, a PET of another study, planes then another patient, and back while still loading: the pane keeps what was opened last, and the segmentation or contours when gone back to.
+- PET/CT with its prior: fusion, MIP, 3D and planes on and off; planes from fusion; layouts; a film dragged into a pane. A finding on the CT opened from the PET.
+- ECG, PDF, video and unreadable files, then the CT again; mammography; X-ray with its prior; local CT (with planes) and ultrasound.
+
+**Existing, outside this change** (code this commit did not touch; not run on cecf269)
+
+| Severity | Defect |
+| --- | --- |
+| Minor | Two studies open, segmentation or contours shown: the "Load" chip top right cannot be pressed, the empty sides of the "Load this segmentation" question lie over it. "Yes" in the question works; with one study open the chip works too |
+| Minor | Fusion pressed on the PET pane says "No PET series on the same frame of reference as this view". It works from the CT |
+
+**Not tested:** late 3D and late MIP, then another patient (3D blocked the browser on software drawing; MIP was only left once its images were there). Fusion while a segmentation loads: only the PET was opened, fusion was refused there. Metadata refresh was sent for a stack, planes and a segmentation pane and nothing changed, but whether it reached the guard was not confirmed; from the code, a refreshed CT under a segmentation not yet loaded would be refused and keep its old picture. Non-image panes were checked by the series they hold, not by picture. Real samples, other widths, themes, phones and `test:perf` were not tested. No failing test was added for the two minor defects.
+
+**Public demo:** no open defect should stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files.
+
+### After the retest and safety review of 32ad875 (builder)
+Gate 4 passed it. Gate 5 returned it: a measurement report that can't be taken over as findings opened as a black pane, because it opens the images it was measured on and not itself.
+- `guardPaneData` no longer compares series. It notes what the pane was given when a series was asked for, and refuses the result only if the pane has been given something else since; that other series then opens itself. This also lets a refresh of a CT under a segmentation through.
+- Test: `late-series.spec.ts`, a report of another make, another patient, the report again. It failed on 32ad875.
+- **Open, should-fix:** a report that can be taken over and takes long to load can bring its pane back to its own series, correctly labelled. **Minor:** a segmentation that turns its pane into planes can leave its zoom and place on the next planes opened before they arrive; the "Load" chip is covered by the "Load this segmentation" question when two studies are open; Fusion pressed on the PET pane says there is no PET.

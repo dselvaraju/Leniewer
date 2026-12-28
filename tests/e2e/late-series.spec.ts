@@ -223,3 +223,61 @@ for (const kind of ['SEG', 'RTSTRUCT'])
     await late.dblclick();
     await expect.poll(state, { timeout: 15_000 }).toEqual({ given: seg, drawn: seg, overlays: 1 });
   });
+
+/** A report of another make: its measurement is on a CT, but it can't be taken over as a finding. */
+async function foreignReport(page: Page, study: string) {
+  await page.evaluate(uid => {
+    const { displaySetService } = (window as any).services;
+    const i = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT' && d.StudyInstanceUID === uid).instances[5];
+    const code = (CodeValue: string, CodeMeaning: string, CodingSchemeDesignator = 'DCM') => ({ CodeValue, CodingSchemeDesignator, CodeMeaning });
+    const who = Object.fromEntries(['PatientID', 'PatientName', 'PatientBirthDate', 'PatientSex', 'StudyInstanceUID', 'StudyDate', 'StudyTime'].map(k => [k, i[k]]));
+    const length = {
+      ValueType: 'NUM', ConceptNameCodeSequence: code('410668003', 'Length', 'SCT'),
+      MeasuredValueSequence: { NumericValue: 20, MeasurementUnitsCodeSequence: code('mm', 'mm', 'UCUM') },
+      ContentSequence: {
+        ValueType: 'SCOORD', GraphicType: 'POLYLINE', GraphicData: [40, 40, 60, 40],
+        ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: i.SOPClassUID, ReferencedSOPInstanceUID: i.SOPInstanceUID } },
+      },
+    };
+    const group = {
+      ValueType: 'CONTAINER', ConceptNameCodeSequence: code('125007', 'Measurement Group'),
+      ContentSequence: [
+        { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039', 'Tracking Identifier'), TextValue: 'Lesion1' },
+        { ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040', 'Tracking UID'), UID: '1.2.3.9' },
+        length,
+      ],
+    };
+    displaySetService.makeDisplaySets([{
+      ...who, SeriesInstanceUID: '1.2.3.4.5.6', SOPInstanceUID: '1.2.3.4.5.6.1', SOPClassUID: '1.2.840.10008.5.1.4.1.1.88.33',
+      Modality: 'SR', SeriesNumber: 90, InstanceNumber: 1, SeriesDescription: 'Foreign measurements',
+      ConceptNameCodeSequence: code('126000', 'Imaging Measurement Report'),
+      ContentSequence: [{ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('126010', 'Imaging Measurements'), ContentSequence: [group] }],
+    }], { madeInClient: true });
+  }, study);
+}
+
+test('safety: a report that is not taken over opens on the images it was measured on', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const patient = others['another patient']!;
+  await page.goto(`/reading?StudyInstanceUIDs=${seg},${patient}`);
+  await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForTimeout(1500);
+  await foreignReport(page, seg!);
+  const films = page.locator('.lw-film');
+  const report = films.filter({ hasText: 'SR Foreign' });
+  const study = () => page.evaluate(() => /studies\/([^/]+)/.exec((window as any).cornerstone.getEnabledElements()[0]?.viewport.getCurrentImageId?.() ?? '')?.[1]);
+  const id = page.locator('[data-cy=viewport-pane] [data-part=id]').first();
+  const ofPatient = async (uid: string, who: RegExp) => {
+    await expect.poll(study, { timeout: 15_000 }).toBe(uid);
+    await expect(id).toHaveText(who);
+  };
+  await report.dblclick();
+  await ofPatient(seg!, /LENIEWER-SYN-SEG/);
+  await films.filter({ hasNotText: 'Foreign' }).last().dblclick();
+  await ofPatient(patient, /LENIEWER-SYN-001/);
+  await page.waitForTimeout(2000);
+  await ofPatient(patient, /LENIEWER-SYN-001/);
+  await report.dblclick();
+  await ofPatient(seg!, /LENIEWER-SYN-SEG/);
+});
