@@ -178,6 +178,16 @@ test('C: a late slice counts as missing for the export until it is drawn', async
   await expect(incomplete).toHaveCount(0, { timeout: 10_000 });
 });
 
+/** How the study came in, as About tells it. */
+async function loadTimes(page: Page) {
+  await page.keyboard.press('Control+k');
+  await page.locator('[data-cy=lw-command-input]').fill('About Leniewer');
+  await page.keyboard.press('Enter');
+  const text = await page.locator('[data-cy=settings-load-times]').innerText();
+  await page.keyboard.press('Escape');
+  return text;
+}
+
 test('E: a first image that never answers is not a black pane', async ({ page }) => {
   test.setTimeout(90_000);
   let answers = false;
@@ -185,12 +195,12 @@ test('E: a first image that never answers is not a black pane', async ({ page })
   await open(page, cr!);
   await expect(loading(page).first()).toBeVisible({ timeout: 5_000 });
   // Q: nothing has been drawn, so there is no time to first image.
-  await expect(page.locator('[data-cy=leniewer-status-bar]')).not.toContainText('First image');
+  expect(await loadTimes(page)).not.toContain('First image');
   await expect(message(page).first()).toBeVisible({ timeout: 40_000 });
-  await expect(page.locator('[data-cy=leniewer-status-bar]')).not.toContainText('First image');
+  expect(await loadTimes(page)).not.toContain('First image');
   answers = true;
   await page.locator('[data-cy=lw-item-retry]').first().click();
-  await expect(page.locator('[data-cy=leniewer-status-bar]')).toContainText('First image', { timeout: 15_000 });
+  await expect.poll(() => loadTimes(page), { timeout: 15_000 }).toContain('First image');
 });
 
 test('B: a series export that misses a file stops and names the image', async ({ page }) => {

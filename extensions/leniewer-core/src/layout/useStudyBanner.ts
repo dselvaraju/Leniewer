@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
-import { utils } from '@ohif/core';
-import { detailsDiffer, displayName, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
+import { day } from '../ui/dates';
+import { ageAndSex, ageAt, ageText } from './age';
+import { detailsDiffer, displayName, otherNames, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
 import { currentStudyUid, matchOf, onGridChanged, openStudy, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
-
-const { formatDate } = utils;
 
 const DERIVED_MODALITIES = new Set(['SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'SR', 'KO', 'PR', 'DOC']);
 
 export type StudyBanner = {
+  /** Missing values are said in words: "No name", "No ID", "No birth date". */
   patientName: string;
+  /** The name in the other scripts that were sent. */
+  otherNames: string[];
   patientId: string;
-  sex: string;
-  dob: string;
-  age: string;
+  born: string;
+  ageAndSex: string;
+  referring: string;
   studyDescription: string;
   studyDate: string;
   accession: string;
@@ -30,10 +32,11 @@ export type StudyBanner = {
 
 const empty: StudyBanner = {
   patientName: '',
+  otherNames: [],
   patientId: '',
-  sex: '',
-  dob: '',
-  age: '',
+  born: '',
+  ageAndSex: '',
+  referring: '',
   studyDescription: '',
   studyDate: '',
   accession: '',
@@ -45,14 +48,6 @@ const empty: StudyBanner = {
   detailsDiffer: false,
   currentMissing: false,
 };
-
-function ageFrom(dob?: string, at?: string): string {
-  if (!dob || dob.length < 8) return '';
-  const ref = at && at.length >= 8 ? at : new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  let years = Number(ref.slice(0, 4)) - Number(dob.slice(0, 4));
-  if (ref.slice(4, 8) < dob.slice(4, 8)) years -= 1;
-  return years >= 0 ? `${years}Y` : '';
-}
 
 /**
  * Patient and study banner data for the primary (first-listed) study, with a
@@ -69,7 +64,8 @@ export function useStudyBanner(servicesManager): StudyBanner {
       const instances = displaySets
         .map(ds => ds?.instances?.[0] || ds?.instance)
         .filter(Boolean);
-      if (!instances.length) return;
+      // Between two studies nothing of the last one stays.
+      if (!instances.length) return setBanner(empty);
 
       const primaryUID = currentStudyUid() ?? instances[0].StudyInstanceUID;
       const study = openStudy(displaySetService, primaryUID);
@@ -99,12 +95,13 @@ export function useStudyBanner(servicesManager): StudyBanner {
 
       const next: StudyBanner = {
         patientName: displayName(patient.name) || NO_NAME,
-        patientId: patient.mrn ?? '',
-        sex: patient.sex ?? '',
-        dob: patient.birthDate ? formatDate(patient.birthDate) : '',
-        age: primary.PatientAge || ageFrom(patient.birthDate, date),
+        otherNames: otherNames(patient.name),
+        patientId: String(patient.mrn ?? '') || 'No ID',
+        born: day(patient.birthDate) || 'No birth date',
+        ageAndSex: ageAndSex(ageText(primary.PatientAge) || ageAt(patient.birthDate, date), patient.sex ?? '', !!patient.birthDate),
+        referring: displayName(say('ReferringPhysicianName')),
         studyDescription: say('StudyDescription'),
-        studyDate: date ? formatDate(date) : '',
+        studyDate: day(date),
         accession: say('AccessionNumber'),
         modalities: primaryModalities.join('/'),
         priorsCount: others.filter(r => r === 'prior').length,

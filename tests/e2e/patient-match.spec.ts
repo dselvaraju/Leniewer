@@ -51,36 +51,39 @@ type Expected = {
   tag: string;
   /** Text of the study's head in the series list. */
   head: string;
+  gap?: string;
   note?: string;
   hangs?: boolean;
   listed?: boolean;
 };
 
 const ROWS: Expected[] = [
-  { row: 1, relation: 'prior', tag: 'Prior', head: 'Prior · 5 mo earlier', hangs: true },
-  { row: 7, relation: 'prior', tag: 'Prior', head: 'Prior · 5 mo earlier', note: 'No birth date to check', hangs: true },
+  { row: 1, relation: 'prior', tag: 'Prior', head: 'Prior', gap: '5 mo earlier', hangs: true },
+  { row: 7, relation: 'prior', tag: 'Prior', head: 'Prior', gap: '5 mo earlier', note: 'No birth date to check', hangs: true },
   { row: 9, relation: 'unconfirmed', tag: 'Patient not confirmed', head: 'Patient not confirmed', note: 'Check before comparing: birth date missing in one study (One, Ann)' },
   { row: 18, relation: 'different', tag: 'Different patient', head: 'Different patient', note: 'different ID, different name (Two, Bob', listed: false },
   { row: 21, relation: 'unconfirmed', tag: 'Patient not confirmed', head: 'Patient not confirmed', note: 'different ID issuer' },
   { row: 23, relation: 'unconfirmed', tag: 'Patient not confirmed', head: 'Patient not confirmed', note: 'placeholder ID, placeholder name' },
-  { row: 25, relation: 'prior', tag: 'Prior', head: 'Prior · 5 mo earlier', hangs: true },
-  { row: 28, relation: 'newer', tag: 'Newer', head: 'Newer · 6 mo later' },
+  { row: 25, relation: 'prior', tag: 'Prior', head: 'Prior', gap: '5 mo earlier', hangs: true },
+  { row: 28, relation: 'newer', tag: 'Newer', head: 'Newer', gap: '6 mo later' },
   { row: 30, relation: 'same-day', tag: 'Same day', head: 'Same day' },
   { row: 31, relation: 'undated', tag: 'Order not known', head: 'Order not known' },
 ];
 
-for (const { row, relation, tag, head, note, hangs, listed = true } of ROWS) {
+for (const { row, relation, tag, head, gap, note, hangs, listed = true } of ROWS) {
   test(`row ${row}, reading view: ${tag} in every place`, async ({ page }) => {
     test.skip(!pairs.has(row), 'Set LENIEWER_MATCH_STUDIES');
     const [current, other] = pairs.get(row)!;
     await read(page, current, other);
     await drawn(page);
     await expect(section(page, relation).locator('.lw-tray-study-tag')).toHaveText(head, { timeout: 20_000 });
+    if (gap) await expect(section(page, relation).locator('[data-cy=lw-tray-gap]')).toHaveText(gap);
+    else await expect(section(page, relation).locator('[data-cy=lw-tray-gap]')).toHaveCount(0);
     const line = section(page, relation).locator('[data-cy=lw-match-note]');
     if (note) await expect(line).toContainText(note);
     else await expect(line).toHaveCount(0);
 
-    // Header.
+    // Patient capsule, and the count beside Prior.
     await expect(chip(page)).toHaveCount(hangs ? 1 : 0);
     await expect(unconfirmed(page)).toHaveCount(relation === 'unconfirmed' ? 1 : 0);
     await expect(multiple(page)).toHaveCount(relation === 'different' ? 1 : 0);
@@ -167,7 +170,7 @@ test('when the study being read fails, nothing takes its place, and Retry hangs 
   expect((await hung(page)).filter(Boolean)).toEqual([]);
   // It is in the series list, without a claim about it.
   await expect(section(page, 'unknown')).toBeVisible();
-  await expect(tray(page)).not.toContainText('Prior ·');
+  await expect(section(page, 'prior')).toHaveCount(0);
 
   down = false;
   await page.locator('[data-cy=lw-study-missing-retry]').click();
@@ -181,7 +184,7 @@ for (const order of ['prior first', 'prior last']) {
     await read(page, cr, ...(order === 'prior first' ? [crPrior, crOther] : [crOther, crPrior]));
     await drawn(page);
     await expect(section(page, 'prior')).toHaveCount(2, { timeout: 20_000 });
-    await expect(chip(page)).toHaveText('2 priors');
+    await expect(chip(page)).toHaveAttribute('aria-label', '2 priors');
     await expect.poll(() => hung(page)).toEqual([cr, crPrior]);
   });
 }

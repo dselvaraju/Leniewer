@@ -63,12 +63,12 @@ test('a study that holds two people says so, names the one in the active pane an
   await expect(header(page)).toContainText('One, Ann');
   await expect(page.locator('[data-cy=lw-series-stranger]')).toHaveCount(1);
   await expect(thumb(page, 'PT').locator('[data-cy=lw-series-stranger]')).toHaveText(
-    'Check before comparing: different name, different birth date (Two, Bob, 01-Jan-1980)'
+    'Check before comparing: different name, different birth date (Two, Bob, 01 Jan 1980)'
   );
 
   await thumb(page, 'PT').click();
   await expect(header(page)).toContainText('Two, Bob');
-  await expect(header(page)).toContainText('01-Jan-1980');
+  await expect(header(page)).toContainText('01 Jan 1980');
   await expect(header(page)).not.toContainText('One, Ann');
   await expect(twoPeople(page)).toBeVisible();
   await thumb(page, 'CT').first().click();
@@ -96,7 +96,7 @@ test('a study that holds two people is never a prior', async ({ page }) => {
   const note = page.locator('[data-cy=lw-tray-different] [data-cy=lw-match-note]').first();
   await expect(note).toContainText('more than one patient in that study', { timeout: 30_000 });
   // The value that differs, not the first series' name.
-  await expect(note).toContainText('(Two, Bob, 01-Jan-1980)');
+  await expect(note).toContainText('(Two, Bob, 01 Jan 1980)');
   await expect(twoPeople(page)).toHaveCount(0);
   await expect(tags(page).first()).toBeVisible({ timeout: 20_000 });
   expect((await hung(page)).filter(Boolean)).toEqual([reading]);
@@ -108,7 +108,7 @@ for (const blank of ['CT', 'PT']) {
     await read(page, petct!);
     await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
     await expect(header(page)).toContainText('One, Ann');
-    await expect(header(page)).toContainText('01-Jan-1970');
+    await expect(header(page)).toContainText('01 Jan 1970');
     await expect(twoPeople(page)).toHaveCount(0);
   });
 }
@@ -278,14 +278,14 @@ for (const long of [false, true]) {
     if (!long) await expect(header(page)).toContainText('Patient not confirmed');
     const cut = await header(page).evaluate(el => {
       const box = el.getBoundingClientRect();
-      const bar = el.closest('header')!.getBoundingClientRect();
+      const bar = el.closest('[data-cy=leniewer-layout]')!.getBoundingClientRect();
       const whole = (e: Element) => {
         const b = e.getBoundingClientRect();
         return b.width > 0 && b.left >= box.left - 1 && b.right <= box.right + 1 && b.top >= Math.max(box.top, bar.top) - 1 && b.bottom <= Math.min(box.bottom, bar.bottom) + 1 &&
           [e, ...e.querySelectorAll('*')].every(x => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === 'inline');
       };
-      const items = [...el.children];
-      const wanted = [...items.filter(i => i.matches('.lw-chip--warning, [data-cy=lw-banner-name]')), ...items.filter(i => /^(MRN|DOB|Sex)/.test(i.textContent!))];
+      const items = [...el.querySelectorAll('.lw-warn-chip, [data-cy=lw-banner-name], [data-cy=lw-banner-id], [data-cy=lw-banner-born], [data-cy=lw-banner-age]')];
+      const wanted = items;
       return { count: wanted.length, cut: wanted.filter(i => !whole(i)).map(i => i.textContent) };
     });
     expect(cut.cut).toEqual([]);

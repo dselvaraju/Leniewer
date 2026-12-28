@@ -22,6 +22,7 @@ const ALLOWED = new Set([
   'leniewerOpenExport',
   'leniewerSetTheme',
   'leniewerToggleCornerText',
+  'leniewerToggleStrip',
   'leniewerSaveKeyImages',
   'leniewerSaveReport',
   'leniewerPrintReport',

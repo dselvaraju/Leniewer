@@ -49,7 +49,7 @@ test('defect 3: a study made after the one being read is not called its prior', 
   await page.goto(`/reading?StudyInstanceUIDs=${prior},${ct}`);
   await expect(page.locator('.lw-tray-study-tag').nth(1)).toBeVisible({ timeout: 30_000 });
   await expect(tags(page).first()).toBeVisible({ timeout: 15_000 });
-  expect(await page.locator('.lw-tray-study-tag').allInnerTexts()).not.toContain('Prior · same month');
+  expect(await page.locator('.lw-tray-study-tag').allInnerTexts()).not.toContain('Prior');
   expect(await tags(page).allInnerTexts()).not.toContain('Prior');
 });
 

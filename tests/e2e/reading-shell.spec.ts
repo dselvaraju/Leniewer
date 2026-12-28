@@ -50,12 +50,19 @@ test('series tray lists current and prior; a click shows the series in the activ
   await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
   await expect(tray.locator('[data-cy=lw-series-thumb]').first()).toBeVisible({ timeout: 30_000 });
 
-  // Compact mode keeps thumbnails and survives a reload.
+  // Narrow and wide hold the same text, and the choice survives a reload.
+  const words = async () => (await tray.innerText()).replace(/\s+/g, ' ');
+  await expect(tray.locator('.lw-film-empty')).toHaveCount(0, { timeout: 15_000 });
+  const before = await words();
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) >= 1600));
   await page.locator('[data-cy=lw-tray-toggle]').click();
-  await expect(tray).toHaveAttribute('data-compact', 'true');
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600));
+  expect(await words()).toBe(before);
   await page.reload();
-  await expect(page.locator('[data-cy=lw-series-tray]')).toHaveAttribute('data-compact', 'true', { timeout: 30_000 });
-  await page.locator('[data-cy=lw-tray-toggle]').click();
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600), { timeout: 30_000 });
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('s');
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) >= 1600));
 });
 
 test('inspector lists a new measurement and deletes it', async ({ page }) => {
@@ -113,3 +120,43 @@ test('layout picker and command palette', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-cy=settings-shortcuts]')).toBeVisible();
 });
+
+test('the capsule names the patient whole, says what is missing, and opens the rest', async ({ page }) => {
+  await page.route(/\/metadata/, async r => {
+    const response = await r.fetch();
+    await r.fulfill({ response, json: (await response.json()).map((row: any) => ({ ...row, '00100030': { vr: 'DA' }, '00101010': { vr: 'AS', Value: ['043Y'] } })) });
+  });
+  await open(page);
+  const who = page.locator('[data-cy=leniewer-patient-banner]');
+  await expect(who.locator('[data-cy=lw-banner-born]')).toHaveText('No birth date');
+  await expect(who.locator('[data-cy=lw-banner-age]')).toContainText('Age 43 Y');
+  await who.locator('[data-cy=lw-banner-name]').click();
+  await expect(page.locator('[data-cy=lw-banner-details]')).toContainText('Study date');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-cy=lw-banner-details]')).toHaveCount(0);
+});
+
+for (const [width, height] of [[1024, 768], [1366, 768], [1920, 1080], [3840, 2160]]) {
+  test(`${width} x ${height}: nothing over the images, label and patient on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    // A message stands in the left column.
+    await page.evaluate(() => (window as any).services.uiNotificationService.show({ title: 'Export', message: 'Saved', type: 'success', duration: 9000 }));
+    await expect(page.locator('[data-cy=lw-notice]')).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const panes = box('.lw-panes');
+      const outside = (s: string) => {
+        const b = box(s);
+        return b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && (b.right <= panes.left + 1 || b.left >= panes.right - 1 || b.bottom <= panes.top + 1 || b.top >= panes.bottom - 1);
+      };
+      const scrolled = (e: Element | null): boolean => !!e && (/auto|scroll/.test(getComputedStyle(e).overflowY) || scrolled(e.parentElement));
+      return {
+        parts: ['[data-cy=lw-banner-name]', '[data-cy=leniewer-regulatory-label]', '[data-cy=leniewer-tool-palette]', '[data-cy=lw-notice]'].filter(s => !outside(s)),
+        labelScrolls: scrolled(document.querySelector('[data-cy=leniewer-regulatory-label]')),
+        wide: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    expect(seen).toEqual({ parts: [], labelScrolls: false, wide: false });
+  });
+}

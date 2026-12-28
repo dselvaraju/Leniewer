@@ -144,6 +144,12 @@ export function displayName(pn: unknown): string {
   return groupText(groups.find(hasLetters) ?? groups.find(g => squeeze(g)));
 }
 
+/** The name groups that displayName leaves out: the same name in another script. */
+export const otherNames = (pn: unknown): string[] =>
+  nameGroups(pn)
+    .map(groupText)
+    .filter(n => n && hasLetters(n) && n !== displayName(pn));
+
 function groupText(group?: string): string {
   if (!group) return '';
   const [family, ...rest] = group.split('^').map(p => p.trim());

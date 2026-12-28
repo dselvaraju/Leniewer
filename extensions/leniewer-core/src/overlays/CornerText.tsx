@@ -1,11 +1,11 @@
 import React, { useLayoutEffect, useSyncExternalStore } from 'react';
-import { breastLaterality, breastView } from '../hangingProtocols/attributes';
 import { KeyImageBadge } from '../keyImages/KeyImageBadge';
 import { clock, day } from '../ui/dates';
 import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { FusionBadge } from './fusionBadge';
 import { paneState, paneTextMoved } from './paneState';
 import { StudyTag } from './studyTag';
+import { viewName } from './viewName';
 
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 
@@ -25,7 +25,7 @@ function partsOf(p: any, zoom?: number) {
     date: ['Study date and time', [day(r.StudyDate), clock(r.StudyTime)].filter(Boolean).join(' ')],
     born: ['Birth date and sex', [r.PatientBirthDate ? `Born ${day(r.PatientBirthDate)}` : 'No birth date', r.PatientSex].filter(Boolean).join(', ')],
     place: ['Institution', r.InstitutionName],
-    view: ['View', [breastLaterality({ instance: r, SeriesDescription: r.SeriesDescription }), breastView({ instance: r, SeriesDescription: r.SeriesDescription })].filter(Boolean).join(' ')],
+    view: ['View', viewName(r)],
     series: ['Series', [r.Modality, r.SeriesNumber !== undefined && r.SeriesNumber !== null ? `Se ${r.SeriesNumber}` : ''].filter(Boolean).join(' ')],
     desc: ['Series description', r.SeriesDescription],
     thick: ['Slice thickness', st ? `ST ${st.toFixed(st < 1 ? 2 : 1)} mm` : ''],

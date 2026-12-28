@@ -6,6 +6,7 @@ import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { prefs, LeniewerPrefs, DateRangePref } from './prefs';
+import { getPerfSnapshot } from '../perf/perfTelemetry';
 
 export type SettingsTab = 'general' | 'viewing' | 'shortcuts' | 'about';
 
@@ -55,6 +56,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
       <h3 className="lw-set-title">{title}</h3>
       {children}
     </section>
+  );
+}
+
+/** How the study that is open came in. */
+function LoadTimes() {
+  const [perf, setPerf] = useState(getPerfSnapshot());
+  useEffect(() => {
+    const id = window.setInterval(() => setPerf(getPerfSnapshot()), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  if (perf.modeEnteredAt === null) return null;
+  return (
+    <Row label="Study that is open">
+      <span className="lw-set-hint" data-cy="settings-load-times">
+        {perf.imagesLoaded} images loaded{perf.firstImageMs !== null && `. First image after ${perf.firstImageMs} ms`}
+      </span>
+    </Row>
   );
 }
 
@@ -229,8 +247,9 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               </div>
               <Section title="This workstation">
                 <Row label="Image archive">
-                  <span className="lw-set-hint">{dataSource?.friendlyName ?? 'Not connected'}</span>
+                  <span className="lw-set-hint">{dataSource?.friendlyName ?? extensionManager.activeDataSourceName ?? 'Not connected'}</span>
                 </Row>
+                <LoadTimes />
                 <Row label="Browser">
                   <span className="lw-set-hint lw-truncate" style={{ display: 'block', maxWidth: 300 }} title={navigator.userAgent}>
                     {navigator.userAgent}

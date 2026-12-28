@@ -254,8 +254,9 @@ test('at 1024 px a name of 67 letters wraps and is whole, and so is the study da
   await open(page, long, long);
   const name = page.locator('[data-cy=lw-banner-name]');
   await expect(name).toHaveText(`${family}, ${given}`);
+  await name.click(); // the study date is among the details
   const cut = await header(page).evaluate(el => {
-    const bar = el.closest('header')!.getBoundingClientRect();
+    const bar = el.getBoundingClientRect();
     const isCut = (e: Element) => {
       const range = document.createRange();
       range.selectNodeContents(e);
@@ -264,7 +265,7 @@ test('at 1024 px a name of 67 letters wraps and is whole, and so is the study da
       return e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis' && e.matches('[data-cy=lw-banner-name]') ||
         text.right > Math.min(bar.right, box.right) + 1 || text.bottom > bar.bottom + 1 || text.top < bar.top - 1;
     };
-    const date = [...el.querySelectorAll('div')].find(d => /^Date/.test(d.textContent!) && d.children.length === 2)!;
+    const date = [...el.querySelectorAll('dt')].find(d => d.textContent === 'Study date')!.nextElementSibling!;
     return { name: isCut(el.querySelector('[data-cy=lw-banner-name]')!), date: isCut(date) };
   });
   expect(cut).toEqual({ name: false, date: false });

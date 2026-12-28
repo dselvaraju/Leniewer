@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '../ui';
 import { canDrawImages } from '../nonImage/graphics';
 import { explainedElsewhere, FAULT, noticeText } from './noticeText';
@@ -9,7 +10,8 @@ const MAX_SHOWN = 4;
 let notify: ((n: Omit<Raised, 'id'>) => void) | undefined;
 
 /**
- * Short messages, bottom right. Takes the place of the engine's own, which
+ * Short messages. While reading they stand in the left column, never over an
+ * image; on other screens bottom right. Takes the place of the engine's own, which
  * offers technical details and a link to report the fault to the engine's
  * makers. The engine never removes an entry from `options`, so this does.
  */
@@ -38,8 +40,9 @@ export function LeniewerNotices({ options = [] }: { options?: Raised[] }) {
   });
   const shown = [...byText.values()].slice(-MAX_SHOWN);
 
-  return (
-    <div className="lw-notices" aria-live="polite">
+  const slot = useNoticeSlot();
+  const list = (
+    <div className="lw-notices" data-in-column={!!slot} aria-live="polite">
       {shown.map(o => (
         <div key={o.id} className="lw-notice" data-type={o.type} role={o.type === 'error' ? 'alert' : 'status'} data-cy="lw-notice">
           <div>
@@ -51,7 +54,24 @@ export function LeniewerNotices({ options = [] }: { options?: Raised[] }) {
       ))}
     </div>
   );
+  return slot ? createPortal(list, slot) : list;
 }
+
+/** Where the open screen has room for messages. */
+let slotElement: HTMLElement | null = null;
+const slotListeners = new Set<() => void>();
+export const noticeSlot = (el: HTMLElement | null) => {
+  slotElement = el;
+  slotListeners.forEach(l => l());
+};
+const useNoticeSlot = () =>
+  useSyncExternalStore(
+    l => {
+      slotListeners.add(l);
+      return () => void slotListeners.delete(l);
+    },
+    () => slotElement
+  );
 
 let installed = false;
 

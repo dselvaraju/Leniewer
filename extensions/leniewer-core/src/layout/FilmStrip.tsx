@@ -1,30 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDrag } from 'react-dnd';
 import { cache as csCache } from '@cornerstonejs/core';
-import { utils } from '@ohif/core';
 import { Icon, ScanLine, Tip } from '../ui';
+import { day } from '../ui/dates';
+import { RELATION_ICON } from '../overlays/studyTag';
+import { viewName } from '../overlays/viewName';
 import { onCannotShowChanged } from '../nonImage/item';
 import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { focusPanes, keepFromImage } from './focus';
 import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
 import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
 import { WorklistStudy } from '../worklist/archiveSearch';
 import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relationText, strangeSeries, StudyMatch, whoText } from '../worklist/patientMatch';
 
-const { formatDate } = utils;
-
 /**
- * Series tray: the studies in view, newest current on top, priors
- * marked in the Prior colour, every series as a thumbnail with its own load
- * line. One click shows a series in the active viewport; drag drops it on any
- * viewport. Other studies with the same ID are listed below and load on
- * click. Replaces the engine's study browser.
+ * Film strip: the studies in view, current first, every series as a film with
+ * its own load line. One click shows a series in the active pane; a drag drops
+ * it on any pane. Other studies with the same ID are listed below and load on
+ * click. Narrow and wide hold the same text.
  */
 
 type Series = {
   uid: string;
   studyUid: string;
   modality: string;
-  description: string;
+  /** "CT Lung 3 mm", or for a mammogram its view, "R CC". */
+  name: string;
   seriesNumber?: number;
   count: number;
   imageIds: string[];
@@ -36,6 +37,13 @@ type Series = {
   /** Contradicts the first series of its study. */
   stranger?: StudyMatch;
 };
+
+function filmName(ds: any): string {
+  const view = ds.Modality === 'MG' && ds.instances?.length === 1 && viewName(ds.instances[0]);
+  if (view) return view;
+  const [modality, description] = [ds.Modality ?? '', String(ds.SeriesDescription ?? '').trim()];
+  return new RegExp(`^${modality}(?![a-z0-9])`, 'i').test(description) ? description : [modality, description].filter(Boolean).join(' ');
+}
 
 type StudyGroup = {
   studyUid: string;
@@ -57,7 +65,7 @@ function MatchNote({ match }: { match: StudyMatch }) {
   return (
     <div className="lw-match-note" data-relation={match.relation} data-cy="lw-match-note">
       {text}
-      {needsCheck(match.relation) && ` (${whoText(match, formatDate)})`}
+      {needsCheck(match.relation) && ` (${whoText(match, day)})`}
     </div>
   );
 }
@@ -84,7 +92,7 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
           uid: ds.displaySetInstanceUID,
           studyUid,
           modality: ds.Modality ?? '',
-          description: ds.SeriesDescription ?? '',
+          name: filmName(ds),
           seriesNumber: ds.SeriesNumber,
           count: ds.numImageFrames ?? ds.instances?.length ?? imageIds.length,
           imageIds,
@@ -186,12 +194,11 @@ function useThumbnail(series: Series, getImageSrc?: (imageId: string) => Promise
   return src;
 }
 
-function SeriesThumb({
+function Film({
   series,
   isPrior,
   inActive,
   onScreen,
-  compact,
   getImageSrc,
   onOpen,
 }: {
@@ -199,58 +206,61 @@ function SeriesThumb({
   isPrior: boolean;
   inActive: boolean;
   onScreen: boolean;
-  compact: boolean;
   getImageSrc?: (imageId: string) => Promise<string>;
   onOpen: (uid: string) => void;
 }) {
   const src = useThumbnail(series, getImageSrc);
   const loaded = useLoadedFraction(series.imageIds);
-  const [, drag] = useDrag({
+  const [{ dragging }, drag] = useDrag({
     type: 'displayset',
     item: { type: 'displayset', displaySetInstanceUID: series.uid },
+    collect: monitor => ({ dragging: monitor.isDragging() }),
   });
-  const name = [series.modality, series.description].filter(Boolean).join(' ');
-  const strange = series.stranger && `${reasonText(series.stranger)} (${whoText(series.stranger, formatDate)})`;
+  const name = series.name || 'Series';
+  const strange = series.stranger && `${reasonText(series.stranger)} (${whoText(series.stranger, day)})`;
+  const count = series.itemName ?? `${series.count} image${series.count === 1 ? '' : 's'}`;
   const tip = strange
-    ? `${name || 'Series'}. ${strange}`
+    ? `${name}. ${strange}`
     : series.cannotShow
     ? `${series.itemName}: cannot be shown. ${series.cannotShow}`
-    : `${name || 'Series'} · ${series.itemName ?? `${series.count} images`}. Click to show in the active viewport, or drag onto a viewport.`;
+    : `${name} · ${count}. Click to show in the active pane, or drag onto a pane.`;
   return (
     <Tip content={tip} side="right">
       <button
         ref={drag}
         type="button"
-        onClick={() => onOpen(series.uid)}
-        className="lw-thumb"
+        onClick={e => {
+          onOpen(series.uid);
+          // Opened with the mouse, the keyboard goes with the image.
+          if (e.detail) focusPanes();
+        }}
+        className="lw-film"
         data-active={inActive}
         data-shown={onScreen}
-        data-prior={isPrior}
+        data-dragging={dragging}
         data-cy="lw-series-thumb"
         data-cannot-show={!!series.cannotShow}
         data-stranger={!!strange}
-        aria-label={series.cannotShow || strange ? `${name}: ${tip}` : `Show ${name || 'series'} in the active viewport`}
+        aria-label={series.cannotShow || strange ? `${name}: ${tip}` : `Show ${name} in the active pane`}
       >
-        <span className="lw-thumb-img">
-          {src ? <img src={src} alt="" draggable={false} /> : <span className="lw-thumb-empty">{series.itemName ?? (series.modality || '—')}</span>}
-          {(series.cannotShow || strange) && <Icon name="info" size={16} className="lw-thumb-notice" />}
+        <span className="lw-film-img">
+          {src ? <img src={src} alt="" draggable={false} /> : <span className="lw-film-empty">{series.itemName ?? (series.modality || 'No image')}</span>}
+          {(series.cannotShow || strange) && <Icon name={strange ? 'warning' : 'info'} size={16} className="lw-thumb-notice" />}
+          {series.imageIds.length > 0 && loaded < 1 && (
+            <ScanLine className="lw-film-load" progress={loaded * 100} tone={isPrior ? 'prior' : 'accent'} label="Series loading" />
+          )}
         </span>
-        {!compact && (
-          <span className="lw-thumb-label">
-            <span className="lw-thumb-name">{name || 'Series'}</span>
-            {!series.itemName && <span className="lw-mono">{series.count}</span>}
-          </span>
-        )}
-        {!compact && strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
-        {series.imageIds.length > 0 && loaded < 1 && (
-          <ScanLine className="lw-thumb-load" progress={loaded * 100} tone={isPrior ? 'prior' : 'accent'} label="Series loading" />
-        )}
+        <span className="lw-film-label">
+          <span className="lw-thumb-name">{name}</span>
+          {!series.itemName && <span className="lw-mono">{series.count}</span>}
+        </span>
+        {strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
       </button>
     </Tip>
   );
 }
 
-export function SeriesTray({ servicesManager, commandsManager, extensionManager, compact, onToggleCompact }) {
+export function FilmStrip({ servicesManager, commandsManager, extensionManager, hotkeysManager, wide, opening }) {
   const { displaySetService, customizationService, viewportGridService, hangingProtocolService, uiNotificationService } = servicesManager.services;
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   const groups = useStudyGroups(servicesManager, dataSource);
@@ -294,7 +304,7 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     const line = (
       <>
         <span className="lw-tray-row-desc">{o.description || o.modalities || 'Study'}</span>
-        <span className="lw-mono">{o.date ? formatDate(o.date) : 'No date'}</span>
+        <span className="lw-mono">{o.date ? day(o.date) : 'No date'}</span>
         <span className="lw-rel" data-relation={o.match.relation}>{relationText(o.match)}</span>
       </>
     );
@@ -347,59 +357,45 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
     }
   };
 
+  const priors = groups.filter(g => g.match.relation === 'prior');
   return (
-    <aside className="lw-tray" data-compact={compact} data-cy="lw-series-tray" aria-label="Series">
-      <div className="lw-tray-head">
-        {!compact && <span className="lw-tray-title">Series</span>}
-        <Tip content={compact ? 'Show series names' : 'Thumbnails only'} side="right">
-          <button type="button" className="lw-btn lw-btn--icon" onClick={onToggleCompact} aria-label={compact ? 'Expand series tray' : 'Collapse series tray'} data-cy="lw-tray-toggle">
-            <Icon name={compact ? 'chevron-right' : 'chevron-left'} size={16} />
-          </button>
-        </Tip>
-      </div>
-      <div className="lw-tray-body">
-        {!groups.length && (
-          <div className="lw-tray-loading">
-            <ScanLine label="Loading series" />
-          </div>
-        )}
+    <nav className="lw-strip" data-wide={wide} data-cy="lw-series-tray" data-region="strip" aria-label="Series" onKeyDown={keepFromImage(hotkeysManager)} onKeyPress={keepFromImage(hotkeysManager)}>
+      <div className="lw-strip-scroll">
+        {!groups.length && (opening ? <ScanLine label="Loading series" /> : <p className="lw-strip-none">No series in this study</p>)}
         {groups.map(g => (
-          <section key={g.studyUid} className="lw-tray-study" data-prior={g.match.relation === 'prior'} data-relation={g.match.relation} data-cy={`lw-tray-${g.match.relation}`}>
-            <header className="lw-tray-study-head">
-              <span className="lw-tray-study-tag">{compact ? RELATION_LABEL[g.match.relation] : relationText(g.match)}</span>
-              {!compact && <span className="lw-mono lw-tray-date">{g.date ? formatDate(g.date) : ''}</span>}
-            </header>
-            {!compact && g.description && <div className="lw-tray-study-desc">{g.description}</div>}
-            {!compact && <MatchNote match={g.match} />}
-            <div className="lw-tray-grid">
+          <section key={g.studyUid} className="lw-strip-study" data-relation={g.match.relation} data-cy={`lw-tray-${g.match.relation}`}>
+            <h2>
+              <Icon name={RELATION_ICON[g.match.relation]} size={14} />
+              <span className="lw-tray-study-tag">{RELATION_LABEL[g.match.relation]}</span>
+              {g === priors[0] && (
+                <span className="lw-strip-count" data-cy="leniewer-prior-chip" aria-label={`${priors.length} prior${priors.length > 1 ? 's' : ''}`} title={`${priors.length} prior${priors.length > 1 ? 's' : ''}`}>
+                  {priors.length}
+                </span>
+              )}
+            </h2>
+            <p>
+              <span className="lw-strip-date">{day(g.date) || 'No date'}</span>
+              {g.match.gap && <span data-cy="lw-tray-gap">{g.match.gap}</span>}
+              {g.description && <span>{g.description}</span>}
+            </p>
+            <MatchNote match={g.match} />
+            <div className="lw-films">
               {g.series.map(s => (
-                <SeriesThumb
-                  key={s.uid}
-                  series={s}
-                  isPrior={g.match.relation === 'prior'}
-                  inActive={active.has(s.uid)}
-                  onScreen={shown.has(s.uid)}
-                  compact={compact}
-                  getImageSrc={getImageSrc}
-                  onOpen={open}
-                />
+                <Film key={s.uid} series={s} isPrior={g.match.relation === 'prior'} inActive={active.has(s.uid)} onScreen={shown.has(s.uid)} getImageSrc={getImageSrc} onOpen={open} />
               ))}
             </div>
           </section>
         ))}
-        {!compact &&
-          sections.map(({ id, title, list }) => (
-            <section key={id} className="lw-tray-study" data-cy={id}>
-              <header className="lw-tray-study-head">
-                <span className="lw-tray-study-tag lw-tray-older">{title}</span>
-              </header>
-              {list.map(otherRow)}
-            </section>
-          ))}
-        {!compact && current.length > 0 && archive.check === 'failed' && (
+        {sections.map(({ id, title, list }) => (
+          <section key={id} className="lw-strip-study" data-cy={id}>
+            <h2>{title}</h2>
+            {list.map(otherRow)}
+          </section>
+        ))}
+        {current.length > 0 && archive.check === 'failed' && (
           <div className="lw-match-note" data-cy="lw-tray-not-checked">Could not check for priors</div>
         )}
       </div>
-    </aside>
+    </nav>
   );
 }

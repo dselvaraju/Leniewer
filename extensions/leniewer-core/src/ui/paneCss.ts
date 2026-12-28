@@ -16,7 +16,7 @@ ${GRID} > * { border: 0 !important; transition: none; }
 ${GRID} > * > :last-child { border-radius: 0; border: 0; box-shadow: inset -1px -1px 0 #2A3031; z-index: 6; }
 ${GRID} > * > .border-highlight:last-child { box-shadow: inset 0 0 0 2px var(--lw-i-accent); }
 ${GRID} > :only-child > :last-child { box-shadow: none; }
-${GRID} > * > .border-dashed:last-child { box-shadow: none; border: 2px dashed var(--lw-i-accent) !important; }
+${GRID} > [data-lw-drop] > :last-child { box-shadow: none; border: 2px dashed var(--lw-i-accent) !important; }
 ${PANE} { position: relative; background: #000; padding: 2px; }
 ${GRID} > :only-child [data-cy='viewport-pane'] { padding: 0; }
 ${PANE} .viewport-wrapper { container-type: size; }
