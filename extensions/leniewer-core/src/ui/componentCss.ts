@@ -366,8 +366,8 @@ ${B} .lw-strip-count { margin-left: auto; min-width: 20px; padding: 0 6px; borde
 ${B} .lw-strip-study > p { display: flex; flex-direction: column; margin: 0 0 7px; padding: 0 4px; font-size: 12px; line-height: 16px; color: var(--lw-text-mid); }
 ${B} .lw-films { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 ${B} .lw-strip[data-wide='true'] .lw-films { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
-${B} .lw-film { position: relative; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; border: 0; border-radius: var(--lw-radius-lg); overflow: hidden; background: var(--lw-surface-2); color: var(--lw-text-high); text-align: left; cursor: pointer; transition: background var(--lw-motion); }
-${B} .lw-film:hover { background: var(--lw-surface-3); }
+${B} .lw-film { position: relative; display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; border: 0; border-radius: var(--lw-radius-lg); overflow: hidden; background: var(--lw-surface-2); color: var(--lw-text-high); text-align: left; cursor: pointer; }
+${B} .lw-film:hover { background: var(--lw-surface-3); transition: background var(--lw-motion); } /* under the pointer only: fading as films were marked shown held up the first image */
 ${B} .lw-film[data-shown='true'] { box-shadow: 0 0 0 1px var(--lw-control); }
 ${B} .lw-film[data-active='true'] { background: var(--lw-accent); box-shadow: 0 0 0 2px var(--lw-accent); }
 ${B} .lw-film[data-dragging='true'] { opacity: .6; }
