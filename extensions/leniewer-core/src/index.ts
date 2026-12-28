@@ -42,6 +42,7 @@ import { guardCommands } from './nonImage/active';
 import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
 import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
 import { getViewportModule } from './nonImage/NonImageViewport';
+import { cancelSavingQuestion } from './saving/whoseStudy';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
 
 let stopKeyImageImport: (() => void) | undefined;
@@ -112,6 +113,8 @@ const leniewerCoreExtension = {
   },
 
   onModeExit: () => {
+    // First: a question left open must not save a study whose measurements are gone.
+    cancelSavingQuestion();
     stopStudyHanging?.();
     stopStudyHanging = undefined;
     stopKeyImageImport?.();

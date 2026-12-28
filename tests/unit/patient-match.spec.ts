@@ -15,6 +15,7 @@ import {
   reasonText,
   recordsOf,
   relationText,
+  savedAs,
   savedTags,
   savingCheck,
   seriesRecord,
@@ -23,6 +24,7 @@ import {
   StudyMatch,
   studyOrder,
   StudyRelation,
+  uncheckedText,
   whoText,
 } from '../../extensions/leniewer-core/src/worklist/patientMatch';
 
@@ -333,11 +335,38 @@ test('what is saved carries each value from the first series that has it', () =>
   // Two versions: the first one is saved, and the question names both.
   const two = study('1', { PatientID: '12345' }, { PatientID: '0012345' });
   expect(savedTags(two).PatientID).toBe('12345');
-  expect(savingCheck(two, d => d).versions).toEqual(['One, Ann, 19700101, F, ID 12345', 'One, Ann, 19700101, F, ID 0012345']);
+  expect(savingCheck(two, d => d).versions).toEqual(['One, Ann, 19700101, F, ID 12345', 'different ID: One, Ann, 19700101, F, ID 0012345']);
   // Also when they differ in a group that the header does not show.
   const kanji = study('1', { PatientName: 'Yamada^Taro=山田^太郎' }, { PatientName: 'Yamada^Taro=山田^次郎' });
-  expect(savingCheck(kanji, d => d).versions).toEqual(['Yamada, Taro / 山田, 太郎, 19700101, F, ID A1', 'Yamada, Taro / 山田, 次郎, 19700101, F, ID A1']);
+  expect(savingCheck(kanji, d => d).versions).toEqual(['Yamada, Taro / 山田, 太郎, 19700101, F, ID A1', 'different name in ideographic characters: Yamada, Taro / 山田, 次郎, 19700101, F, ID A1']);
   expect(savedTags(undefined).PatientID).toBeUndefined();
+});
+
+test('two versions never read the same', () => {
+  const two = study('1', {}, { PatientName: 'One, Ann' });
+  expect(savingCheck(two, d => d).versions).toEqual([
+    'One, Ann (sent as "One^Ann"), 19700101, F, ID A1',
+    'different name: One, Ann (sent as "One, Ann"), 19700101, F, ID A1',
+  ]);
+  // Not even when the values look alike: a Cyrillic letter, or a date that cannot be laid out.
+  const alike = savingCheck(study('1', {}, { PatientName: 'One^\u0410nn' }), d => d).versions;
+  expect(alike[1]).toMatch(/^different name: /);
+  expect(savingCheck(study('1', {}, { PatientBirthDate: '1980.01.01' }), () => '').versions[1]).toBe('different birth date: One, Ann, 1980.01.01, F, ID A1');
+});
+
+test('the ID issuer is saved when it is filled, and only then', () => {
+  expect(savedTags(study('1', {}, { IssuerOfPatientID: ' North ' })).IssuerOfPatientID).toBe('North');
+  expect(savedTags(study('1', {}, { IssuerOfPatientID: ' ' })).IssuerOfPatientID).toBeUndefined();
+});
+
+test('series that were not checked are said, and the details to be saved', () => {
+  expect(uncheckedText({ failed: 0, loading: 0 })).toEqual([]);
+  expect(uncheckedText({ failed: 1, loading: 2 })).toEqual([
+    '1 series could not be loaded, so it was not checked.',
+    '2 series are still loading, so they were not checked.',
+  ]);
+  expect(savedAs(study('1', { PatientName: '' }, {}), d => d)).toBe('One, Ann, 19700101, F, ID A1');
+  expect(savedAs(undefined, d => d)).toBe('No name');
 });
 
 test('what a series left out is never shown as its own', () => {

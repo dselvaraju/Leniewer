@@ -7,6 +7,7 @@ import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { collectFindings, collectKeyImages } from './collect';
 import { reportStore } from './reportStore';
+import { storedReportName } from './reportSync';
 
 /**
  * Right panel "Report": findings and impression for the current study, with
@@ -22,6 +23,15 @@ const STATUS: Record<string, string> = {
   final: 'Saved to the archive as final (not signed).',
 };
 
+
+/** Why the report of a study that names two people is not saved, and what of one that already was. */
+function refusedText(studyUid: string): string {
+  const { savedSrUid } = reportStore.get(studyUid);
+  if (!savedSrUid) return 'More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.';
+  const name = storedReportName(studyUid);
+  const changed = reportStore.status(studyUid) === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
+  return `More than one patient in this study. The saved report is in the archive under ${name ? `the name ${name}` : 'one of their names'} and needs checking.${changed}`;
+}
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -132,7 +142,7 @@ export function ReportPanel() {
       {/* Above the buttons, where notices do not cover it. */}
       {canSave && namesTwoPeople(studyUid) && (
         <p className="lw-match-note" data-relation="different" data-cy="lw-report-refused">
-          More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.
+          {refusedText(studyUid)}
         </p>
       )}
 
