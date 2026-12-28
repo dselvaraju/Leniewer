@@ -1,118 +1,111 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, Icon, THEME_LABELS, THEME_NAMES, setLeniewerTheme } from '../ui';
-import { leniewerToolbarSections } from '../toolbar/toolbarButtons';
-import { SHORT_LABELS, SHORTCUTS } from '../toolbar/labels';
-import { EDITS, isNonImageViewport, toolApplies } from '../nonImage/active';
+import { DOCK_GROUPS } from '../toolbar/toolbarButtons';
+import { keyOf, SHORT_LABELS } from '../toolbar/labels';
+import { windowPresets } from '../toolbar/presets';
+import { isNonImageViewport, NOT_FOR_THIS_ITEM, toolApplies } from '../nonImage/active';
 import { openSettings } from '../settings/SettingsMenu';
 
 /**
- * Command palette: Ctrl K (⌘K on a Mac) opens a search over every
- * tool, view, layout and setting, so nothing is more than a few keystrokes
- * away. Arrow keys move, Enter runs, Esc closes.
+ * Find a tool: Ctrl K (⌘K on a Mac) searches every tool, preset, layout and
+ * setting. What cannot be used now is listed with the reason. Arrow keys move,
+ * Enter runs, Esc closes.
  */
 
-type Action = { id: string; group: string; label: string; icon?: string; hint?: string; keywords?: string; run: () => void; off?: () => string | undefined };
+export type Action = { id: string; group: string; label: string; icon?: string; hint?: string; keywords?: string; run: () => void; off?: () => string | undefined };
 
-const GROUP_NAMES: Record<string, string> = {
-  'leniewer.navigate': 'Navigate',
-  'leniewer.image': 'Image',
-  'leniewer.measure': 'Measure',
-  'leniewer.annotate': 'Annotate',
-  'leniewer.views': 'Views',
-  'leniewer.compare': 'Compare',
-};
+const LAYOUTS = Array.from({ length: 16 }, (_, i) => [Math.floor(i / 4) + 1, (i % 4) + 1]);
 
-const LAYOUTS = [
-  [1, 1],
-  [1, 2],
-  [2, 1],
-  [2, 2],
-  [1, 3],
-  [2, 3],
-  [3, 3],
-];
-
-function useActions({ servicesManager, commandsManager, extras }): Action[] {
+function buildActions({ servicesManager, commandsManager, hotkeysManager, extras }: any): Action[] {
   const { toolbarService, viewportGridService } = servicesManager.services;
-  return useMemo(() => {
-    const list: Action[] = [];
-    for (const [section, ids] of Object.entries(leniewerToolbarSections as Record<string, string[]>)) {
-      const group = GROUP_NAMES[section];
-      if (!group) continue;
-      for (const id of ids) {
-        if (id === 'Layout') continue;
-        const props: any = toolbarService.getButtonProps(id);
-        if (!props?.commands) continue;
-        list.push({
-          id: `tool:${id}`,
-          group,
-          label: SHORT_LABELS[id] ?? props.label ?? id,
-          icon: props.icon,
-          hint: SHORTCUTS[id],
-          keywords: [props.label, props.tooltip, id].filter(Boolean).join(' '),
-          off: () => {
-            const now: any = toolbarService.getButtonProps(id);
-            return now?.disabled ? now.disabledText || 'Not available here' : undefined;
-          },
-          run: () => {
-            const viewportId = viewportGridService.getActiveViewportId();
-            // The same commands the ribbon button runs (see useToolbar's onInteraction).
-            const commands = [props.commands]
-              .flat()
-              .filter(Boolean)
-              .map(command => () => commandsManager.run(command, { itemId: id, viewportId }));
-            toolbarService.recordInteraction({ itemId: id, viewportId, ...props, commands }, { refreshProps: { viewportId } });
-          },
-        });
-      }
-    }
-    for (const [r, c] of LAYOUTS) {
+  const imagesOnly = () => (isNonImageViewport(servicesManager) ? NOT_FOR_THIS_ITEM : undefined);
+  const list: Action[] = [];
+  const tools = (ids: string[], group: string) => {
+    for (const id of ids) {
+      const props: any = toolbarService.getButtonProps(id);
+      if (!props?.commands) continue;
       list.push({
-        id: `layout:${r}x${c}`,
-        group: 'Layout',
-        label: `Layout ${r} × ${c}`,
-        icon: 'layout',
-        keywords: 'grid viewports',
-        run: () => commandsManager.run('setViewportGridLayout', { numRows: r, numCols: c }),
+        id: `tool:${id}`,
+        group,
+        label: SHORT_LABELS[id] ?? props.label ?? id,
+        icon: props.icon,
+        hint: keyOf(hotkeysManager, id),
+        keywords: [props.label, props.tooltip, id].filter(Boolean).join(' '),
+        off: () => {
+          if (!toolApplies(id, isNonImageViewport(servicesManager))) return NOT_FOR_THIS_ITEM;
+          const now: any = toolbarService.getButtonProps(id);
+          return now?.disabled ? now.disabledText || 'Not available here' : undefined;
+        },
+        run: () => {
+          const viewportId = viewportGridService.getActiveViewportId();
+          // The same commands the dock runs (see useToolbar's onInteraction).
+          const commands = [props.commands]
+            .flat()
+            .filter(Boolean)
+            .map(command => () => commandsManager.run(command, { itemId: id, viewportId }));
+          toolbarService.recordInteraction({ itemId: id, viewportId, ...props, commands }, { refreshProps: { viewportId } });
+        },
       });
     }
-    for (const name of THEME_NAMES) {
-      list.push({
-        id: `theme:${name}`,
-        group: 'Look',
-        label: THEME_LABELS[name].label,
-        icon: 'look',
-        keywords: 'theme look room light brightness dark reading daylight',
-        run: () => setLeniewerTheme(name),
-      });
+  };
+  for (const g of DOCK_GROUPS) {
+    tools(g.tools, g.label);
+    if (g.id !== 'window') continue;
+    const { modality, list: presets } = windowPresets({ servicesManager, commandsManager });
+    for (const p of presets) {
+      list.push({ id: p.id, group: g.label, label: `${p.name} (${p.detail})`, icon: 'presets', hint: p.key, keywords: `${modality} preset window level`, off: imagesOnly, run: p.apply });
     }
+  }
+  for (const [r, c] of LAYOUTS) {
+    list.push({
+      id: `layout:${r}x${c}`,
+      group: 'Compare',
+      label: `Layout ${r} × ${c}`,
+      icon: 'layout',
+      keywords: `grid viewports panes ${r}x${c}`,
+      run: () => commandsManager.run('setViewportGridLayout', { numRows: r, numCols: c }),
+    });
+  }
+  list.push(
+    { id: 'stage-next', group: 'Compare', label: 'Next arrangement', icon: 'chevron-right', hint: keyOf(hotkeysManager, 'nextStage'), keywords: 'protocol stage', run: () => commandsManager.run('nextStage') },
+    { id: 'stage-previous', group: 'Compare', label: 'Previous arrangement', icon: 'chevron-left', hint: keyOf(hotkeysManager, 'previousStage'), keywords: 'protocol stage', run: () => commandsManager.run('previousStage') }
+  );
+  for (const name of THEME_NAMES) {
+    list.push({
+      id: `theme:${name}`,
+      group: 'Look',
+      label: THEME_LABELS[name].label,
+      icon: 'look',
+      keywords: 'theme look room light brightness dark reading daylight',
+      run: () => setLeniewerTheme(name),
+    });
+  }
+  list.push(
+    { id: 'settings', group: 'Workstation', label: 'Settings', icon: 'settings', keywords: 'preferences options', run: () => openSettings('general') },
+    { id: 'shortcuts', group: 'Workstation', label: 'Keyboard shortcuts', icon: 'keyboard', keywords: 'hotkeys keys', run: () => openSettings('shortcuts') },
+    { id: 'about', group: 'Workstation', label: 'About Leniewer', icon: 'info', keywords: 'version regulatory archive', run: () => openSettings('about') },
+    ...extras
+  );
+  // Report actions, when the report extension has registered them.
+  const has = (name: string) => {
+    try {
+      return !!commandsManager.getCommand?.(name);
+    } catch {
+      return false;
+    }
+  };
+  if (has('leniewerSaveReport')) {
     list.push(
-      { id: 'undo', group: 'Edit', label: 'Undo', icon: 'undo', hint: 'Ctrl Z', run: () => commandsManager.run('undo') },
-      { id: 'redo', group: 'Edit', label: 'Redo', icon: 'redo', hint: 'Ctrl Y', run: () => commandsManager.run('redo') },
-      { id: 'settings', group: 'Workstation', label: 'Settings', icon: 'settings', keywords: 'preferences options', run: () => openSettings('general') },
-      { id: 'shortcuts', group: 'Workstation', label: 'Keyboard shortcuts', icon: 'keyboard', keywords: 'hotkeys keys', run: () => openSettings('shortcuts') },
-      { id: 'about', group: 'Workstation', label: 'About Leniewer', icon: 'info', keywords: 'version regulatory', run: () => openSettings('about') },
-      ...extras
+      { id: 'report-save', group: 'Report', label: 'Save report draft', icon: 'check', keywords: 'report save draft', run: () => commandsManager.run('leniewerSaveReport') },
+      { id: 'report-final', group: 'Report', label: 'Mark report final', icon: 'check', keywords: 'report sign final', run: () => commandsManager.run('leniewerSaveReport', { final: true }) }
     );
-    // Report actions, when the report extension has registered them.
-    const has = (name: string) => {
-      try {
-        return !!commandsManager.getCommand?.(name);
-      } catch {
-        return false;
-      }
-    };
-    if (has('leniewerSaveReport')) {
-      list.push(
-        { id: 'report-save', group: 'Report', label: 'Save report draft', icon: 'check', keywords: 'report save draft', run: () => commandsManager.run('leniewerSaveReport') },
-        { id: 'report-final', group: 'Report', label: 'Mark report final', icon: 'check', keywords: 'report sign final', run: () => commandsManager.run('leniewerSaveReport', { final: true }) }
-      );
-    }
-    if (has('leniewerPrintReport')) {
-      list.push({ id: 'report-print', group: 'Report', label: 'Print report', icon: 'capture', keywords: 'report print pdf export', run: () => commandsManager.run('leniewerPrintReport') });
-    }
-    return list;
-  }, [toolbarService, viewportGridService, commandsManager, servicesManager, extras]);
+  }
+  if (has('leniewerPrintReport')) {
+    list.push({ id: 'report-print', group: 'Report', label: 'Print report', icon: 'capture', keywords: 'report print pdf export', run: () => commandsManager.run('leniewerPrintReport') });
+  }
+  // Tools of one group stand together, whatever added them.
+  const order = [...new Set(list.map(a => a.group))];
+  return order.flatMap(group => list.filter(a => a.group === group));
 }
 
 function matches(a: Action, q: string) {
@@ -125,22 +118,17 @@ function matches(a: Action, q: string) {
     .every(w => hay.includes(w));
 }
 
-export function CommandPalette({ servicesManager, commandsManager, extras = [] }: { servicesManager: any; commandsManager: any; extras?: Action[] }) {
+export function CommandPalette({ servicesManager, commandsManager, hotkeysManager, extras = [] }: { servicesManager: any; commandsManager: any; hotkeysManager?: any; extras?: Action[] }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
-  const actions = useActions({ servicesManager, commandsManager, extras });
-  // Tools that do nothing on an ECG, PDF, video or message are left out.
-  const shown = useMemo(() => {
-    const nonImage = open && isNonImageViewport(servicesManager);
-    return actions.filter(
-      a =>
-        matches(a, q) &&
-        !(nonImage && EDITS.has(a.id)) &&
-        (!a.id.startsWith('tool:') || toolApplies(a.id.slice(5), nonImage))
-    );
-  }, [actions, q, open, servicesManager]);
+  // As things are when it opens: the presets are those of the active pane.
+  const actions = useMemo(
+    () => (open ? buildActions({ servicesManager, commandsManager, hotkeysManager, extras }) : []),
+    [open] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const shown = useMemo(() => actions.filter(a => matches(a, q)), [actions, q]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -189,7 +177,7 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
 
   let lastGroup = '';
   return (
-    <Dialog open={open} onOpenChange={setOpen} title="Command palette" width={560} className="lw-cmdk" data-cy="lw-command-palette">
+    <Dialog open={open} onOpenChange={setOpen} title="Find a tool" width={560} className="lw-cmdk" data-cy="lw-command-palette">
       <div className="lw-cmdk-input">
         <Icon name="search" size={18} />
         <input
@@ -197,7 +185,7 @@ export function CommandPalette({ servicesManager, commandsManager, extras = [] }
           value={q}
           onChange={e => setQ(e.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search tools, views, layouts and settings"
+          placeholder="Find a tool, preset, layout or setting"
           aria-label="Search commands"
           data-cy="lw-command-input"
           role="combobox"

@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { expect, Page, test } from '@playwright/test';
+import { pick } from './dock';
 
 // The prior CT alone: one series of synthetic images (no real patient data).
 const study = process.env.LENIEWER_PRIOR_STUDY;
@@ -15,7 +16,7 @@ async function openStudy(page: Page, uid = study) {
 }
 
 const openExport = async (page: Page) => {
-  await page.locator('[data-cy="leniewer.export"]').click();
+  await pick(page, 'leniewer.export');
   const dialog = page.locator('[data-cy=lw-export]');
   await expect(dialog).toBeVisible();
   return dialog;

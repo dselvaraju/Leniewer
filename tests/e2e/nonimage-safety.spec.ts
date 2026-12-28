@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { pick, setLayout, toolState } from './dock';
 
 /**
  * What was put right after gate 4 (docs/features/ecg-pdf-video-open.md) and is
@@ -171,7 +172,7 @@ test('3: every MPR pane says how many images are missing, draws the gap as empty
   await page.route(u => u.href.includes(middle) && u.href.includes('/frames'), r => (down ? r.fulfill({ status: 500, body: '' }) : r.continue()));
   await open(page);
   await thumb(page, 'CT beside the ECG').click();
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(partial(page)).toHaveCount(3, { timeout: 20_000 });
   for (const m of await partial(page).all()) await expect(m).toContainText('CT: 1 of 3 images is missing');
 
@@ -199,7 +200,7 @@ test('3: when no image of the volume loads there is a message and no grey planes
   await page.route(/\/frames/, r => r.fulfill({ status: 500, body: '' }));
   await open(page);
   await thumb(page, 'CT beside the ECG').click();
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(3, { timeout: 20_000 });
   await expect(message(page)).toHaveCount(3, { timeout: 20_000 });
   await expect(partial(page)).toHaveCount(0);
@@ -212,10 +213,10 @@ test('3: the 3D view carries the message too', async ({ page }) => {
   const s = await loseImages(page, ct!, 'CT', i => i % 50 === 7);
   await open(page, ct);
   // Every image is asked for before the slow drawing of the 3D view begins.
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(partial(page)).toHaveCount(3, { timeout: 40_000 });
   await expect(partial(page).first()).not.toContainText('still loading', { timeout: 40_000 });
-  await page.locator('[data-cy="leniewer.3d"]').click();
+  await pick(page, 'leniewer.3d');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(4, { timeout: 20_000 });
   await expect(partial(page)).toHaveCount(4, { timeout: 40_000 });
   await expect(partial(page).first()).toContainText(`${s.lost} of ${s.total} images are missing`);
@@ -232,7 +233,7 @@ test('3: fusion names the series that is incomplete, or absent', async ({ page }
   test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
   const some = await loseImages(page, petct!, 'PT', i => i % 20 === 3);
   await open(page, petct);
-  await page.locator('[data-cy="leniewer.fusion"]').click();
+  await pick(page, 'leniewer.fusion');
   await expect(partial(page)).toContainText(`PT: ${some.lost} of ${some.total} images are missing`, { timeout: 40_000 });
   await expect(partial(page)).not.toContainText('CT:');
   some.down = false;
@@ -240,7 +241,7 @@ test('3: fusion names the series that is incomplete, or absent', async ({ page }
   await page.unroute(/\/frames/);
   const all = await loseImages(page, petct!, 'PT', () => true);
   await open(page, petct);
-  await page.locator('[data-cy="leniewer.fusion"]').click();
+  await pick(page, 'leniewer.fusion');
   await expect(partial(page)).toContainText(`PT: none of the ${all.total} images could be loaded`, { timeout: 40_000 });
 });
 
@@ -266,8 +267,7 @@ test('4 and 5: with the network off the image asks for Retry, which fails again,
 test('6: on an ECG nothing changes findings or another viewport, by key, button or command', async ({ page }) => {
   await open(page);
   await thumb(page, 'CT beside the ECG').click();
-  await page.locator('[data-cy=Layout]').first().click();
-  await page.locator('[data-cy=lw-grid-1x2]').click();
+  await setLayout(page, '1x2');
   const panes = page.locator('[data-cy=viewport-pane]');
   await expect(panes).toHaveCount(2);
   await page.waitForTimeout(1_500);
@@ -275,7 +275,7 @@ test('6: on an ECG nothing changes findings or another viewport, by key, button 
   await thumb(page, 'ECG calibrated').click();
   await expect(panes.nth(1).locator('[data-cy=lw-ecg]')).toBeVisible({ timeout: 20_000 });
   await panes.nth(0).click({ position: { x: 200, y: 200 } });
-  await page.locator('[data-cy=Length]').first().click();
+  await pick(page, 'Length');
   const box = (await panes.nth(0).boundingBox())!;
   await page.mouse.move(box.x + 150, box.y + 350);
   await page.mouse.down();
@@ -314,19 +314,18 @@ test('6: on an ECG nothing changes findings or another viewport, by key, button 
   if (ran !== 'no commandsManager') expect(ran).toBe('');
   await page.waitForTimeout(500);
   expect(await state()).toBe(before);
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Redo' })).toBeDisabled();
+  expect((await toolState(page, 'leniewer.undo')).off).toBe('Works on images only');
+  expect((await toolState(page, 'leniewer.redo')).off).toBe('Works on images only');
   // Back on the image, the same keys work again.
   await panes.nth(0).click({ position: { x: 200, y: 12 } });
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
+  expect((await toolState(page, 'leniewer.undo')).off).toBeNull();
   await page.keyboard.press('Backspace');
   await expect.poll(async () => JSON.parse(await state()).findings.length).toBe(0);
 });
 
 test('6: layout can still be changed while an ECG is active', async ({ page }) => {
   await openEcg(page);
-  await page.locator('[data-cy=Layout]').first().click();
-  await page.locator('[data-cy=lw-grid-1x2]').click();
+  await setLayout(page, '1x2');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(2);
 });
 

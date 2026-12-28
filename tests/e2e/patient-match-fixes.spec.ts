@@ -1,4 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
+import { pick, setLayout } from './dock';
 
 /**
  * The fixes after the first test of patient-match-and-order. The archive's
@@ -39,11 +40,6 @@ const hung = (page: Page): Promise<(string | undefined)[]> =>
       (v: any) => displaySetService.getDisplaySetByUID(v.displaySetInstanceUIDs?.[0] ?? '')?.StudyInstanceUID
     );
   });
-const setLayout = async (page: Page, size: string) => {
-  await page.locator('[data-cy=Layout]').click();
-  await page.locator(`[data-cy=lw-grid-${size}]`).click();
-};
-
 /** The PET/CT study, with other tags in the series of one modality. */
 async function rewrite(page: Page, tagsOf: (row: any) => object) {
   await page.route(new RegExp(`/studies/${petct}/(series/[^/]+/)?metadata`), async r => {
@@ -215,10 +211,10 @@ test('nor in a grid the reader chose; without another prior the pane says why', 
 for (const view of ['mpr', '3d']) {
   test(`nor on leaving ${view.toUpperCase()} of the current study`, async ({ page }) => {
     const retry = await openWithLateStranger(page, older);
-    await page.locator(`[data-cy="leniewer.${view}"]`).click();
+    await pick(page, `leniewer.${view}`);
     await expect.poll(async () => (await hung(page)).length, { timeout: 20_000 }).toBeGreaterThan(2);
     await retry();
-    await page.locator(`[data-cy="leniewer.${view}"]`).click();
+    await pick(page, `leniewer.${view}`);
     await expect.poll(() => hung(page), { timeout: 20_000 }).toEqual([reading, older]);
   });
 }
@@ -226,7 +222,7 @@ for (const view of ['mpr', '3d']) {
 test('opening MPR of the prior does not make it the reader’s choice', async ({ page }) => {
   const retry = await openWithLateStranger(page, older);
   await activate(page, 1);
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect.poll(() => hung(page), { timeout: 20_000 }).toEqual([petct, petct, petct]);
   await retry();
   // Nothing of the view is left, so the reading arrangement is back.
@@ -336,7 +332,7 @@ test('the key image list says which study an image is of', async ({ page }) => {
 // ---------- 15: export ----------
 
 test('the whole study cannot be exported as DICOM while series are still loading', async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 }); // the ribbon has the Export button
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await seriesBySeries(page);
   const held: Route[] = [];
   let answer: 'fail' | 'wait' = 'fail';
@@ -353,7 +349,7 @@ test('the whole study cannot be exported as DICOM while series are still loading
   answer = 'wait';
   await page.locator('[data-cy=lw-study-missing-retry]').click();
   await expect.poll(() => held.length).toBeGreaterThan(0);
-  await page.locator('[data-cy="leniewer.export"]').click();
+  await pick(page, 'leniewer.export');
   const dialog = page.locator('[data-cy=lw-export]');
   await dialog.locator('[data-cy=lw-export-scope]').selectOption('study');
   await expect(dialog.locator('[data-cy=lw-export-dicom]')).toBeDisabled();

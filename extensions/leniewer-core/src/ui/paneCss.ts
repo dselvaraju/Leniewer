@@ -10,7 +10,7 @@ const OUTLINE = 'text-shadow: 1px 0 #000, -1px 0 #000, 0 1px #000, 0 -1px #000, 
 
 export const paneCss = `
 /* Frame: accent on the active pane, a grey edge on the others, none on a single pane */
-${B} .lw-panes { background: #000; }
+${B} .lw-panes { background: #000; outline-offset: -2px; }
 ${B} .lw-panes > div:has(> [data-cy='viewport-grid']) { height: 100%; border: 0; }
 ${GRID} > * { border: 0 !important; transition: none; }
 ${GRID} > * > :last-child { border-radius: 0; border: 0; box-shadow: inset -1px -1px 0 #2A3031; z-index: 6; }

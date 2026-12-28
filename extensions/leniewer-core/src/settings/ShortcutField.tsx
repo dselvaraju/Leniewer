@@ -1,37 +1,5 @@
 import React, { useState } from 'react';
-
-const GLYPHS: Record<string, string> = {
-  up: '↑',
-  down: '↓',
-  left: '←',
-  right: '→',
-  pageup: 'PgUp',
-  pagedown: 'PgDn',
-  backspace: '⌫',
-  enter: 'Enter',
-  esc: 'Esc',
-  space: 'Space',
-  home: 'Home',
-  end: 'End',
-  ctrl: 'Ctrl',
-  shift: 'Shift',
-  alt: 'Alt',
-  meta: '⌘',
-};
-
-/** 'ctrl+y' → 'Ctrl+Y', 'pagedown' → 'PgDn', 'down' → '↓'. */
-export function formatKeys(keys?: string | string[]) {
-  const s = Array.isArray(keys) ? keys.join('+') : keys ?? '';
-  if (!s) return '';
-  // '+' is itself a key ('+', 'shift++'): split only on separators between keys.
-  const parts = s === '+' ? ['+'] : s.endsWith('++') ? [...s.slice(0, -2).split('+'), '+'] : s.split('+');
-  return parts
-    .map(k => {
-      if (!k) return '+';
-      return GLYPHS[k.toLowerCase()] ?? (k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1));
-    })
-    .join('+');
-}
+import { formatKeys } from '../toolbar/labels';
 
 /**
  * One shortcut row: the command name and its keys, shown as short glyphs.

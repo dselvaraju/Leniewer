@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
+import { pick, toolState } from './dock';
 
 /**
  * Defects found at the gate 4 retest of a8825b6 (docs/features/ecg-pdf-video-open.md, "Test report").
@@ -45,7 +46,7 @@ test('slices whose request hangs are drawn as empty when the message says so', a
   const hang = new Set((await slices(page)).slice(100, 112));
   await page.route(/\/frames/, r => (hang.has(sopOf(r.request().url())) ? undefined : r.continue()));
   await open(page, ct!);
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(message(page).first()).toContainText('The gap is drawn as empty', { timeout: 60_000 });
   // Left edge of the axial view, which is outside the patient on every slice.
   await expect
@@ -77,7 +78,7 @@ test('an exported view with missing slices carries the warning', async ({ page }
   const lost = new Set((await slices(page)).slice(80, 120));
   await page.route(/\/frames/, r => (lost.has(sopOf(r.request().url())) ? r.fulfill({ status: 500, body: '' }) : r.continue()));
   await open(page, ct!);
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(message(page).first()).toContainText('40 of 200', { timeout: 40_000 });
   await expect(message(page).first()).not.toContainText('still loading', { timeout: 40_000 });
   const file = await exportImage(page);
@@ -120,11 +121,10 @@ test('MPR on a single X-ray does not blank the screen', async ({ page }) => {
   test.skip(!cr, 'Set LENIEWER_CR_STUDY');
   await open(page, cr!);
   await page.waitForTimeout(1_500);
-  const mpr = page.locator('[data-cy="leniewer.mpr"]');
-  if (await mpr.isDisabled()) return;
-  await mpr.click();
+  if ((await toolState(page, 'leniewer.mpr')).off) return;
+  await pick(page, 'leniewer.mpr');
   await page.waitForTimeout(2_000);
-  await mpr.click();
+  await pick(page, 'leniewer.mpr');
   await page.waitForTimeout(2_000);
   await page.locator('[data-cy=lw-series-thumb]').first().click();
   await page.waitForTimeout(1_500);

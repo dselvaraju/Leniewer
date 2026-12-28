@@ -188,12 +188,12 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                   aria-label="Corner text on images"
                 />
               </Row>
-              <Row label="Tool names in the ribbon" hint="Turn off for an icon-only ribbon on small screens.">
+              <Row label="Tool names under the icons" hint="Turn off for smaller buttons. The names then show when you point at them.">
                 <Switch
                   data-cy="settings-ribbon-labels"
                   checked={draft.ribbonLabels}
                   onCheckedChange={v => setDraft(d => ({ ...d, ribbonLabels: !!v }))}
-                  aria-label="Tool names in the ribbon"
+                  aria-label="Tool names under the icons"
                 />
               </Row>
             </Section>

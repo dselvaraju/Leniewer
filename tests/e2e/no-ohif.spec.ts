@@ -57,7 +57,7 @@ async function expectLeniewer(page: Page) {
   }, OHIF_CYAN);
   expect(cyan, 'elements in OHIF cyan').toEqual([]);
 
-  // Leniewer chrome (header, ribbon, menus) uses only Leniewer icons.
+  // Leniewer chrome (capsule, strip, dock, menus) uses only Leniewer icons.
   const foreignIcons = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll(

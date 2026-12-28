@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { pick, setLayout } from './dock';
 
 /**
  * Defects found at gate 4 (docs/features/ecg-pdf-video-open.md, "Test report").
@@ -97,7 +98,7 @@ test('safety: a slice missing from a reformatted view is announced', async ({ pa
   await page.route(u => u.href.includes(middle) && u.href.includes('/frames'), r => r.fulfill({ status: 500, body: '' }));
   await open(page);
   await thumb(page, 'CT beside the ECG').click();
-  await page.getByText('MPR', { exact: true }).first().click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(3, { timeout: 20_000 });
   await expect(message(page).first()).toBeVisible({ timeout: 10_000 });
 });
@@ -141,8 +142,7 @@ test('major: an image lost to the network is not called damaged, and can be retr
 test('major: Backspace on an ECG leaves the measurements of another viewport alone', async ({ page }) => {
   await open(page);
   await thumb(page, 'CT beside the ECG').click();
-  await page.locator('[data-cy=Layout]').first().click();
-  await page.locator('[data-cy=lw-grid-1x2]').click();
+  await setLayout(page, '1x2');
   const panes = page.locator('[data-cy=viewport-pane]');
   await expect(panes).toHaveCount(2);
   await page.waitForTimeout(1_500);
@@ -150,7 +150,7 @@ test('major: Backspace on an ECG leaves the measurements of another viewport alo
   await thumb(page, 'ECG calibrated').click();
   await expect(panes.nth(1).locator('[data-cy=lw-ecg]')).toBeVisible({ timeout: 20_000 });
   await panes.nth(0).click({ position: { x: 200, y: 200 } });
-  await page.locator('[data-cy=Length]').first().click();
+  await pick(page, 'Length');
   const box = (await panes.nth(0).boundingBox())!;
   await page.mouse.move(box.x + 150, box.y + 350);
   await page.mouse.down();

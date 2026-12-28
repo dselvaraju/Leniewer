@@ -56,7 +56,7 @@ export function Tip({
 }) {
   return (
     <RadixTooltip.Provider delayDuration={400} skipDelayDuration={200}>
-      <RadixTooltip.Root>
+      <RadixTooltip.Root open={content ? undefined : false}>
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content side={side} sideOffset={6} className="lw-tooltip" data-cy="lw-tooltip">
@@ -74,11 +74,12 @@ export const MenuTrigger = RadixMenu.Trigger;
 export function MenuContent({
   children,
   align = 'start',
+  side,
   ...rest
 }: React.ComponentProps<typeof RadixMenu.Content>) {
   return (
     <RadixMenu.Portal>
-      <RadixMenu.Content align={align} sideOffset={6} className="lw-menu" {...rest}>
+      <RadixMenu.Content align={align} side={side} sideOffset={6} className="lw-menu" {...rest}>
         {children}
       </RadixMenu.Content>
     </RadixMenu.Portal>

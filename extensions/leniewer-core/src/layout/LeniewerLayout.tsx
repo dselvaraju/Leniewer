@@ -8,9 +8,10 @@ import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { PatientBanner } from './PatientBanner';
 import { StatusBar } from './StatusBar';
 import { useStudyBanner } from './useStudyBanner';
-import { ToolPalette } from '../toolbar/ToolPalette';
+import { CineBar } from './CineBar';
+import { Dock } from './Dock';
 import { ViewportMenu } from '../contextMenu/ViewportMenu';
-import { Button, Icon, LoadingScreen, LookSwitch, Tip } from '../ui';
+import { Button, Icon, LoadingScreen, Tip } from '../ui';
 import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
@@ -19,12 +20,9 @@ import { identifiedReport } from '../nonImage/NonImageViewport';
 import { ImageProblems } from '../nonImage/ImageProblems';
 import { guardedScreen, guardedViewport } from '../errors/ScreenBoundary';
 import { MissingStudies, StudyProblem, useOpenState } from '../errors/StudyProblems';
-import { useNonImageActive } from '../nonImage/active';
 import { markOpened } from '../worklist/worklistStores';
-import { SettingsMenu } from '../settings/SettingsMenu';
 
 const HEADER_H = 48;
-const TOOLBAR_H = 66;
 const STATUS_H = 24;
 const TRAY_W = { min: 200, max: 420, compact: 92, initial: 248 };
 const INSPECTOR_W = { min: 260, max: 520, initial: 320 };
@@ -105,26 +103,10 @@ function Grip({ width, min, max, side, onChange, label }) {
   );
 }
 
-/** Off while an ECG, PDF, video or message is active: they change images in other viewports. */
-function UndoRedo({ servicesManager, commandsManager }) {
-  const off = useNonImageActive(servicesManager);
-  return (
-    <>
-      <Tip content={<>Undo<kbd className="lw-kbd">Ctrl Z</kbd></>}>
-        <Button size="icon" icon="undo" aria-label="Undo" disabled={off} onClick={() => commandsManager.run('undo')} />
-      </Tip>
-      <Tip content={<>Redo<kbd className="lw-kbd">Ctrl Y</kbd></>}>
-        <Button size="icon" icon="redo" aria-label="Redo" disabled={off} onClick={() => commandsManager.run('redo')} />
-      </Tip>
-    </>
-  );
-}
-
 /**
  * Leniewer reading layout.
  *
  *   ┌ logo │ worklist │ patient + study banner ...... │ undo redo │ ⌘K │ room │ settings ┐
- *   ├ Navigate │ Image │ Measure │ Annotate │ Views │ Compare (labelled ribbon)         ┤
  *   │ series tray │               viewport grid                  │ inspector (findings) │
  *   └ data source · load progress · timings ................... regulatory label ┘
  *
@@ -134,6 +116,7 @@ function LeniewerLayout({
   extensionManager,
   servicesManager,
   commandsManager,
+  hotkeysManager,
   viewports,
   ViewportGridComp,
   rightPanelClosed = true,
@@ -242,28 +225,7 @@ function LeniewerLayout({
         <div className="min-w-0 flex-1">
           <PatientBanner banner={banner} opening={openState === 'opening'} />
         </div>
-        <UndoRedo servicesManager={servicesManager} commandsManager={commandsManager} />
-        <Tip content={<>Search tools and commands<kbd className="lw-kbd">Ctrl K</kbd></>}>
-          <Button
-            size="icon"
-            icon="search"
-            aria-label="Search tools and commands"
-            data-cy="lw-open-command-palette"
-            onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
-          />
-        </Tip>
-        <LookSwitch />
-        <SettingsMenu />
       </header>
-
-      {/* Tool ribbon: every tool labelled, grouped by task */}
-      <div
-        className="bg-card border-border flex shrink-0 items-center border-b px-1"
-        style={{ height: TOOLBAR_H }}
-        data-cy="leniewer-toolbar"
-      >
-        <ToolPalette />
-      </div>
 
       {openState === 'open' && <MissingStudies extensionManager={extensionManager} servicesManager={servicesManager} />}
 
@@ -291,6 +253,7 @@ function LeniewerLayout({
           )}
         </div>
         <div
+          tabIndex={-1}
           className="lw-panes relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
         >
           <ViewportGridComp
@@ -343,9 +306,15 @@ function LeniewerLayout({
         )}
       </div>
 
+      <CineBar servicesManager={servicesManager} />
+      <footer className="lw-band">
+        <Dock />
+      </footer>
+
       <ViewportMenu />
       <CommandPalette
         servicesManager={servicesManager}
+        hotkeysManager={hotkeysManager}
         commandsManager={commandsManager}
         extras={[
           {

@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { pick, toolState } from './dock';
 
 /**
  * Rule 14 of patient-match-and-order: what may leave the viewer from a study
@@ -172,10 +173,7 @@ test('fusion of two people is refused with the reason', async ({ page }) => {
   await open(page, ANN, BOB);
   await thumb(page, 'CT').click();
   await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 200, y: 200 } });
-  const button = page.locator('[data-cy="leniewer.fusion"]');
-  await expect(button).toBeDisabled();
-  await button.hover({ force: true });
-  await expect(page.locator('[data-cy=lw-tooltip]')).toContainText('name different patients');
+  expect((await toolState(page, 'leniewer.fusion')).off).toContain('name different patients');
   // Nor by its command, which other menus use.
   await page.keyboard.press('Control+k');
   await page.keyboard.type('Fusion');
@@ -190,7 +188,7 @@ test('a whole study of two people is not de-identified; one series, or the origi
   await open(page, ANN, BOB);
   await expect(twoPeople(page)).toBeVisible();
   await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 200, y: 200 } });
-  await page.locator('[data-cy="leniewer.export"]').click();
+  await pick(page, 'leniewer.export');
   const go = page.locator('[data-cy=lw-export-dicom]');
   await expect(go).toBeEnabled();
   await page.locator('[data-cy=lw-export-scope]').selectOption('study');

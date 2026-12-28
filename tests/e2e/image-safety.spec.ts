@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { chromium, expect, Page, Route, test } from '@playwright/test';
+import { pick, toolState } from './dock';
 
 /**
  * Images that fail or never answer, other patients, missing graphics and
@@ -18,7 +19,6 @@ test.use({ viewport: { width: 1440, height: 1000 } });
 const message = (page: Page) => page.locator('[data-cy=lw-item-message]');
 const loading = (page: Page) => page.locator('[data-cy=lw-item-loading]');
 const pane = (page: Page) => page.locator('[data-cy=viewport-pane]').first();
-const mpr = (page: Page) => page.locator('[data-cy="leniewer.mpr"]');
 const run = (page: Page, command: string, options = {}) =>
   page.evaluate(([c, o]) => void (window as any).commandsManager.run(c, o), [command, options] as const);
 
@@ -78,7 +78,7 @@ test('A: a slice that comes late takes its place and the warning goes', async ({
   test.setTimeout(120_000);
   const requests = await hang(page, (await slices(page)).slice(98, 102));
   await open(page, ct!);
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect(message(page).first()).toContainText('4 of 200 images are missing', { timeout: 60_000 });
   await expect(message(page).first()).toContainText('drawn as empty');
   // Left edge of the axial view: air on every slice, and black where the slice is empty.
@@ -152,7 +152,7 @@ test('C: a late slice counts as missing for the export until it is drawn', async
   const late = (await slices(page)).slice(98, 102);
   const requests = await hang(page, late);
   await open(page, ct!);
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect(message(page).first()).toContainText('4 of 200 images are missing', { timeout: 60_000 });
   await run(page, 'leniewerOpenExport');
   const incomplete = page.locator('[data-cy=lw-export-incomplete]');
@@ -223,7 +223,7 @@ test('C: the export window says that slices are missing', async ({ page }) => {
   const lost = new Set((await slices(page)).slice(80, 120));
   await page.route(/\/frames/, r => (lost.has(sopOf(r.request().url())) ? r.fulfill({ status: 500, body: '' }) : r.continue()));
   await open(page, ct!);
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect(message(page).first()).toContainText('40 of 200', { timeout: 40_000 });
   await expect(message(page).first()).not.toContainText('still loading', { timeout: 40_000 });
   await run(page, 'leniewerOpenExport');
@@ -276,7 +276,7 @@ test('F: without graphics acceleration the pane says so and what to do', async (
     await open(page, ct!);
     await expect(message(page).first()).toContainText('graphics acceleration is off', { timeout: 15_000 });
     await expect(message(page).first()).toContainText('Turn on graphics (hardware) acceleration');
-    await expect(mpr(page)).toBeDisabled();
+    expect((await toolState(page, 'leniewer.mpr')).off).toBeTruthy();
     await page.waitForTimeout(5_000);
     await expect(message(page).first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText(/OHIF/i);
@@ -290,7 +290,7 @@ for (const [name, uid] of [['X-ray', cr], ['mammogram', mg]] as const) {
   test(`G: volume tools are off, with the reason, on a ${name}`, async ({ page }) => {
     await open(page, uid!);
     for (const id of ['leniewer.mpr', 'leniewer.3d', 'leniewer.fusion', 'leniewer.mip']) {
-      await expect(page.locator(`[data-cy="${id}"]`)).toBeDisabled();
+      expect((await toolState(page, id)).off, id).toBeTruthy();
     }
     // Tooltips open on the wrapper of a disabled button only by its text, so read what the button is told.
     const told = await page.evaluate(() => (window as any).services.toolbarService.getButtonProps('leniewer.mpr').disabledText);
@@ -326,7 +326,7 @@ test('G: a volume view that matched nothing can be left again', async ({ page })
   await expect.poll(() => imageOnScreen(page), { timeout: 30_000 }).toBeTruthy();
   await force();
   await page.waitForTimeout(1_500);
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect.poll(() => imageOnScreen(page), { timeout: 15_000 }).toBeTruthy();
   await expect(page.locator('[data-cy=lw-notice]')).toHaveCount(0);
 });
@@ -334,9 +334,9 @@ test('G: a volume view that matched nothing can be left again', async ({ page })
 test('G: MPR still works on a CT, and comes back', async ({ page }) => {
   await open(page, ct!);
   await expect.poll(() => imageOnScreen(page), { timeout: 15_000 }).toBeTruthy();
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-viewportid="mpr-axial"]')).toBeVisible({ timeout: 15_000 });
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-viewportid="mpr-axial"]')).toHaveCount(0);
 });
 
@@ -372,7 +372,7 @@ test('L: this engine has every part Leniewer hooks into', async ({ page }) => {
   const said: string[] = [];
   page.on('console', m => m.type() === 'error' && said.push(m.text()));
   await open(page, ct!);
-  await mpr(page).click();
+  await pick(page, 'leniewer.mpr');
   await page.waitForTimeout(2_000);
   expect(said.filter(t => t.includes('this engine version lacks'))).toEqual([]);
 });

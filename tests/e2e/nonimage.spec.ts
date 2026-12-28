@@ -315,9 +315,9 @@ test('10: the series list marks what cannot be shown before it is opened', async
 test('11: identity stays right, tools that do not apply are off, nothing is left over', async ({ page }) => {
   await open(page, `${study},${other}`);
   const banner = page.locator('[data-cy=leniewer-patient-banner]');
-  const length = page.locator('[data-cy=Length]');
   await page.locator('[data-cy=lw-tray-current] [data-cy=lw-series-thumb]').first().click();
-  await expect(length).toBeEnabled({ timeout: 20_000 });
+  const measure = page.locator('[data-cy=lw-dock-measure]');
+  await expect(measure).toBeEnabled({ timeout: 20_000 });
 
   for (const name of ['ECG calibrated', 'PDF three pages', 'Clip H.264', 'Raw data']) {
     await show(page, name);
@@ -328,13 +328,17 @@ test('11: identity stays right, tools that do not apply are off, nothing is left
     await expect(identity.locator('[data-cy=lw-viewport-study-tag]')).toHaveText('Current');
     // The CT that was here is gone, not hidden.
     await expect(pane(page).locator('[data-viewportid]')).toHaveCount(0);
-    const enabled = await page.locator('[data-cy=leniewer-tool-palette] .lw-tool:enabled').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.cy));
-    expect(enabled.filter(id => !['Layout', 'leniewer.export', 'TagBrowser'].includes(id!) && !id!.endsWith('.more'))).toEqual([]);
+    const enabled = (which: string) => page.locator(`${which}:not([aria-disabled=true])`).evaluateAll(els => els.map(e => (e as HTMLElement).dataset.cy));
+    expect(await enabled('.lw-dock-btn')).toEqual(['lw-dock-compare', 'lw-dock-more']);
+    await page.locator('[data-cy=lw-dock-more]').click();
+    expect(await enabled('[data-cy=lw-dock-menu-more] [data-menu-item]')).toEqual(['leniewer.cornerText', 'TagBrowser', 'leniewer.export']);
+    await page.keyboard.press('Escape');
   }
-  // The command palette offers no measurement either.
+  // Find a tool lists the measurement with the reason why it is off.
   await page.keyboard.press('Control+k');
   await page.locator('[data-cy=lw-command-input]').fill('ellipse');
-  await expect(page.locator('[data-cy=lw-command]')).toHaveCount(0);
+  await expect(page.locator('[data-cy=lw-command]').first()).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('[data-cy=lw-command]').first()).toContainText('Works on images only');
   await page.keyboard.press('Escape');
 
   // The other patient's ECG names the other patient, and leaves nothing of the first one.
@@ -347,7 +351,7 @@ test('11: identity stays right, tools that do not apply are off, nothing is left
 
   // Back on images, the tools work again.
   await page.locator('[data-cy=lw-tray-current] [data-cy=lw-series-thumb]').first().click();
-  await expect(length).toBeEnabled();
+  await expect(measure).toBeEnabled();
   await expect(pane(page).locator('[data-cy=lw-item-viewport]')).toHaveCount(0);
 });
 

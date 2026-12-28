@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { commandApplies } from './data/allowedCommands';
 import { activeProtocolId, chooseVolumeSeries, isVolumeProtocol, nothingHung, volumeRefusal, volumeSeries } from '../toolbar/volumeTools';
 
-/** Ribbon buttons that still make sense on an ECG, PDF, video or message. */
-const STILL_APPLY = new Set(['Layout', 'leniewer.export', 'TagBrowser']);
-/** Undo and redo change annotations in other viewports. */
-export const EDITS = new Set(['undo', 'redo']);
+/** Tools that still make sense on an ECG, PDF, video or message. Undo and redo change other viewports. */
+const STILL_APPLY = new Set(['leniewer.export', 'TagBrowser', 'leniewer.cornerText']);
 export const NOT_FOR_THIS_ITEM = 'Works on images only';
 
 export function isNonImageViewport(servicesManager: any, viewportId?: string): boolean {

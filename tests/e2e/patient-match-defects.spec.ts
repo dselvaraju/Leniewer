@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { pick, setLayout } from './dock';
 
 /**
  * Defects found in the tests of patient-match-and-order. Those of ae0f33f are
@@ -88,18 +89,13 @@ async function openWithLateStranger(page: Page, ...more: string[]) {
   };
 }
 
-const layout = async (page: Page, size: string) => {
-  await page.locator('[data-cy=Layout]').click();
-  await page.locator(`[data-cy=lw-grid-${size}]`).click();
-};
-
 test('major: a study found to be another patient’s does not come back with the layout', async ({ page }) => {
   test.skip(!petct || !pair, 'Set the fixture study UIDs');
   const retry = await openWithLateStranger(page);
-  await layout(page, '1x1');
+  await setLayout(page, '1x1');
   await expect.poll(() => hung(page)).toEqual([pair![0]]);
   await retry();
-  await layout(page, '1x2');
+  await setLayout(page, '1x2');
   await expect.poll(async () => (await hung(page)).length).toBe(2);
   expect(await hung(page)).not.toContain(petct);
 });
@@ -107,10 +103,10 @@ test('major: a study found to be another patient’s does not come back with the
 test('major: nor on leaving MPR of the current study', async ({ page }) => {
   test.skip(!petct || !pair, 'Set the fixture study UIDs');
   const retry = await openWithLateStranger(page);
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect.poll(() => hung(page), { timeout: 20_000 }).toEqual([pair![0], pair![0], pair![0]]);
   await retry();
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect.poll(async () => (await hung(page)).length, { timeout: 20_000 }).toBeLessThan(3);
   expect(await hung(page)).not.toContain(petct);
 });

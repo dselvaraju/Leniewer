@@ -1,7 +1,9 @@
 import React from 'react';
 import { useSystem, useToolbar } from '@ohif/core';
 import { Icon } from '../ui';
-import { SHORT_LABELS, SHORTCUTS } from '../toolbar/labels';
+import { keyOf, SHORT_LABELS } from '../toolbar/labels';
+import { DOCK_SECTION } from '../toolbar/toolbarButtons';
+import { windowPresets } from '../toolbar/presets';
 import { viewportMenuStore, ViewportMenuState } from './viewportMenuStore';
 
 /** What the right-click menu offers, in reading order. Ids are toolbar button ids. */
@@ -11,38 +13,30 @@ const SECTIONS: { label: string; items: string[] }[] = [
     label: 'Measure',
     items: ['Length', 'Bidirectional', 'Angle', 'EllipticalROI', 'Probe', 'ArrowAnnotate'],
   },
-  { label: 'Image', items: ['invert', 'flipHorizontal', 'rotate-right', 'Reset'] },
+  { label: 'Image', items: ['invert', 'flipHorizontal', 'rotate-right', 'Reset', 'leniewer.undo', 'leniewer.redo'] },
   { label: 'Views', items: ['leniewer.mpr', 'leniewer.3d', 'leniewer.mip', 'leniewer.fusion'] },
 ];
 
 type Entry =
   | { kind: 'tool'; id: string; label: string; icon: string; shortcut?: string; active: boolean; disabled: boolean; reason?: string }
-  | { kind: 'preset'; id: string; label: string; detail: string; index: number; modality: string };
+  | { kind: 'preset'; id: string; label: string; detail: string; index: number; apply: () => void };
 
 const MENU_W = 248;
-
-function usePresets(viewportId?: string) {
-  const { servicesManager } = useSystem();
-  const { customizationService, viewportGridService, displaySetService } = servicesManager.services;
-  if (!viewportId) return { modality: 'CT', list: [] };
-  const presets = customizationService.getCustomization('cornerstone.windowLevelPresets') ?? {};
-  const uid = viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0];
-  const modality = (uid && displaySetService.getDisplaySetByUID(uid)?.Modality) || 'CT';
-  return { modality, list: (presets[modality] ?? []).slice(0, 6) };
-}
 
 /**
  * Right-click tool menu on the image, like commercial viewers: the common
  * tools, W/L presets and view modes at the pointer, keyboard navigable.
  */
 export function ViewportMenu() {
-  const { servicesManager, commandsManager } = useSystem();
+  const { servicesManager, commandsManager, hotkeysManager } = useSystem() as any;
   const { toolbarService } = servicesManager.services;
-  const { onInteraction } = useToolbar({ buttonSection: 'leniewer.navigate' });
+  const { onInteraction } = useToolbar({ buttonSection: DOCK_SECTION });
   const [state, setState] = React.useState<ViewportMenuState>(viewportMenuStore.get());
   const [focus, setFocus] = React.useState(0);
   const ref = React.useRef<HTMLDivElement>(null);
-  const { modality, list: presets } = usePresets(state?.viewportId);
+  // The menu makes the pane under it the active one before it opens.
+  const { modality, list } = React.useMemo(() => windowPresets({ servicesManager, commandsManager }), [state, servicesManager, commandsManager]);
+  const presets = list.slice(0, 6);
 
   React.useEffect(() => viewportMenuStore.subscribe(s => (setState(s), setFocus(0))), []);
 
@@ -59,7 +53,7 @@ export function ViewportMenu() {
             id,
             label: SHORT_LABELS[id] ?? btn.label ?? id,
             icon: btn.icon,
-            shortcut: SHORTCUTS[id],
+            shortcut: keyOf(hotkeysManager, id),
             active: !!btn.isActive,
             disabled: !!btn.disabled,
             reason: btn.disabled ? btn.disabledText : undefined,
@@ -71,20 +65,13 @@ export function ViewportMenu() {
       ? [
           {
             label: `${modality} presets`,
-            items: presets.map((p, i) => ({
-              kind: 'preset' as const,
-              id: `preset-${p.id}`,
-              label: p.description,
-              detail: `W ${p.window} / L ${p.level}`,
-              index: i,
-              modality,
-            })),
+            items: presets.map((p, i) => ({ kind: 'preset' as const, id: p.id, label: p.name, detail: p.detail, index: i, apply: p.apply })),
           },
         ]
       : [];
     // Presets sit right after the basic tools: W/L is the most-used action.
     return [toolSections[0], ...presetSection, ...toolSections.slice(1)].filter(Boolean);
-  }, [state, presets, modality, toolbarService]);
+  }, [state, presets.length, modality, toolbarService, hotkeysManager]);
 
   const flat = entries.flatMap(s => s.items);
 
@@ -92,13 +79,13 @@ export function ViewportMenu() {
     (e: Entry) => {
       viewportMenuStore.close();
       if (e.kind === 'preset') {
-        commandsManager.run('setWindowLevelPreset', { presetName: e.modality, presetIndex: e.index });
+        e.apply();
         return;
       }
       if (e.disabled) return;
       onInteraction({ itemId: e.id, viewportId: state?.viewportId });
     },
-    [commandsManager, onInteraction, state]
+    [onInteraction, state]
   );
 
   // Close on outside click, Escape, scroll or resize; arrows and Enter navigate.

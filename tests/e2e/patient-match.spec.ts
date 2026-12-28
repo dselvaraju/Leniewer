@@ -1,4 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
+import { pick } from './dock';
 
 /**
  * Same patient, right order (docs/features/patient-match-and-order.md) in the
@@ -284,12 +285,12 @@ test('MPR of the pane with the prior shows the prior, with its tag', async ({ pa
   await drawn(page);
   await expect.poll(() => hung(page)).toEqual([ct, prior]);
   await page.locator('[data-cy=viewport-pane]').nth(1).click({ position: { x: 150, y: 250 } });
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-viewportid="mpr-axial"]')).toBeVisible({ timeout: 20_000 });
   expect(await hung(page)).toEqual([prior, prior, prior]);
   await expect(paneTags(page).first()).toHaveText('Prior');
   // And back to the comparison.
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect.poll(() => hung(page), { timeout: 20_000 }).toEqual([ct, prior]);
 });
 
@@ -322,7 +323,7 @@ test('a finding says which study it is on', async ({ page }) => {
   await section(page, 'newer').locator('[data-cy=lw-series-thumb]').first().click();
   await expect(paneTags(page).first()).toHaveText('Newer', { timeout: 15_000 });
   await page.locator('[data-cy=lw-rail-findings]').click();
-  await page.locator('[data-cy=Length]').click();
+  await pick(page, 'Length');
   const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.4, box.y + box.height * 0.5);
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);

@@ -20,11 +20,11 @@ import { LoadingCount, LoadingScreen } from './ui/ScanLine';
 import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
-import WindowLevelPresets from './toolbar/WindowLevelPresets';
 import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import FusionControl from './overlays/FusionControl';
 import { fusionPartner, TWO_PEOPLE_FUSION } from './toolbar/fusion';
+import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
 import { getKeyImageActions } from './keyImages/commands';
@@ -169,6 +169,8 @@ const leniewerCoreExtension = {
         'ui.loadingIndicatorTotalPercent': LoadingCount,
         // Viewport prompts (save findings, load overlays) in the Leniewer kit.
         'ui.notificationComponent': ViewportPrompt,
+        // Cine controls stand beside the image, not on it (layout/CineBar).
+        cinePlayer: CinePart,
         ...LENIEWER_PROMPT_MESSAGES,
       },
     },
@@ -202,7 +204,6 @@ const leniewerCoreExtension = {
   ],
 
   getToolbarModule: ({ servicesManager }) => [
-    { name: 'leniewer.wlPresets', defaultComponent: WindowLevelPresets },
     { name: 'leniewer.derivedBadge', defaultComponent: DerivedSeriesBadge },
     { name: 'leniewer.fusionControl', defaultComponent: FusionControl },
     {

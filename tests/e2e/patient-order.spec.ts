@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { isSamePatient } from '../../extensions/leniewer-core/src/worklist/patientMatch';
+import { pick } from './dock';
 
 /**
  * Which study is on screen, and what it is called (gate 4, third round, of
@@ -59,7 +60,7 @@ test('defect 4: MPR shows the series in the active pane', async ({ page }) => {
   await page.waitForTimeout(2_000);
   const wanted = (await hung(page))[0].series;
   await page.locator('[data-cy=viewport-pane]').first().click({ position: { x: 150, y: 250 } });
-  await page.locator('[data-cy="leniewer.mpr"]').click();
+  await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-viewportid="mpr-axial"]')).toBeVisible({ timeout: 15_000 });
   expect((await hung(page)).map(h => h.series)).toEqual([wanted, wanted, wanted]);
 });

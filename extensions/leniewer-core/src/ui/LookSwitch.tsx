@@ -15,7 +15,7 @@ export function useLeniewerTheme(): ThemeName {
 }
 
 /** Tide or Studio: one press changes the look, and the workstation remembers it. */
-export function LookSwitch({ side, className }: { side?: 'top' | 'bottom'; className?: string }) {
+export function LookSwitch({ side, ...rest }: { side?: 'top' | 'bottom' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   const theme = useLeniewerTheme();
   const other: ThemeName = theme === 'tide' ? 'studio' : 'tide';
   return (
@@ -23,7 +23,7 @@ export function LookSwitch({ side, className }: { side?: 'top' | 'bottom'; class
       <Button
         size="icon"
         icon="look"
-        className={className}
+        {...rest}
         aria-label={`Change to ${THEME_LABELS[other].label}, ${THEME_LABELS[other].hint.toLowerCase()}`}
         data-cy="lw-room-light"
         onClick={() => setLeniewerTheme(other)}

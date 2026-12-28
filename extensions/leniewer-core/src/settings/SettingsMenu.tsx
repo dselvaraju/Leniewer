@@ -28,7 +28,7 @@ export function useOpenSettings() {
   return openSettings;
 }
 
-/** The Settings window itself; mounted once by the header menu. */
+/** The Settings window itself; mounted once, by the menu. */
 function SettingsHost() {
   const tab = useSyncExternalStore(settingsStore.subscribe, settingsStore.get);
   return (
@@ -44,17 +44,17 @@ function SettingsHost() {
   );
 }
 
-/** Header gear: Settings, Keyboard shortcuts, About. */
-export function SettingsMenu() {
+/** Settings, Keyboard shortcuts and About. */
+export function SettingsMenu({ side, ...rest }: { side?: 'top' | 'bottom' } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <>
       <Menu>
-        <Tip content="Settings">
+        <Tip content="Settings, shortcuts, about" side={side}>
           <MenuTrigger asChild>
-            <Button size="icon" icon="settings" aria-label="Settings" data-cy="leniewer-settings-menu" />
+            <Button size="icon" icon="options" aria-label="Settings, shortcuts, about" data-cy="leniewer-settings-menu" {...rest} />
           </MenuTrigger>
         </Tip>
-        <MenuContent align="end">
+        <MenuContent align="end" side={side}>
           <MenuItem icon="settings" data-cy="open-settings" onSelect={() => openSettings('general')}>
             Settings…
           </MenuItem>

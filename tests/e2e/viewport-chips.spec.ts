@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pick } from './dock';
 
 const petct = process.env.LENIEWER_PETCT_STUDY;
 
@@ -13,7 +14,7 @@ test.describe('Leniewer viewport chips', () => {
     // No engine corner controls anywhere.
     await expect(page.locator('[data-cy^=ModalityLoadBadge]')).toHaveCount(0);
 
-    await page.locator('[data-cy="leniewer.fusion"]').click();
+    await pick(page, 'leniewer.fusion');
     const chip = page.locator('[data-cy^=lw-fusion-]').first();
     await expect(chip).toContainText('PT', { timeout: 30_000 });
     await chip.click();

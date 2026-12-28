@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pick, setLayout } from './dock';
 
 /**
  * Darkroom reading shell: series tray, inspector, layout picker and command
@@ -63,7 +64,7 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
   const inspector = page.locator('[data-cy=lw-inspector]');
   await expect(inspector.locator('[data-cy=lw-findings-empty]')).toBeVisible();
 
-  await page.locator('[data-cy=Length]').click();
+  await pick(page, 'Length');
   const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.5);
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
@@ -89,11 +90,10 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
 
 test('layout picker and command palette', async ({ page }) => {
   await open(page);
-  await page.locator('[data-cy=Layout]').click();
   // 1 × 3: three viewport panes, filled or empty depending on the series available.
-  await page.locator('[data-cy=lw-grid-1x3]').click();
+  await setLayout(page, '1x3');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(3, { timeout: 15_000 });
-  await page.locator('[data-cy=Layout]').click();
+  await page.locator('[data-cy=lw-dock-compare]').click();
   await page.locator('[data-cy=lw-layout-1x1]').click();
   await expect(page.locator('[data-viewportid]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -104,7 +104,8 @@ test('layout picker and command palette', async ({ page }) => {
   await expect(palette.locator('[data-cy=lw-command]').first()).toContainText('Ellipse');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
-  await expect(page.locator('[data-cy=EllipticalROI]')).toHaveAttribute('data-active', 'true');
+  await expect(page.locator('[data-cy=lw-dock-region]')).toContainText('Ellipse');
+  await expect(page.locator('[data-cy=lw-dock-region]')).toHaveAttribute('data-active', 'true');
 
   // Settings opens from the palette too.
   await page.keyboard.press('Control+k');

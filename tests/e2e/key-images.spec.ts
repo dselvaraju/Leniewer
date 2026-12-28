@@ -37,7 +37,7 @@ test('key images: K flags the current image, the panel lists it and jumps back',
   await expect(pane).toContainText(flaggedLabel, { timeout: 15_000 });
   await expect(badge).toBeVisible();
 
-  // The ribbon button unflags it
+  // The dock button unflags it
   await page.locator('[data-cy="leniewer.keyImage"]').click();
   await expect(badge).toHaveCount(0);
   await expect(panel).toContainText('Key images (0)');

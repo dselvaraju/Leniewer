@@ -52,7 +52,7 @@ test('mammography: 4-up back to back, then CC against the prior with a mirrored 
   // Next stage (.): CC current over CC prior
   await panes(page).nth(0).click({ position: { x: 20, y: 300 } });
   await page.keyboard.press('.');
-  await expect(panes(page).nth(2)).toContainText('18-Nov-2025');
+  await expect(panes(page).nth(2)).toContainText('18 Nov 2025');
   await expect(panes(page).nth(3)).toContainText('L CC');
   // The prior LCC is stored mirrored; it still hangs chest wall on the left
   await expect.poll(() => chestWallSide(page, 3)).toBe('left');
@@ -61,9 +61,9 @@ test('mammography: 4-up back to back, then CC against the prior with a mirrored 
 
 test('radiograph: frontal against the prior; frontal and lateral without one', async ({ page }) => {
   await open(page, [cr, crPrior], 2);
-  await expect(panes(page).nth(0)).toContainText('21-Nov-2026');
+  await expect(panes(page).nth(0)).toContainText('21 Nov 2026');
   await expect(panes(page).nth(0)).toContainText('Chest PA');
-  await expect(panes(page).nth(1)).toContainText('02-May-2026');
+  await expect(panes(page).nth(1)).toContainText('02 May 2026');
   await expect(panes(page).nth(1)).toContainText('Chest PA');
 
   await open(page, [cr], 2);

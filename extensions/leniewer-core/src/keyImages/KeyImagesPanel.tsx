@@ -54,7 +54,7 @@ export function KeyImagesPanel() {
       </div>
       {items.length === 0 ? (
         <p className="lw-set-hint">
-          Press <Kbd>K</Kbd> or use Key image in the ribbon to flag the image you are looking at.
+          Press <Kbd>K</Kbd> or use Key image in the dock to flag the image you are looking at.
         </p>
       ) : (
         <ul className="lw-keys-list">
