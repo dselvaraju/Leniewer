@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sliceError, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
+import { misfit, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
 
 const at = (zs: number[]) => zs.map(z => ({ ImageOrientationPatient: [1, 0, 0, 0, 1, 0], ImagePositionPatient: [0, 0, z] }));
 const even = (n: number, step: number) => Array.from({ length: n }, (_, i) => i * step);
@@ -22,6 +22,21 @@ test('a series whose spacing changes is uneven', () => {
 });
 
 test('without positions nothing is claimed', () => {
-  expect(sliceError([{}, {}, {}])).toBe(0);
-  expect(sliceError(at([0, 5]))).toBe(0);
+  expect(misfit([{}, {}, {}])).toEqual({ slices: 0, sideways: 0 });
+  expect(unevenSlices(at([0, 5]))).toBe(false);
+});
+
+test('a tilted gantry moves the slices sideways', () => {
+  const tilt = (20 * Math.PI) / 180;
+  const orientation = [1, 0, 0, 0, Math.cos(tilt), -Math.sin(tilt)];
+  expect(unevenSlices(even(30, 5).map(z => ({ ImageOrientationPatient: orientation, ImagePositionPatient: [0, 0, z] })))).toBe(true);
+  // An oblique stack that goes straight along its own normal is fine.
+  const n = [0, Math.sin(tilt), Math.cos(tilt)];
+  expect(unevenSlices(even(30, 5).map(d => ({ ImageOrientationPatient: orientation, ImagePositionPatient: n.map(v => v * d) })))).toBe(false);
+});
+
+test('a localizer in several directions is not called uneven', () => {
+  const list = at([0, 10, 20, 90]);
+  list[3].ImageOrientationPatient = [0, 1, 0, 0, 0, 1];
+  expect(unevenSlices(list)).toBe(false);
 });

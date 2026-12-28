@@ -1,3 +1,4 @@
+import { resetOverlayWindows } from '../overlays/petColours';
 import { useEffect, useState } from 'react';
 import { commandApplies } from './data/allowedCommands';
 import { activeProtocolId, chooseVolumeSeries, isVolumeProtocol, nothingHung, volumeRefusal, volumeSeries } from '../toolbar/volumeTools';
@@ -77,7 +78,9 @@ export function guardCommands({ servicesManager, commandsManager }: any) {
     }
     inside++;
     try {
-      return original.call(this, name, ...rest);
+      const result = original.call(this, name, ...rest);
+      if (name === 'resetViewport') resetOverlayWindows(cornerstoneViewportService.getCornerstoneViewport(options.viewportId ?? viewportGridService.getActiveViewportId()));
+      return result;
     } finally {
       inside--;
     }

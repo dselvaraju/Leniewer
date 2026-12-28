@@ -218,6 +218,10 @@ function LeniewerLayout({
         <div
           tabIndex={-1}
           data-region="panes"
+          // A press on an image gives it the keyboard, wherever that was before.
+          onPointerDownCapture={e => {
+            if (e.currentTarget !== document.activeElement && !(e.target as Element).closest('button, input, textarea, select, a, [role=slider]')) focusPanes();
+          }}
           className="lw-panes relative flex h-full min-w-0 flex-1 items-center justify-center overflow-hidden"
           onDragOverCapture={e => markDrop(e.target as Element)}
           onDragLeave={e => !e.currentTarget.contains(e.relatedTarget as Node) && markDrop(null)}

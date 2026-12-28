@@ -260,8 +260,10 @@ surface, real touch devices, a lost archive connection. The old build was compar
 - The blend shown is the blend painted (30, 60 and 90% measured within 5 points, also after MIP).
 - The lower corner names the window of each layer, the PET as "SUV 0 to 5". The top of the PET window can be moved
   in the fusion menu. Window drag and preset keys change the CT.
-- A CT, MR or PET with missing or uneven slices (any slice more than half a slice from an even grid) is read slice
-  by slice: fusion, planes and 3D are refused, with the reason, because the engine would draw findings out of place.
+- A CT, MR or PET with missing or uneven slices (any slice more than half a slice from an even grid), or with a tilted
+  gantry (more than 2 mm sideways from first to last), is read slice by slice: fusion, planes and 3D are refused, with
+  the reason, because the engine would draw findings out of place. Known limit: enhanced multiframe series are not checked.
+- PET preset keys give SUV 0 to 3, 4, 5, 7, 10 and 15.
 - For this the layer is sampled 2 mm deep instead of 0.1 mm. Slice counts and the CT are not affected.
 - Needs a radiologist: this map at 60% and full strength from 40% of the window as the starting values.
 - Tests: `tests/e2e/fusion-colours.spec.ts`. Code: `extensions/leniewer-core/src/overlays/petColours.ts`.
@@ -311,3 +313,35 @@ visitor that the colour is false. The second does not arise there: every public 
 **After this round (for the retest):** the first four rows are fixed, and the PET window has its own control in the fusion menu.
 `tests/e2e/fusion-defects.spec.ts` and `tests/unit/even-slices.spec.ts` hold the tests. The three minor rows stay open: MIP depth
 (20 mm to each side), Reset going to the middle slice, and fusion off and on after a Reset.
+
+## Retest of 0270c0c
+
+**Gate 4, 28 Dec 2026. Only what changed since f2b31b6. Decision: RETURN.** Two safety defects are open; both are small and well bounded.
+A failing test for each of the first four rows was written and is waiting to be added to `tests/e2e`.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| **Safety** | **A series with missing slices can still be built into a volume.** Open it by a link that asks for planes (`&hangingProtocolId=mpr`): three panes say "No matching series". Double-click its film: the axial plane is drawn, with no warning. Public chest CT with 10 of 109 slices left out: spacing 3.31 mm in place of 3, slices up to 18 mm from their place. Dropping or double-clicking such a film on planes already filled is refused | Hole in the new guard |
+| **Safety** | **PET alone: the presets SUV 3, 5, 7 (keys 2, 3, 4) and those above, in Find a tool, paint a black and white step.** The engine reads "W 0 L 5" as from 5 to 4. With key 3 on the public PET, SUV 5.6 is white and SUV 3.3 black, where a window of 0 to 5 is meant. In MPR too. The corner says "SUV 4 to 5". Space brings the picture back. Fused panes are not affected | Old (engine presets, not changed here) |
+| Should-fix | Reset does not give a fused PET its window back. Top at 20, Space or More > Reset: CT returns to W 400 L 40, PET stays "SUV 0 to 20" and faint, also after fusion off and on | New control |
+| Should-fix | A click on the image does not give it the keyboard. After a film was dragged to a pane, keys do nothing and Space opens that film again in the active pane (fusion gone, slice 1). After the fusion menu, Space opens that menu in place of Reset | Focus code not changed here |
+| Should-fix | The link to planes gives no reason, only "No matching series" | New for such series |
+| Minor | Film with missing slices on filled planes: the message is the engine's ("mismatch in the Hanging Protocol rules") and does not name the missing slices | Wording old |
+| Minor | In 4 x 4 panes window and zoom stand on one line without a divider: "SUV 0 to 5 134%" | Line layout old |
+| Minor | One slice missing exactly in the middle of a series is not noticed; the shift is just under half a slice (2.1 mm for the public PET) | By the chosen limit |
+
+**Fixed.** Reset with Space, More and the right-click menu keeps the CT grey: axial, MPR, MIP, two fused panes, public and synthetic; grey after
+fusion off. The named windows were right after drag, CT presets, PET window, Reset, fusion off and on, on PET alone and on PET without a weight
+(no "SUV" then), with no overlap at 1366 px down to 4 x 4 panes. CT, MR and PET with missing slices: MPR, 3D and fusion refused with a reason, stack
+reading works, also beside a prior. All 45 CT, MR and PET series in the archive, public and synthetic, pass the slice check.
+
+**Smoke test: passed.** Tide 1366 x 768 and Studio 1920 x 1080 (not the other pairings): worklist, CT, MR, mammogram, US, DX, current with prior.
+
+**Not tested:** real archives with gaps (slices were left out of the metadata answers), phones, other browsers, `test:perf`, the whole suite.
+
+**Public demo:** no open defect needs to stop it. The public stacks have no missing slices. The PET presets are one key away on the public PET/CT, but
+the corner states the narrow window and Space undoes it; fix them first if it costs little.
+
+**After this retest:** defects 1 to 5 are fixed, with tests in `fusion-retest.spec.ts`, `fusion-defects.spec.ts` (three gap sizes) and
+`even-slices.spec.ts`. The guard now also holds when the engine itself had refused the series, and for a tilted gantry. Still open, minor:
+the engine's wording when such a film is dropped on filled planes, and one slice missing exactly in the middle (just under half a slice).

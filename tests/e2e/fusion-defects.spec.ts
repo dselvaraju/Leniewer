@@ -32,12 +32,13 @@ test('safety: Reset on a fused pane leaves the CT grey', async ({ page }) => {
   expect(ct.ramp ?? null, 'no uptake ramp on the CT').toBeNull();
 });
 
-test('safety: PET slices missing from the archive never move the uptake without a word', async ({ page }) => {
-  // The hot spot is at z -117.5; slices well above it are left out.
+// The hot spot is at z -117.5; slices well above it are left out. With a wide gap the engine refuses a volume by itself.
+for (const [from, to] of [[-80, -50], [-100, -40], [-100, -10]])
+test(`safety: PET slices missing from the archive (z ${from} to ${to}) never move the uptake without a word`, async ({ page }) => {
   await page.route(/\/metadata/, async r => {
     const response = await r.fetch();
     const rows: any[] = await response.json();
-    await r.fulfill({ response, json: rows.filter(x => !(x['00080060']?.Value?.[0] === 'PT' && x['00200032'].Value[2] > -80 && x['00200032'].Value[2] < -50)) });
+    await r.fulfill({ response, json: rows.filter(x => !(x['00080060']?.Value?.[0] === 'PT' && x['00200032'].Value[2] > from && x['00200032'].Value[2] < to)) });
   });
   await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
   await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, { timeout: 60_000 });

@@ -2,6 +2,14 @@ import { presetKeyOf } from './labels';
 
 export type Preset = { id: string; name: string; detail: string; key: string; apply: () => void };
 
+/** PET windows from 0 up. Width and level are those DICOM gives for "from 0 to top". */
+export const PET_PRESETS = [3, 4, 5, 7, 10, 15].map(top => ({
+  id: `pt-suv-${top}`,
+  description: `SUV 0 to ${top}`,
+  window: String(top + 1),
+  level: String((top + 1) / 2),
+}));
+
 /** Window presets for the picture in the active pane, each with the key that applies it, if there is one. */
 export function windowPresets({ servicesManager, commandsManager, hotkeysManager }: any): { modality: string; list: Preset[] } {
   const { customizationService, viewportGridService, displaySetService } = servicesManager.services;

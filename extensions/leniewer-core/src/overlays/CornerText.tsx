@@ -34,7 +34,7 @@ function partsOf(p: any, kind: string | undefined, zoom?: number) {
     if (name === 'key') return <KeyImageBadge key="key" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
     if (name === 'fused') return <FusionBadge key="fused" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
     if (name === 'mini') {
-      const line = [text.wl[1], zoom && `${zoom}%`, total && `${(p.imageSliceData?.imageIndex ?? 0) + 1}/${total}`].filter(Boolean).join(' ');
+      const line = [text.wl[1], zoom && `${zoom}%`, total && `${(p.imageSliceData?.imageIndex ?? 0) + 1}/${total}`].filter(Boolean).join(/^W/.test(text.wl[1]) ? ' ' : ' · ');
       return line ? <span key="mini" data-part="mini">{line}</span> : null;
     }
     if (name === 'chips') {

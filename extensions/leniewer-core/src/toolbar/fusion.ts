@@ -3,7 +3,7 @@ import { nameTwoPeople, seriesRecord } from '../worklist/patientMatch';
 
 export const TWO_PEOPLE_FUSION = 'These series name different patients, so they are not fused.';
 
-export const UNEVEN_FUSION = 'PET slices are missing or unevenly spaced, so uptake would be drawn in the wrong place. Read the PET beside the CT.';
+export const UNEVEN_FUSION = 'PET slices are missing, uneven or tilted, so uptake would be drawn in the wrong place. Read the PET beside the CT.';
 
 const frameOf = (ds: any) => ds?.instances?.[0]?.FrameOfReferenceUID ?? ds?.FrameOfReferenceUID;
 const personOf = (ds: any) => seriesRecord(DicomMetadataStore.getStudy(ds.StudyInstanceUID), ds.SeriesInstanceUID);
@@ -19,7 +19,7 @@ export function fusionPartner(displaySetService: any, base: any): { pet?: any; r
     const other = personOf(ds);
     return !person || !other || !nameTwoPeople(person, other);
   });
-  const pet = same.find((ds: any) => !ds.unevenSlices);
+  const pet = same.find((ds: any) => ds.isReconstructable && !ds.unevenSlices);
   if (pet || !pets.length) return { pet };
   return { refused: same.length ? UNEVEN_FUSION : TWO_PEOPLE_FUSION };
 }

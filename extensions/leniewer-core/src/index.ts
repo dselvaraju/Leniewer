@@ -24,6 +24,7 @@ import { installPaneState } from './overlays/paneState';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
 import { fusionPartner } from './toolbar/fusion';
+import { PET_PRESETS } from './toolbar/presets';
 import { markUnevenSeries } from './toolbar/evenSlices';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
@@ -83,7 +84,7 @@ const leniewerCoreExtension = {
     const dataSource = extensionManager.getActiveDataSource?.()?.[0];
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
-    keepGridTargets(services.viewportGridService);
+    keepGridTargets(services);
     // Before the study is arranged: a series with missing slices is never built into a volume.
     stopMarkingUneven?.();
     stopMarkingUneven = markUnevenSeries(services.displaySetService);
@@ -187,6 +188,8 @@ const leniewerCoreExtension = {
         'ui.notificationComponent': ViewportPrompt,
         // Cine controls stand beside the image, not on it (layout/CineBar).
         cinePlayer: CinePart,
+        // The engine's PET entries ("W 0 L 5") paint a black and white step at SUV 5.
+        'cornerstone.windowLevelPresets': { PT: { $set: PET_PRESETS } },
         ...LENIEWER_PROMPT_MESSAGES,
       },
     },

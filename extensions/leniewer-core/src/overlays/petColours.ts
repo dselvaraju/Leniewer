@@ -95,6 +95,17 @@ export function setOverlayTop(vp: any, volumeId: string, upper: number) {
   setOverlayColours(vp, volumeId);
 }
 
+/** Gives every fused layer of a pane the window it opened with, as Reset does for the CT. */
+export function resetOverlayWindows(vp: any) {
+  for (const { referencedId, uid } of (vp?.getActors?.() ?? []).slice(1)) {
+    const volumeId = String(referencedId ?? uid);
+    const opened = layers.get(keyOf(vp, volumeId))?.opened;
+    if (!opened) continue;
+    setLayer(vp, volumeId, { voiRange: opened });
+    setOverlayColours(vp, volumeId);
+  }
+}
+
 /** Paints a fused layer; what is left out stays as it is. */
 export function setOverlayColours(vp: any, volumeId: string, next: Partial<OverlayColours> = {}) {
   const { name, opacity } = { ...overlayColours(vp, volumeId), ...next };

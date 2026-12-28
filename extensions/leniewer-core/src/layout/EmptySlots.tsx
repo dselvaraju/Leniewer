@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { currentStudyUid, matchOf, onGridChanged, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
 import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
+import { isVolumeProtocol, UNEVEN_VOLUME } from '../toolbar/volumeTools';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
 /**
@@ -16,8 +17,10 @@ export function currentSlotLabel(selectorId: string | undefined, currentOpen: bo
   if (/prior(DisplaySetId)?$/i.test(selectorId ?? '')) return undefined;
   if (!currentOpen) return 'Current study not loaded';
   const m = selectorId?.match(VIEW);
-  return m?.[2] ? `No ${m[1]} ${m[2]}` : 'No matching series';
+  return m?.[2] ? `No ${m[1]} ${m[2]}` : NOT_MATCHED;
 }
+
+const NOT_MATCHED = 'No matching series';
 
 /** "R CC" for a mammogram slot. */
 const viewOf = (selectorId?: string) => {
@@ -74,8 +77,12 @@ export function EmptySlots({ servicesManager }) {
   const listed = archive.studies
     .filter(o => !openUids.includes(o.studyInstanceUid))
     .flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
+  // Planes asked for by a link, of a study that can't be a volume: say why they stay empty.
+  const { protocolId } = hangingProtocolService.getState();
+  const uneven = isVolumeProtocol(hangingProtocolService, protocolId) && displaySetService.getActiveDisplaySets().some((ds: any) => ds.unevenSlices);
+  const reason = (text: string) => (uneven && text === NOT_MATCHED ? UNEVEN_VOLUME : text);
   const label = (id?: string) =>
-    currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded');
+    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (

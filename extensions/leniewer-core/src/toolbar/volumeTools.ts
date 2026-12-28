@@ -3,7 +3,7 @@ import { canDrawImages, noGraphics } from '../nonImage/graphics';
 /** MPR, 3D and the like build a volume. A single projection has none. */
 export const NO_VOLUME = 'Needs a CT, MR or other series of parallel slices. This series can’t be turned into a volume.';
 
-export const UNEVEN_VOLUME = 'Slices are missing or unevenly spaced, so planes and 3D would show findings in the wrong place. Read this series slice by slice.';
+export const UNEVEN_VOLUME = 'Slices are missing, uneven or tilted, so planes and 3D would show findings in the wrong place. Read this series slice by slice.';
 
 const activeDisplaySets = (servicesManager: any, viewportId?: string): any[] => {
   const { viewportGridService, displaySetService } = servicesManager.services;
@@ -61,17 +61,28 @@ export const nothingHung = (viewportGridService: any): boolean =>
 
 const WRAPPED = Symbol('leniewer.keepGridTargets');
 
+/** A pane set up for a plane or a volume may be empty, and would build one from whatever is put in it. */
+const drawsVolume = (viewport: any) => /^(volume|orthographic)/.test(viewport?.viewportOptions?.viewportType ?? '');
+
 /**
  * With no active viewport a series is sent to a viewport without a name, on
  * which the engine stops for good and the page goes blank. Send it to the
  * first viewport there is.
+ * A series with missing slices is kept out of panes that would build a volume.
  */
-export function keepGridTargets(viewportGridService: any) {
+export function keepGridTargets({ viewportGridService, displaySetService, uiNotificationService }: any) {
   const original = viewportGridService.setDisplaySetsForViewports;
   if (!original || original[WRAPPED]) return;
   const wrapped = function (this: unknown, updates: any[], ...rest: unknown[]) {
-    const first = [...(viewportGridService.getState().viewports?.keys() ?? [])][0];
-    const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).filter(u => u.viewportId);
+    const { viewports } = viewportGridService.getState();
+    const first = [...(viewports?.keys() ?? [])][0];
+    const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).filter(u => {
+      if (!u.viewportId) return false;
+      const uneven = (u.displaySetInstanceUIDs ?? []).some((uid: string) => displaySetService.getDisplaySetByUID(uid)?.unevenSlices);
+      const refused = uneven && drawsVolume(u.viewportOptions?.viewportType ? u : viewports?.get(u.viewportId));
+      if (refused) uiNotificationService?.show({ title: 'Volume view', message: UNEVEN_VOLUME, type: 'warning', duration: 8000 });
+      return !refused;
+    });
     return usable.length ? original.call(this, usable, ...rest) : Promise.resolve();
   };
   wrapped[WRAPPED] = true;
