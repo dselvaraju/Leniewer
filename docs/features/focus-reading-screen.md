@@ -668,3 +668,28 @@ Gate 4 passed it. Gate 5 returned it: planes left while they load were still dra
 - `rendering/replacedPanes.ts` now covers planes, MIP, 3D and fusion as well as panes of images: a replaced viewport draws nothing, sets no window, zoom or place, and what waits for it goes no further. The window it would announce for the pane is held back too.
 - Tests: `late-series.spec.ts`: PET planes that come late, then the CT of the same study, of the prior and of another patient. All three failed on baf931e. They compare what is drawn, the window and the ID with the same steps without a wait.
 - **Open, should-fix:** files without a stored window take the window of the series opened before; an own zoom or window is lost when a series is left while it still loads.
+
+## Retest of cecf269
+
+**Gate 4, 28 Dec 2026. Only what changed since baf931e. Decision: PASS.** No defect found in this change. Synthetic studies, 1440 x 900, archive answers held back 2.2 s, series opened by double click and tools from the dock. Each run was compared with the same steps without a wait: the pixels, the actor drawn, ID, window and number.
+
+**Checked, no fault**
+- PET planes left while loading for the CT, for the CT of another patient, and CT planes left for the PET; MIP left for the CT and for another patient; fusion left for the PET, its planes, another patient, and back to the CT. Every pane draws only its own series, with its own ID and window.
+- Planes switched off while loading; 1x2 and window resize while loading; leaving to the worklist and opening another patient.
+- Live panes: window by drag on CT planes (W 400 L 40 to W 560 L 120) and PET planes (SUV 0 to 4.8), other planes and text following; zoom, pan, scroll, a dragged crosshair line, MIP 20 mm on and off, Reset. On fusion the drag moves the CT's window and the text says so; the PET keeps SUV 0 to 5. Segmentation is drawn on the stack and in axial planes.
+
+**Existing, outside this change** (the same with the volume part of the fix taken out in the page)
+
+| Severity | Defect |
+| --- | --- |
+| Should-fix | PET planes, then the CT, then the PET again, each while loading: the planes stop at "Loading PT: 75 of 80 images still to come", also 9 s after the archive is quick again, and open on image 1 instead of 41. Name, number and the notice are right. Planes off and on again loads them all |
+
+**Not fully tested:** 3D. Its slow half was only looked at in one picture (another patient's CT after PET in 3D: right ID, still loading); the comparison ran out of time on software drawing. 3D to planes was not tested. Resize, layout, and the planes and MIP left for the CT were compared while images were still coming, so pixels differed where slices were missing; only planes to CT was repeated until complete, and was then identical. After the worklist another patient was opened, not the same study. The PET's own window by drag on fusion, real samples, other widths, themes, phones and `test:perf` were not tested. No failing test was added for the stall.
+
+**Public demo:** no open defect should stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files.
+
+### After the retest and safety review of cecf269 (builder)
+Gate 4 passed it. Gate 5 found no fault in it, but returned it for an older one of the same kind: a segmentation that loads slowly took its pane back from the series opened next, even another patient's.
+- `rendering/replacedPanes.ts`, `guardPaneData`: a series made ready late is opened only while the pane is still meant to show it (its own series, and the one a segmentation is drawn on). A segmentation waited for is never drawn on a pane replaced meanwhile.
+- Tests: `late-series.spec.ts` with a new synthetic study (`generate_seg.py`: a CT, a segmentation, contours). The SEG case failed on cecf269; contours did not have the fault.
+- **Open, should-fix:** planes of one series, another series, then the same planes again, each left while loading: some slices never come, and the pane says how many are missing. Switching planes off and on loads them.

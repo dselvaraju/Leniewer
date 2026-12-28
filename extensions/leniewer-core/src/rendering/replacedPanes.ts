@@ -1,4 +1,4 @@
-import { BaseVolumeViewport, Enums, getEnabledElement, StackViewport } from '@cornerstonejs/core';
+import { BaseVolumeViewport, Enums, getEnabledElement, StackViewport, VolumeViewport } from '@cornerstonejs/core';
 
 let installed = false;
 
@@ -9,6 +9,7 @@ const never = () => new Promise<never>(() => undefined);
 function endWhenReplaced(proto: any, name: string) {
   const original = proto[name];
   proto[name] = async function (this: any, ...args: unknown[]) {
+    if (this.isDisabled) return never();
     try {
       const result = await original.apply(this, args);
       return this.isDisabled ? never() : result;
@@ -42,8 +43,10 @@ export function installReplacedPanes(): void {
   skipWhenReplaced(stack, 'successCallback');
 
   const volume = BaseVolumeViewport.prototype;
-  endWhenReplaced(volume, 'setVolumes');
-  endWhenReplaced(volume, 'addVolumes');
+  for (const proto of [volume, VolumeViewport.prototype]) {
+    endWhenReplaced(proto, 'setVolumes');
+    endWhenReplaced(proto, 'addVolumes');
+  }
   // The steps in them that reach the picture.
   skipWhenReplaced(volume, '_setVolumeActors');
   skipWhenReplaced(volume, 'addActors');
@@ -64,4 +67,47 @@ export function installReplacedPanes(): void {
     },
     true
   );
+}
+
+const guarded = new WeakSet<object>();
+/** As long as the engine itself waits for a segmentation. */
+const OVERLAY_MS = 120_000;
+
+/** Whether this is what the pane was last given: its series, and those its overlays are drawn on. */
+export function isForPane(services: any, viewportId: string, viewportData: any): boolean {
+  const { viewportGridService, displaySetService } = services;
+  if (!viewportGridService.getState().viewports.has(viewportId)) return true;
+  const given: string[] = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
+  const data = [viewportData?.data].flat().map((d: any) => d?.displaySetInstanceUID).filter(Boolean);
+  if (!given.length || !data.length) return true;
+  const allowed = new Set(given.flatMap(uid => [uid, displaySetService.getDisplaySetByUID(uid)?.referencedDisplaySetInstanceUID]));
+  return given.every(uid => data.includes(uid)) && data.every(uid => allowed.has(uid));
+}
+
+/**
+ * A series can take long to be made ready, a segmentation above all. When the
+ * reader opened another one in the pane meanwhile, the late one is not opened.
+ */
+export function guardPaneData(services: any): void {
+  const service = services.cornerstoneViewportService;
+  if (guarded.has(service)) return;
+  guarded.add(service);
+
+  for (const name of ['setViewportData', 'updateViewport']) {
+    const original = service[name].bind(service);
+    service[name] = (viewportId: string, viewportData: any, ...rest: unknown[]) =>
+      isForPane(services, viewportId, viewportData) ? original(viewportId, viewportData, ...rest) : undefined;
+  }
+
+  const addOverlay = service.addOverlayRepresentationForDisplaySet.bind(service);
+  service.addOverlayRepresentationForDisplaySet = async (displaySet: any, viewport: any) => {
+    if (displaySet.loadingPromise) {
+      // A failed load is told by the engine's own wait below.
+      const loaded = Promise.resolve(displaySet.loadingPromise).catch(() => undefined);
+      await Promise.race([loaded, new Promise(resolve => setTimeout(resolve, OVERLAY_MS))]);
+    }
+    if (viewport.isDisabled) return never();
+    const result = await addOverlay(displaySet, viewport);
+    return viewport.isDisabled ? never() : result;
+  };
 }

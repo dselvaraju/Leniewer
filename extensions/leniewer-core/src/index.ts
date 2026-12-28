@@ -1,7 +1,7 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
-import { installReplacedPanes } from './rendering/replacedPanes';
+import { guardPaneData, installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { cache, Enums as csEnums } from '@cornerstonejs/core';
 import { id } from './id';
@@ -88,6 +88,7 @@ const leniewerCoreExtension = {
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
     keepGridTargets(services);
+    guardPaneData(services);
     installKeepPlace(services.cornerstoneViewportService);
     // Before the study is arranged: a series with missing slices is never built into a volume.
     stopMarkingUneven?.();

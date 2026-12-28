@@ -187,3 +187,39 @@ for (const [whose, study] of Object.entries(others))
     expect([late.window, late.who]).toEqual([quiet.window, quiet.who]);
     expect(farApart(late.picture, quiet.picture)).toBeLessThan(8);
   });
+
+const seg = process.env.LENIEWER_SEG_STUDY;
+for (const kind of ['SEG', 'RTSTRUCT'])
+  test(`safety: a ${kind} that comes late does not take its pane back from another patient`, async ({ page }) => {
+    test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+    const patient = others['another patient']!;
+    await page.goto(`/reading?StudyInstanceUIDs=${seg},${patient}`);
+    await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+    await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+    await page.waitForTimeout(1500);
+    const series = await page.evaluate(m => (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === m).SeriesInstanceUID, kind);
+    let slow = 3000;
+    await page.route(u => u.href.includes(series), async r => {
+      await new Promise(f => setTimeout(f, slow));
+      await r.continue().catch(() => undefined);
+    });
+    const state = () => page.evaluate(() => {
+      const { viewportGridService: g, displaySetService: d, segmentationService: s } = (window as any).services;
+      const id = g.getActiveViewportId();
+      const given = d.getDisplaySetByUID(g.getDisplaySetsUIDsForViewport(id)[0]);
+      const image = (window as any).cornerstone.getEnabledElements()[0]?.viewport.getCurrentImageId?.() ?? '';
+      return { given: given.StudyInstanceUID, drawn: /studies\/([^/]+)/.exec(image)?.[1], overlays: s.getSegmentationRepresentations(id).length };
+    });
+    const films = page.locator('.lw-film');
+    const late = films.filter({ hasText: kind === 'SEG' ? 'Ball segmentation' : 'Ball contours' });
+    await late.dblclick();
+    await page.waitForTimeout(700);
+    await films.last().dblclick();
+    await expect.poll(state).toEqual({ given: patient, drawn: patient, overlays: 0 });
+    await page.waitForTimeout(6000);
+    expect(await state()).toEqual({ given: patient, drawn: patient, overlays: 0 });
+    // Opened and waited for, it is shown on its own CT.
+    slow = 0;
+    await late.dblclick();
+    await expect.poll(state, { timeout: 15_000 }).toEqual({ given: seg, drawn: seg, overlays: 1 });
+  });
