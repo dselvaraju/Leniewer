@@ -7,6 +7,8 @@
   against the synthetic fixtures (see README).
 - Never commit real patient data. Use `tests/fixtures/generate_ct.py`, or the public de-identified
   samples in `samples/manifest.json` (fetched at runtime, never committed; see `samples/README.md`).
+- Features go through the five roles in `.claude/agents/`, in the order set out in
+  `docs/PROCESS.md`. Whoever builds a feature never tests or approves it.
 
 ## Product rule: Leniewer must never look like OHIF
 
