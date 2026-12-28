@@ -17,6 +17,7 @@ export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 /** What a pane shows is planes through a volume, a volume seen from outside, or images as they came. */
 function kindOf(p: any): string | undefined {
   const { orientation, viewportType } = p.servicesManager.services.cornerstoneViewportService.getViewportInfo(p.viewportId)?.viewportOptions ?? {};
+  if (viewportType === 'stack') return undefined;
   return viewportType === 'volume3d' ? '3D' : planeOf(orientation);
 }
 

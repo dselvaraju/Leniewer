@@ -25,19 +25,26 @@ for (const kind of ['two images at each position', 'one image at another angle']
   });
 }
 
-/** The CT as one enhanced image, with or without its frames 41 to 60. */
-async function asOneImage(page: Page, gap: boolean) {
+type Frames = (all: any[]) => any[];
+const withGap: Frames = all => [...all.slice(0, 40), ...all.slice(60)];
+const twice: Frames = all => all.flatMap(x => [x, x]);
+const turned = (indexes: (i: number) => number): Frames => all =>
+  all.map((x, i) => ({ ...x, '00200037': { vr: 'DS', Value: [[1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [1, 0, 0, 0, 0, -1]][indexes(i)] } }));
+
+/** The CT as one enhanced image of these frames, its geometry with the frames only, as in real files. */
+async function asOneImage(page: Page, frames: Frames) {
   const from = new Map<string, string[]>();
   const sq = (item: object) => ({ vr: 'SQ', Value: [item] });
   await page.route(/\/metadata/, async r => {
     const response = await r.fetch();
     const all: any[] = (await response.json()).sort((a: any, b: any) => z(a) - z(b));
-    const rows = gap ? [...all.slice(0, 40), ...all.slice(60)] : all;
+    const rows = frames(all);
     const image = structuredClone(rows[0]);
     image['00280008'] = { vr: 'IS', Value: [rows.length] };
     image['00080016'] = { vr: 'UI', Value: ['1.2.840.10008.5.1.4.1.1.2.1'] };
-    image['52009229'] = sq({ '00289110': sq({ '00280030': image['00280030'] }), '00209116': sq({ '00200037': image['00200037'] }) });
-    image['52009230'] = { vr: 'SQ', Value: rows.map(x => ({ '00209113': sq({ '00200032': x['00200032'] }) })) };
+    image['52009229'] = sq({ '00289110': sq({ '00280030': image['00280030'], '00180050': image['00180050'] }) });
+    image['52009230'] = { vr: 'SQ', Value: rows.map(x => ({ '00209113': sq({ '00200032': x['00200032'] }), '00209116': sq({ '00200037': x['00200037'] }) })) };
+    for (const tag of ['00200032', '00200037', '00280030', '00180050', '00201041']) delete image[tag];
     from.set(image['00080018'].Value[0], rows.map(x => x['00080018'].Value[0]));
     await r.fulfill({ response, json: [image] });
   });
@@ -49,18 +56,28 @@ async function asOneImage(page: Page, gap: boolean) {
   });
 }
 
-for (const gap of [false, true]) {
-  test(`safety: an enhanced image ${gap ? 'with missing frames is not' : 'with all its frames is'} built into a volume`, async ({ page }) => {
-    await asOneImage(page, gap);
+const enhanced: [string, Frames, string | undefined][] = [
+  ['all its frames', all => all, undefined],
+  ['missing frames', withGap, 'planes and 3D would show'],
+  ['two frames at each position', twice, 'can’t be turned into a volume'],
+  ['missing frames and two at each position', all => twice(withGap(all)), 'can’t be turned into a volume'],
+  ['one frame at another angle', turned(i => (i === 5 ? 1 : 0)), 'can’t be turned into a volume'],
+  ['missing frames and one at another angle', all => turned(i => (i === 5 ? 1 : 0))(withGap(all)), 'can’t be turned into a volume'],
+  ['frames in three directions', all => turned(i => i % 3)(all.slice(0, 9)), 'can’t be turned into a volume'],
+];
+for (const [name, frames, reason] of enhanced) {
+  test(`safety: an enhanced image with ${name} is ${reason ? 'not ' : ''}built into a volume`, async ({ page }) => {
+    await asOneImage(page, frames);
     await page.goto(`/reading?StudyInstanceUIDs=${ct}&hangingProtocolId=mpr`);
     const volumes = () => page.evaluate(() => ((window as any).cornerstone?.getEnabledElements() ?? []).filter((e: any) => e.viewport.type !== 'stack' && e.viewport.getActors().length).length);
-    if (gap) {
+    if (reason) {
       await page.locator('.lw-film').first().dblclick();
-      await expect(page.locator('body')).toContainText('planes and 3D would show');
+      await expect(page.locator('body')).toContainText(reason);
       await page.waitForTimeout(4000);
       expect(await volumes()).toBe(0);
     } else {
       await expect.poll(volumes, { timeout: 30_000 }).toBeGreaterThan(0);
+      expect(await page.evaluate(() => (window as any).cornerstone.cache.getVolumes()[0].spacing[2])).toBeCloseTo(2.5, 2);
     }
   });
 }
@@ -79,3 +96,26 @@ test('after planes, a pane of a layout the reader chose shows any film again', a
     .toBe('stack image');
   await expect(page.locator('body')).not.toContainText('can’t be turned into a volume');
 });
+
+for (const name of ['3D', 'planes'])
+  test(`safety: a film opened in an enlarged pane after ${name} carries no plane name and has the usual tools`, async ({ page }) => {
+    const { LENIEWER_MR_STUDY: mr, LENIEWER_CR_STUDY: cr } = process.env;
+    test.skip(!mr || !cr, 'Set LENIEWER_MR_STUDY and LENIEWER_CR_STUDY');
+    await page.goto(`/reading?StudyInstanceUIDs=${mr},${cr}`);
+    await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, { timeout: 60_000 });
+    if (name === '3D') await page.locator('[data-dock="3d"]').click();
+    else await pick(page, 'leniewer.mpr');
+    await expect(page.locator('[data-part=plane]').first()).toBeVisible({ timeout: 30_000 });
+    await setLayout(page, '2x2');
+    const pane = page.locator('[data-cy=viewport-pane]');
+    await expect(pane).toHaveCount(4);
+    await page.waitForTimeout(1500);
+    const box = (await pane.first().boundingBox())!;
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(pane).toHaveCount(1);
+    await page.locator('.lw-film', { hasText: 'Chest PA' }).first().dblclick();
+    await expect(pane).toContainText('Synthetic, Chest', { timeout: 20_000 });
+    await expect(page.locator('[data-part=plane]')).toHaveCount(0);
+    const group = await page.evaluate(() => { const s = (window as any).services; return s.toolGroupService.getToolGroupForViewport(s.viewportGridService.getActiveViewportId())?.id; });
+    expect(group).toBe('default');
+  });

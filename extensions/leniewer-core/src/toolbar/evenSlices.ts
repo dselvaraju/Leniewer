@@ -66,12 +66,41 @@ export function slicesOf(instances: any[] = []): any[] {
   });
 }
 
+/**
+ * The engine takes any enhanced multiframe image for a volume, whatever its
+ * frames are. Only frames that are all parallel, each at a place of its own,
+ * make one: not a localizer, nor several echoes, phases or time points.
+ */
+export function stackedFrames(instance: any): boolean {
+  const frames = slicesOf([instance]);
+  // The engine reads the position of the whole image first, so every frame would lie there.
+  if (frames[0] === instance || instance.ImagePositionPatient) return false;
+  const o = numbers(frames[0].ImageOrientationPatient, 6);
+  if (!o) return false;
+  const n = [o[1] * o[5] - o[2] * o[4], o[2] * o[3] - o[0] * o[5], o[0] * o[4] - o[1] * o[3]];
+  const zs: number[] = [];
+  for (const frame of frames) {
+    const p = numbers(frame.ImagePositionPatient, 3);
+    const own = numbers(frame.ImageOrientationPatient, 6);
+    if (!p || !own || own.some((v, i) => Math.abs(v - o[i]) > 0.01)) return false;
+    zs.push(p[0] * n[0] + p[1] * n[1] + p[2] * n[2]);
+  }
+  zs.sort((a, b) => a - b);
+  return zs.slice(1).every((z, i) => z - zs[i] > 0.01);
+}
+
+/** SPECT keeps its geometry elsewhere, and the engine does check that it is a reconstructed one. */
+const needsStackedFrames = (instance: any) => Number(instance?.NumberOfFrames) > 1 && instance.Modality !== 'NM';
+
 /** Marks each such series as it arrives, before anything is arranged on screen. */
 export function markUnevenSeries(displaySetService: any) {
   const mark = (sets: any[] = []) =>
     sets.forEach(ds => {
       // Also where the engine refused by itself, so that every way to a volume knows, and says why.
-      if (ds && !ds.isOverlayDisplaySet && unevenSlices(slicesOf(ds.instances ?? ds.images))) {
+      if (!ds || ds.isOverlayDisplaySet) return;
+      const instances: any[] = ds.instances ?? ds.images ?? [];
+      if (instances.some(i => needsStackedFrames(i) && !stackedFrames(i))) ds.isReconstructable = false;
+      if (unevenSlices(slicesOf(instances))) {
         ds.isReconstructable = false;
         ds.unevenSlices = true;
       }

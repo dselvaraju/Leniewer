@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { misfit, slicesOf, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
+import { misfit, slicesOf, stackedFrames, unevenSlices } from '../../extensions/leniewer-core/src/toolbar/evenSlices';
 
 const at = (zs: number[]) => zs.map(z => ({ ImageOrientationPatient: [1, 0, 0, 0, 1, 0], ImagePositionPatient: [0, 0, z] }));
 const even = (n: number, step: number) => Array.from({ length: n }, (_, i) => i * step);
@@ -55,4 +55,21 @@ test('the frames of an enhanced image are checked like slices', () => {
     expect(unevenSlices(slicesOf(enhanced([...zs.slice(0, 90), ...zs.slice(110)], many)))).toBe(true);
   }
   expect(slicesOf(at(zs))).toHaveLength(200);
+});
+
+test('only parallel frames, each at its own place, make a volume of an enhanced image', () => {
+  const image = (frames: any[], more = {}) => ({
+    NumberOfFrames: frames.length,
+    PerFrameFunctionalGroupsSequence: frames.map(f => ({ PlanePositionSequence: [{ ImagePositionPatient: f.ImagePositionPatient }], PlaneOrientationSequence: [{ ImageOrientationPatient: f.ImageOrientationPatient }] })),
+    ...more,
+  });
+  const stack = at(even(40, 2.5));
+  const turned = { ...stack[5], ImageOrientationPatient: [0, 1, 0, 0, 0, -1] };
+  expect(stackedFrames(image(stack))).toBe(true);
+  expect(stackedFrames(image(stack.flatMap(f => [f, f])))).toBe(false);
+  expect(stackedFrames(image([...stack, ...stack]))).toBe(false);
+  expect(stackedFrames(image([...stack.slice(0, 5), turned, ...stack.slice(6)]))).toBe(false);
+  expect(stackedFrames(image([...stack.slice(0, 5), {}, ...stack.slice(6)]))).toBe(false);
+  expect(stackedFrames(image(stack, { ImagePositionPatient: [0, 0, 0] }))).toBe(false);
+  expect(stackedFrames({ NumberOfFrames: 40 })).toBe(false);
 });

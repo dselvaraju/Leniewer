@@ -404,3 +404,29 @@ presets are off, with the reason, for a PET without SUV. Open: a study with an i
 - After planes, a pane of a layout the reader chose takes any film again (X-ray, ECG, PDF, a CT with missing slices). In planes and 3D as arranged, films that are not volumes are still refused. Test: `mixed-series.spec.ts`.
 - First image on GitHub's runner: the moving loading line made the browser redraw the whole screen while the first image was being drawn. Without a graphics card that is slow. The line now rests for 0.8 s before it moves, so a normal opening never draws it. Measured with the browser's own graphics drawing on (`CHROMIUM_FULL_AS_SHIPPED=1` here): 1157 ms against 1439 ms for main; before, 1990 against 1481.
 - Eight flows failed on that runner. Four used public scans that are not loaded there; they now use the synthetic ones. One read a width too early. Three compared the average brightness of the label, which changed by 6% on that runner and not here, probably from how its browser smooths letters (not confirmed). They now compare the background and the brightest letters, and still catch dimming (186 falls to 84 when the label is put under the dialog's shade).
+
+## Retest of ba10a01
+
+**Gate 4, 28 Dec 2026. Only what changed since 2722290. Decision: RETURN.** One open safety defect, first reachable in this commit.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **A film opened after planes or 3D can carry the wrong plane name.** MR, 3D, Compare 2 x 2, double-click the first pane to enlarge it, then double-click the film of an axial CT with missing slices: its axial slices open with "Coronal" at the top left. A chest X-ray also reads "Coronal". After Planes instead of 3D, both read "Axial". The name stays when 2 x 2 comes back. Expected: no plane name on a series shown as its images. Patient, series text, orientation letters and "Different patient" are right | New: with the refusal of 2722290 put back in this build, the X-ray is refused on the same steps |
+| Minor | In planes and 3D as arranged, double-clicking an X-ray or a CT with missing slices says only "Thumbnail Double Click: The selected display sets could not be added to the viewport", not the reason | Not checked against 2722290 |
+
+**Checked, no fault.**
+- After Planes then 1 x 1 or 1 x 2, and after 3D then 2 x 2, without enlarging a pane: X-ray, ultrasound, mammogram, ECG, PDF, CT with 4 of 30 slices missing, SEG and RT structures each open as their images, with the right name and patient tag. On that CT, after planes and 1 x 1: scroll, key 2 (W 1500 L -600) and a length (74.93 mm, as calculated from the screen points) are right.
+- No volume of the CT with missing slices was built by any route tried: arranged planes and 3D, chosen layouts, an enlarged pane, fusion then 1 x 2, Planes or 3D pressed again. Pressing Planes with it on 1 x 1 left planes for the MR series.
+- PET/CT fused stays fused on 1 x 2, and fuses again after other films.
+- Loading line, answers delayed 5 s: still for 0.8 s, then moves. With reduced motion: a full, still, dimmed line. "Opening study…" was on screen at 3.5 s with normal motion.
+- Edited tests: dimming the label by 10% still fails "neither dim" at 1366, 1024 and 900 px. It now compares the middle and brightest values, so dimming only part of a label could pass. The X-ray corner text test fails when the text is moved down over the image, but passes when it is moved 160 px sideways only. The slice-rail change only waits for the same width.
+
+**Not tested:** phones, other themes, `test:perf`, enhanced multiframe, the other edited tests with their defect put back. Missing slices were made by altering the metadata answers.
+
+**Public demo:** the safety defect need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", but fix it before any reading use.
+
+### After the retest and safety review of ba10a01 (builder)
+Gate 5 also returned ba10a01, for enhanced multiframe images the first check let through.
+- **Wrong plane name.** The grid keeps from the plane every option that is left out, so the film kept the name of the plane, and the tools of 3D. All of them are now given, and images shown as they came never carry a plane name. Test: `mixed-series.spec.ts`, after 3D and after planes.
+- **Enhanced multiframe images.** The engine takes any of them for a volume. Now only frames that are all parallel, each at a place of its own, make one. Refused with the reason: several frames at a position (echoes, Dixon, phases, time points), other angles, localizers, unreadable positions. Splitting such an image into its echoes or time points, so that each could be a volume, is for a later stage. Reconstructed SPECT keeps the engine's own check. Tests: seven kinds in `mixed-series.spec.ts` (the complete one must also have the right slice spacing), and `even-slices.spec.ts`.
+- **Open, minor:** in planes and 3D as arranged, the refusal of a double-clicked film does not give the reason in every case. The loading line rests as a short still bar.

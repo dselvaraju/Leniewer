@@ -66,6 +66,9 @@ const WRAPPED = Symbol('leniewer.keepGridTargets');
 /** A pane set up for a plane or a volume may be empty, and would build one from whatever is put in it. */
 const drawsVolume = (viewport: any) => /^(volume|orthographic)/.test(viewport?.viewportOptions?.viewportType ?? '');
 
+/** Every value is given: what is left out, the grid keeps from the plane (its name, and the tools of 3D). */
+const AS_IMAGES = { viewportType: 'stack', orientation: 'acquisition', toolGroupId: 'default', customViewportProps: {}, syncGroups: [], presentationIds: undefined };
+
 /**
  * With no active viewport a series is sent to a viewport without a name, on
  * which the engine stops for good and the page goes blank. Send it to the
@@ -89,7 +92,7 @@ export function keepGridTargets({ hangingProtocolService, viewportGridService, d
       if (!bad) return [u];
       // One series: shown as its images. Fused series need a volume.
       if (!arranged && u.displaySetInstanceUIDs.length === 1) {
-        return [{ ...u, viewportOptions: { ...pane?.viewportOptions, ...u.viewportOptions, viewportType: 'stack', orientation: undefined, presentationIds: undefined } }];
+        return [{ ...u, viewportOptions: { ...pane?.viewportOptions, ...u.viewportOptions, ...AS_IMAGES } }];
       }
       uiNotificationService?.show({ title: 'Volume view', message: bad.unevenSlices ? UNEVEN_VOLUME : NO_VOLUME, type: 'warning', duration: 8000 });
       return [];
