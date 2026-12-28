@@ -1,8 +1,9 @@
 import { expect, Page, test } from '@playwright/test';
 
 /**
- * Defects found in the tests of patient-match-and-order. Those of ae0f33f are
- * fixed; the last two were found at 2eac7e8 and fail until theirs is fixed.
+ * Defects found in the tests of patient-match-and-order. Those of ae0f33f and
+ * 2eac7e8 are fixed. The last two, minor and found at 6f7c3e1, are open: they
+ * are marked test.fail, so take that mark away with the fix.
  * The archive's answers are rewritten on the way, so no fixture is needed
  * beyond those of patient-match.spec.ts.
  */
@@ -190,4 +191,41 @@ test('safety: key images of two people are not stored together as Ann’s', asyn
   );
   const mixed = stored.filter(s => s.includes('One^Ann') && !s.includes('Two^Bob') && s.includes(pet));
   expect(mixed.length).toBe(0);
+});
+
+test('minor: the ID issuer named in the question is in what is saved', async ({ page }) => {
+  test.fail();
+  test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
+  const issuer = (v: string) => ({ ...ANN, '00100021': { vr: 'LO', Value: [v] } });
+  await rewrite(page, row => issuer(modality(row) === 'PT' ? 'South' : 'North'));
+  const stored = await keepStored(page);
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
+  await page.locator('[data-cy=report-btn]').click();
+  await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
+  await page.locator('[data-cy=leniewer-report-final]').click();
+  await expect(page.locator('[data-cy=lw-saving-as]')).toContainText('ID issuer North');
+  await page.locator('[data-cy=lw-saving-go]').click();
+  await expect.poll(() => stored.length).toBe(1);
+  expect(stored[0]).toContain('North');
+});
+
+test('minor: a report that is in the archive is not called a draft when a second person comes', async ({ page }) => {
+  test.fail();
+  test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
+  let second: object = ANN;
+  await rewrite(page, row => (modality(row) === 'PT' ? second : ANN));
+  await keepStored(page);
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
+  await page.locator('[data-cy=report-btn]').click();
+  await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
+  await page.locator('[data-cy=leniewer-report-final]').click();
+  await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
+  second = BOB;
+  await page.reload();
+  await expect(page.locator('[data-cy=lw-two-people]')).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-cy=report-btn]').click();
+  await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
+  await expect(page.locator('[data-cy=leniewer-report-panel]')).not.toContainText('The draft stays', { timeout: 3_000 });
 });
