@@ -25,7 +25,7 @@ import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
 import { fusionPartner } from './toolbar/fusion';
 import { PET_PRESETS } from './toolbar/presets';
-import { markUnevenSeries } from './toolbar/evenSlices';
+import { markSeries } from './toolbar/markSeries';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
@@ -87,7 +87,7 @@ const leniewerCoreExtension = {
     keepGridTargets(services);
     // Before the study is arranged: a series with missing slices is never built into a volume.
     stopMarkingUneven?.();
-    stopMarkingUneven = markUnevenSeries(services.displaySetService);
+    stopMarkingUneven = markSeries(services.displaySetService);
     stopStudyHanging?.();
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });

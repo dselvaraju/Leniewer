@@ -32,7 +32,7 @@ const turned = (indexes: (i: number) => number): Frames => all =>
   all.map((x, i) => ({ ...x, '00200037': { vr: 'DS', Value: [[1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [1, 0, 0, 0, 0, -1]][indexes(i)] } }));
 
 /** The CT as one enhanced image of these frames, its geometry with the frames only, as in real files. */
-async function asOneImage(page: Page, frames: Frames) {
+async function asOneImage(page: Page, frames: Frames, change?: (image: any, rows: any[]) => void) {
   const from = new Map<string, string[]>();
   const sq = (item: object) => ({ vr: 'SQ', Value: [item] });
   await page.route(/\/metadata/, async r => {
@@ -45,6 +45,7 @@ async function asOneImage(page: Page, frames: Frames) {
     image['52009229'] = sq({ '00289110': sq({ '00280030': image['00280030'], '00180050': image['00180050'] }) });
     image['52009230'] = { vr: 'SQ', Value: rows.map(x => ({ '00209113': sq({ '00200032': x['00200032'] }), '00209116': sq({ '00200037': x['00200037'] }) })) };
     for (const tag of ['00200032', '00200037', '00280030', '00180050', '00201041']) delete image[tag];
+    change?.(image, rows);
     from.set(image['00080018'].Value[0], rows.map(x => x['00080018'].Value[0]));
     await r.fulfill({ response, json: [image] });
   });
@@ -79,6 +80,39 @@ for (const [name, frames, reason] of enhanced) {
       await expect.poll(volumes, { timeout: 30_000 }).toBeGreaterThan(0);
       expect(await page.evaluate(() => (window as any).cornerstone.cache.getVolumes()[0].spacing[2])).toBeCloseTo(2.5, 2);
     }
+  });
+}
+
+/** The CT as reconstructed SPECT: one position for the image, and the slice of each frame. */
+const asSpect = (type: string) => (image: any, rows: any[]) => {
+  for (const tag of ['52009229', '52009230']) delete image[tag];
+  const places = [...new Set(rows.map(z))].sort((a, b) => a - b);
+  image['00080060'] = { vr: 'CS', Value: ['NM'] };
+  image['00080016'] = { vr: 'UI', Value: ['1.2.840.10008.5.1.4.1.1.20'] };
+  image['00080008'] = { vr: 'CS', Value: ['ORIGINAL', 'PRIMARY', type, 'EMISSION'] };
+  image['00280030'] = rows[0]['00280030'];
+  image['00180050'] = image['00180088'] = { vr: 'DS', Value: [2.5] };
+  image['00540080'] = { vr: 'US', Value: rows.map(r => places.indexOf(z(r)) + 1) };
+  image['00540022'] = { vr: 'SQ', Value: [{ '00200032': rows[0]['00200032'], '00200037': rows[0]['00200037'] }] };
+};
+for (const [type, frames, volume] of [
+  ['RECON TOMO', all => all.slice(0, 40), true],
+  ['RECON GATED TOMO', all => [...all.slice(0, 40), ...all.slice(0, 40)], false],
+] as [string, Frames, boolean][]) {
+  test(`safety: SPECT of type ${type} is ${volume ? '' : 'not '}built into a volume`, async ({ page }) => {
+    await asOneImage(page, frames, asSpect(type));
+    await page.goto(`/reading?StudyInstanceUIDs=${ct}&hangingProtocolId=mpr`);
+    const volumes = () => page.evaluate(() => (window as any).cornerstone?.cache.getVolumes().map((v: any) => [v.dimensions[2], Math.round(v.spacing[2] * 100) / 100, v.imageIds.length]) ?? []);
+    if (volume) return void (await expect.poll(volumes, { timeout: 30_000 }).toEqual([[40, 2.5, 40]]));
+    await page.locator('.lw-film').first().dblclick();
+    await expect(page.locator('body')).toContainText('can’t be turned into a volume');
+    await page.waitForTimeout(4000);
+    expect(await volumes()).toEqual([]);
+    // Read as images, it shares no space with other series: its place there would be false.
+    await page.goto(`/reading?StudyInstanceUIDs=${ct}`);
+    await expect
+      .poll(() => page.evaluate(() => { const [e] = (window as any).cornerstone?.getEnabledElements() ?? []; return e?.viewport.getCurrentImageId?.() ? e.viewport.getFrameOfReferenceUID() : ''; }), { timeout: 30_000 })
+      .toMatch(/unplaced$/);
   });
 }
 

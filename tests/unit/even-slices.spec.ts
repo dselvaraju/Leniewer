@@ -73,3 +73,17 @@ test('only parallel frames, each at its own place, make a volume of an enhanced 
   expect(stackedFrames(image(stack, { ImagePositionPatient: [0, 0, 0] }))).toBe(false);
   expect(stackedFrames({ NumberOfFrames: 40 })).toBe(false);
 });
+
+test('SPECT makes a volume only when its frames are the slices in order', () => {
+  const spect = (type: string, slices: number[] | undefined, more = {}) => ({ Modality: 'NM', NumberOfFrames: 40, ImageType: ['ORIGINAL', 'PRIMARY', type, 'EMISSION'], SpacingBetweenSlices: 2.5, SliceVector: slices, ...more });
+  const slices = even(40, 1).map(i => i + 1);
+  const gates = slices.map(i => ((i - 1) % 20) + 1);
+  expect(stackedFrames(spect('RECON TOMO', slices))).toBe(true);
+  expect(stackedFrames(spect('RECON TOMO', slices, { ImageType: 'ORIGINAL\\PRIMARY\\RECON TOMO\\EMISSION' }))).toBe(true);
+  expect(stackedFrames(spect('RECON GATED TOMO', gates))).toBe(false);
+  expect(stackedFrames(spect('RECON TOMO', gates))).toBe(false);
+  expect(stackedFrames(spect('RECON TOMO', [...slices].reverse()))).toBe(false);
+  expect(stackedFrames(spect('RECON TOMO', undefined))).toBe(false);
+  expect(stackedFrames(spect('RECON TOMO', slices, { SpacingBetweenSlices: undefined }))).toBe(false);
+  expect(stackedFrames(spect('TOMO', slices))).toBe(false);
+});

@@ -428,6 +428,32 @@ presets are off, with the reason, for a PET without SUV. Open: a study with an i
 ### After the retest and safety review of ba10a01 (builder)
 Gate 5 also returned ba10a01, for enhanced multiframe images the first check let through.
 - **Wrong plane name.** The grid keeps from the plane every option that is left out, so the film kept the name of the plane, and the tools of 3D. All of them are now given, and images shown as they came never carry a plane name. Test: `mixed-series.spec.ts`, after 3D and after planes.
-- **Enhanced multiframe images.** The engine takes any of them for a volume. Now only frames that are all parallel, each at a place of its own, make one. Refused with the reason: several frames at a position (echoes, Dixon, phases, time points), other angles, localizers, unreadable positions. Splitting such an image into its echoes or time points, so that each could be a volume, is for a later stage. Reconstructed SPECT keeps the engine's own check. Tests: seven kinds in `mixed-series.spec.ts` (the complete one must also have the right slice spacing), and `even-slices.spec.ts`.
+- **Enhanced multiframe images.** The engine takes any of them for a volume. Now only frames that are all parallel, each at a place of its own, make one. Refused with the reason: several frames at a position (echoes, Dixon, phases, time points), other angles, localizers, unreadable positions. Splitting such an image into its echoes or time points, so that each could be a volume, is for a later stage. Reconstructed SPECT kept the engine's own check here, which was not enough: see below. Tests: seven kinds in `mixed-series.spec.ts` (the complete one must also have the right slice spacing), and `even-slices.spec.ts`.
 - **Open, minor:** in planes and 3D as arranged, the refusal of a double-clicked film does not give the reason in every case. The loading line rests as a short still bar.
 - **First image, second cause.** The colour of a film faded as it was marked as shown, which redrew the screen while the first image was being drawn. It now fades only under the pointer. Here, with the browser's own graphics drawing on, the median went from 1046 ms to 716 ms, against 698 ms for main in the same run.
+
+## Retest of e22822c
+
+**Gate 4, 28 Dec 2026. Only what changed since ba10a01. Decision: RETURN.** One open safety defect, in the engine's own check, which this commit chose to keep.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **Gated SPECT is built into a false volume.** Open an NM multiframe image of type RECON GATED TOMO with 20 slices in 2 gates (40 frames), then press Planes. The second gate is stacked on top of the first: 40 slices of 2.5 mm, so 100 mm of body where there is 50 mm, with no warning. Expected: refused with the reason, as several frames at a position are for CT and MR | Not new: `evenSlices.ts` leaves NM to the engine, which accepts this type without looking at its gates |
+| Should-fix | **A film opened beside planes changes their window.** MR, 3D, Compare 2 x 2, click the Axial pane, double-click the chest X-ray: the MR Coronal pane goes from 0–1799 to 0–2999, the X-ray's window. Its corner text shows the new values. Dragging the window on the X-ray afterwards does not change it | Not checked against ba10a01 |
+
+**Checked, no fault.**
+- The wrong plane name is gone: after 3D enlarged, and after planes not enlarged, ECG, ultrasound, X-ray and a complete CT carry no plane name; nor does a CT with 20 of 200 slices missing, on all four routes. On the X-ray and complete CT, window, zoom, length (within 0.4 mm of the distance between its points) and Reset work, and the CT scrolls. On the CT with missing slices, scroll and window work.
+- Afterwards, 2 x 2, Planes and 3D have the right names and tools, the crosshair lines have the right colours, two MR series scroll together, and PET/CT fuses again, with no plane name.
+- Enhanced CT with frames shuffled or reversed: right size, 2.5 mm spacing. Reconstructed SPECT that is not gated still makes planes. Ultrasound clip and ordinary CT, MR and PET open as before.
+- Film strip: shown, active, hover, and hover on the active film.
+
+**Not tested:** 3D not enlarged and planes enlarged with ECG and ultrasound, length, zoom and Reset on the CT with missing slices, moving the crosshair (the test's drag did not catch it, nor on a clean start), video clips, public samples, real enhanced or NM files (made by altering the metadata answers), phones, other themes, `test:perf`.
+
+**Public demo:** need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", provided it has no gated SPECT. Fix it before any reading use.
+
+### After the retest and safety review of e22822c (builder)
+Both gates returned it for one defect: gated SPECT was still built into a false volume, since the engine lays its frames one after another.
+- **SPECT** makes a volume only when it is reconstructed, not gated, and its frames are slices 1, 2, 3 and so on, with a spacing. Anything else, also when that can't be told, is refused with the reason and read image by image.
+- **Its place beside other series.** The engine would also give those frames false places for reference lines and linked scrolling. Such an image now shares no space with other series, so neither works with it.
+- **Open, should-fix:** a film opened in a pane that was a plane gives its window once to the planes beside it. Their text shows the new window. The engine links the pane again while it is changing; two ways to stop that did not work.
+- Tests: `mixed-series.spec.ts` (plain and gated SPECT) and `even-slices.spec.ts`.

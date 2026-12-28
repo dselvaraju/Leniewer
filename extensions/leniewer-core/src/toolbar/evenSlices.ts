@@ -72,6 +72,7 @@ export function slicesOf(instances: any[] = []): any[] {
  * make one: not a localizer, nor several echoes, phases or time points.
  */
 export function stackedFrames(instance: any): boolean {
+  if (instance.Modality === 'NM') return stackedSpect(instance);
   const frames = slicesOf([instance]);
   // The engine reads the position of the whole image first, so every frame would lie there.
   if (frames[0] === instance || instance.ImagePositionPatient) return false;
@@ -89,23 +90,19 @@ export function stackedFrames(instance: any): boolean {
   return zs.slice(1).every((z, i) => z - zs[i] > 0.01);
 }
 
-/** SPECT keeps its geometry elsewhere, and the engine does check that it is a reconstructed one. */
-const needsStackedFrames = (instance: any) => Number(instance?.NumberOfFrames) > 1 && instance.Modality !== 'NM';
-
-/** Marks each such series as it arrives, before anything is arranged on screen. */
-export function markUnevenSeries(displaySetService: any) {
-  const mark = (sets: any[] = []) =>
-    sets.forEach(ds => {
-      // Also where the engine refused by itself, so that every way to a volume knows, and says why.
-      if (!ds || ds.isOverlayDisplaySet) return;
-      const instances: any[] = ds.instances ?? ds.images ?? [];
-      if (instances.some(i => needsStackedFrames(i) && !stackedFrames(i))) ds.isReconstructable = false;
-      if (unevenSlices(slicesOf(instances))) {
-        ds.isReconstructable = false;
-        ds.unevenSlices = true;
-      }
-    });
-  mark(displaySetService.getActiveDisplaySets());
-  const { unsubscribe } = displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, (evt: any) => mark(evt?.displaySetsAdded));
-  return unsubscribe;
+/**
+ * SPECT gives one position and the slice of each frame; the engine reads the
+ * position only and lays the frames one after another. That is right when they
+ * are slices 1, 2, 3 and so on, and wrong when gates or energies repeat them.
+ */
+function stackedSpect(instance: any): boolean {
+  const type = [instance.ImageType].flat().join('\\').split('\\')[2];
+  const slices = Array.from(instance.SliceVector ?? [], Number);
+  return (
+    type === 'RECON TOMO' &&
+    !instance.ImagePositionPatient &&
+    Number(instance.SpacingBetweenSlices) > 0 &&
+    slices.length === Number(instance.NumberOfFrames) &&
+    slices.every((slice, i) => slice === i + 1)
+  );
 }
