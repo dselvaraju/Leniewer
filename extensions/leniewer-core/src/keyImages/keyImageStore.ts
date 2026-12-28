@@ -1,3 +1,6 @@
+import { metaData } from '@cornerstonejs/core';
+import { frameOf, isLocal, pictureKey } from './frames';
+
 /**
  * Key images flagged by the reader, per study. Kept on this workstation
  * (localStorage) and saved to the archive as a DICOM Key Object Selection
@@ -46,13 +49,26 @@ function commit(next: KeyImage[]) {
   listeners.forEach(l => l());
 }
 
-const sameImage = (a: Pick<KeyImage, 'sopInstanceUid' | 'imageId'>, b: Pick<KeyImage, 'sopInstanceUid' | 'imageId'>) =>
-  a.imageId === b.imageId;
+type Picture = Pick<KeyImage, 'sopInstanceUid' | 'imageId' | 'frame'>;
+
+const keyOf = (k: Picture) => pictureKey(k.sopInstanceUid, k.frame ?? frameOf(k.imageId));
+const sameImage = (a: Picture, b: Picture) => keyOf(a) === keyOf(b);
+
+/** The picture an id of a file on this device stands for in this visit. */
+const localKey = (imageId: string) => pictureKey(metaData.get('instance', imageId)?.SOPInstanceUID, frameOf(imageId));
+
+function isFlagged(imageId?: string): boolean {
+  if (!imageId || !items.length) return false;
+  if (!isLocal(imageId)) return items.some(k => k.imageId === imageId);
+  const key = localKey(imageId);
+  return items.some(k => keyOf(k) === key);
+}
 
 export const keyImageStore = {
   list: (studyUids?: string[]) =>
     studyUids ? items.filter(k => studyUids.includes(k.studyInstanceUid)) : items,
-  has: (imageId?: string) => !!imageId && items.some(k => k.imageId === imageId),
+  has: isFlagged,
+  find: (picture: Picture) => items.find(k => sameImage(k, picture)),
   /** Adds the image, or removes it if already flagged. Returns true when now flagged. */
   toggle(entry: KeyImage): boolean {
     if (items.some(k => sameImage(k, entry))) {
@@ -67,8 +83,12 @@ export const keyImageStore = {
     const fresh = entries.filter(e => !items.some(k => sameImage(k, e)));
     if (fresh.length) commit([...items, ...fresh]);
   },
-  remove(imageId: string) {
-    commit(items.filter(k => k.imageId !== imageId));
+  remove(picture: Picture) {
+    commit(items.filter(k => !sameImage(k, picture)));
+  },
+  /** What these pictures are called in this visit. */
+  relocate(found: Map<KeyImage, Partial<KeyImage>>) {
+    if (found.size) commit(items.map(k => (found.has(k) ? { ...k, ...found.get(k) } : k)));
   },
   clear(studyUids: string[]) {
     commit(items.filter(k => !studyUids.includes(k.studyInstanceUid)));

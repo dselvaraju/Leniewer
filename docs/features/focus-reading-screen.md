@@ -482,3 +482,32 @@ Both gates returned it for one defect: gated SPECT was still built into a false 
 - **Key images of a file of many frames** open the frame that was flagged, and are named by it ("Im 140 frame 46") in the list, the report and the exported picture. The report points to the frame too, and flags read back from the archive find it: before, those of any frame but the first were dropped. A file that is not loaded is said to be missing, not replaced by the first image. Tests: `mixed-series.spec.ts`, `frames.spec.ts`.
 - **Gate control.** An image that makes no volume no longer gets the control for times or gates, which works in a volume only.
 - **Reference lines between two such images.** Each now has a space of its own; before, two of them shared one.
+
+## Retest of 909d53b
+
+**Gate 4, 28 Dec 2026. Only what changed since b0c0ea5. Decision: RETURN.** The safety defect this commit set out to close, a key image of a file of many frames opening the wrong image, is closed in the pane that shows the series but still open from another series.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **From another series, a key image opens the image last looked at, not the one flagged.** Gated SPECT beside a PET: flag frames 10 and 46, scroll to 70, open the PET, click "frame 10": 70 / 80 opens, with nothing said. A second click, now in the same series, opens 10. Expected: 10 at once. If the image last looked at is flagged too, the key image mark shows on it, so the mistake looks right | Not only files of many frames: on CT, Im 10 opened Im 70; on MR, Im 10 opened Im 1. That part is existing, outside this change: the lines that load the series are as they were. The engine's kept position for the pane seems to win over the image asked for (`CornerstoneViewportService.ts`, line 925; read, not proven) |
+| Minor, existing, outside this change | From planes, clicking a key image opens nothing. CT and MR say nothing; for gated SPECT the notice speaks of volumes | The same lines load it into a pane of planes |
+
+**Checked, no fault.**
+- Gated SPECT (80 frames, 4 gates) and the ultrasound clip (40 frames): each entry names its frame. Opening in the same pane, and on SPECT after a reload, gives the frame flagged.
+- Saved to the archive, this browser's copy cleared, read back: frames 7, 1 and 23 again on both, each opening right.
+- The printed report and the exported picture name the frame, on both.
+- CT current and prior side by side: each entry opens its own study and image, also in the other's pane. MR, which runs from Im 12 down to Im 1: right in the same pane.
+- Gated SPECT has no gate control, and cine plays. Two gated SPECT side by side show no reference line, at four frames.
+
+**Not tested:** real NM files (SPECT made by altering the metadata answers), key images on H.264 clips (the check stopped on an error of its own), a series re-sorted by the reader, whether b0c0ea5 itself shows the CT and MR fault, other widths, phones, themes, `test:perf`. No failing test was added.
+
+**Left in Orthanc:** one key object in Probe^US, two in Synthetic^Segcheck; the newer of the two points to frames the real file does not have.
+
+**Public demo:** need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", provided key images are not opened from another series. Fix before any reading use.
+
+### After the retest and safety review of 909d53b (builder)
+Key images are now the picture that was flagged, wherever they are opened from.
+- **Opened from another series**, also of ordinary CT and MR, the flagged image opens. The engine opened the series where it was last left. In planes, which show no single image, the reader is told so.
+- **Files opened from the reader's computer.** A flag belongs to its file and frame, not to the number the file gets in a visit: before, another patient's file could show it. Frames of a local file read from a local key object open the right frame.
+- **Report.** The frame is written for every file of many frames, also for frame 1. Without it the whole file would be meant.
+- Tests: `key-images-place.spec.ts`, `frames.spec.ts`.

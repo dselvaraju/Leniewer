@@ -1,4 +1,4 @@
-import { frameOf, placeOf } from './frames';
+import { frameOf, isLocal, pictureKey as imageKey, placeOf } from './frames';
 import { DicomMetadataStore } from '@ohif/core';
 import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
@@ -48,14 +48,11 @@ function setSynced(studyUid: string, kosUid: string, time: number, refs: KosRefe
   listeners.forEach(l => l());
 }
 
-/** One image: the instance, plus the frame when it is not the first (multi-frame). */
-const imageKey = (sopInstanceUid: string, frame?: number) => `${sopInstanceUid}#${frame && frame > 1 ? frame : ''}`;
-
 /** Order-independent identity of a study's key images. */
 function signature(studyUid: string) {
   return keyImageStore
     .list([studyUid])
-    .map(k => imageKey(k.sopInstanceUid, frameOf(k.imageId)))
+    .map(k => imageKey(k.sopInstanceUid, k.frame ?? frameOf(k.imageId)))
     .sort()
     .join('|');
 }
@@ -120,7 +117,7 @@ export async function saveKeyImagesToArchive({ extensionManager }, studyUids: st
         seriesInstanceUid: k.seriesInstanceUid,
         sopInstanceUid: k.sopInstanceUid,
         sopClassUid: inst.SOPClassUID,
-        ...(multiFrame && frameOf(k.imageId) ? { frameNumber: frameOf(k.imageId) } : {}),
+        ...(multiFrame ? { frameNumber: k.frame ?? frameOf(k.imageId) ?? 1 } : {}),
       });
     }
     if (!refs.length) continue;
@@ -155,7 +152,19 @@ export function startKeyImageImport({ servicesManager }) {
     }
   };
 
+  /** Files of this device have other ids in every visit: flags kept from an earlier one follow their file. */
+  const follow = () => {
+    const sets = displaySetService.getActiveDisplaySets();
+    const found = new Map<KeyImage, Partial<KeyImage>>();
+    for (const k of keyImageStore.list().filter(k => isLocal(k.imageId))) {
+      const place = placeOf(sets, k.seriesInstanceUid, k.sopInstanceUid, k.frame ?? frameOf(k.imageId));
+      if (place && place.imageId !== k.imageId) found.set(k, { imageId: place.imageId, imageIndex: place.index, displaySetInstanceUID: place.ds.displaySetInstanceUID });
+    }
+    keyImageStore.relocate(found);
+  };
+
   const resolve = () => {
+    follow();
     for (const [studyUid, p] of pending) {
       const entries: KeyImage[] = [];
       let missing = false;

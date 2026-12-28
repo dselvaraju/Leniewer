@@ -24,6 +24,9 @@ test('a file that is not loaded is not taken for the first image', () => {
 test('the frames of a file of the device are read from its id too', () => {
   expect(frameOf('dicomfile:3?frame=7')).toBe(7);
   expect(frameOf('dicomfile:3')).toBeUndefined();
+  const local = [{ SeriesInstanceUID: '3', images: [{ SOPInstanceUID: 'm', NumberOfFrames: 30, imageId: 'dicomfile:3' }] }];
+  expect(placeOf(local, '3', 'm', 12)).toMatchObject({ imageId: 'dicomfile:3?frame=12', index: 11, frame: 12 });
+  expect(placeOf(local, '3', 'm')).toMatchObject({ imageId: 'dicomfile:3?frame=1', index: 0 });
 });
 
 test('an image is named by its number, a frame also by its own', () => {

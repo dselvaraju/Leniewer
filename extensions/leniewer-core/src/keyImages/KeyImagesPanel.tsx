@@ -58,11 +58,11 @@ export function KeyImagesPanel() {
           {items.map(k => {
             const relation = relationOf(k.studyInstanceUid);
             return (
-            <li key={k.imageId} className="lw-finding">
+            <li key={`${k.sopInstanceUid}#${k.frame ?? k.imageId}`} className="lw-finding">
               <button
                 type="button"
                 data-cy="leniewer-key-image-entry"
-                onClick={() => commandsManager.run('leniewerShowKeyImage', { imageId: k.imageId })}
+                onClick={() => commandsManager.run('leniewerShowKeyImage', { image: k })}
                 className="lw-finding-main"
               >
                 <span className="lw-key-mark">
@@ -81,7 +81,7 @@ export function KeyImagesPanel() {
                 </span>
               </button>
               <Tip content="Remove key image">
-                <button type="button" aria-label="Remove key image" onClick={() => keyImageStore.remove(k.imageId)} className="lw-btn lw-btn--icon lw-finding-act">
+                <button type="button" aria-label="Remove key image" onClick={() => keyImageStore.remove(k)} className="lw-btn lw-btn--icon lw-finding-act">
                   <Icon name="close" size={16} />
                 </button>
               </Tip>

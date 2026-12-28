@@ -1,9 +1,9 @@
 import { metaData } from '@cornerstonejs/core';
 import { frameOf, manyFrames, placeOf } from './frames';
-import { keyImageStore } from './keyImageStore';
+import { KeyImage, keyImageStore } from './keyImageStore';
 import { saveKeyImagesToArchive } from './keyImageSync';
 
-export function getKeyImageActions({ servicesManager, extensionManager }) {
+export function getKeyImageActions({ servicesManager, commandsManager, extensionManager }) {
   const notify = (message: string, type = 'info') =>
     servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500, allowDuplicates: true });
 
@@ -71,8 +71,8 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
     },
 
     /** Show a key image: load its series in the active viewport at that image. */
-    leniewerShowKeyImage: ({ imageId }: { imageId: string }) => {
-      const k = keyImageStore.list().find(x => x.imageId === imageId);
+    leniewerShowKeyImage: async ({ image }: { image: KeyImage }) => {
+      const k = image && keyImageStore.find(image);
       if (!k) return;
       const { viewportGridService, displaySetService, cornerstoneViewportService } = servicesManager.services;
       // The pane it was flagged in first: one series can be shown as several.
@@ -83,20 +83,37 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
         return;
       }
       const viewportId = viewportGridService.getActiveViewportId();
-      const { ds, index } = place;
+      const { ds, index, imageId } = place;
       // Same series already on screen: just move to the image.
       const shown = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
       const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
+      if (shown[0] === ds.displaySetInstanceUID && typeof viewport?.setBlendMode === 'function') {
+        notify('Planes show the whole series. Go back to its images to see the flagged one.');
+        return;
+      }
       if (shown[0] === ds.displaySetInstanceUID && typeof viewport?.setImageIdIndex === 'function') {
-        const own = viewport.getImageIds?.().indexOf(k.imageId) ?? -1;
+        const own = viewport.getImageIds?.().indexOf(imageId) ?? -1;
         viewport.setImageIdIndex(own < 0 ? index : own);
         return;
       }
-      viewportGridService.setDisplaySetsForViewport({
-        viewportId,
-        displaySetInstanceUIDs: [ds.displaySetInstanceUID],
-        viewportOptions: { initialImageOptions: { index } },
-      });
+      // The engine opens a series where it was left; that place becomes the flagged image.
+      const displaySetInstanceUIDs = [ds.displaySetInstanceUID];
+      commandsManager.runCommand('updateStoredPositionPresentation', { viewportId, displaySetInstanceUIDs, referencedImageId: imageId });
+      await viewportGridService.setDisplaySetsForViewport({ viewportId, displaySetInstanceUIDs, viewportOptions: { initialImageOptions: { index } } });
+      // It keeps that place by pane, so another one can still win: look once, when the series is there.
+      for (let wait = 0; wait < 100; wait++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+        if (viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0] !== ds.displaySetInstanceUID) return;
+        const pane = cornerstoneViewportService.getCornerstoneViewport(viewportId);
+        if (typeof pane?.setBlendMode === 'function') {
+          notify('Planes show the whole series. Go back to its images to see the flagged one.');
+          return;
+        }
+        const own = pane?.getImageIds?.().indexOf(imageId) ?? -1;
+        if (own < 0 || !pane.getCurrentImageId?.()) continue;
+        if (pane.getCurrentImageId() !== imageId) pane.setImageIdIndex(own);
+        return;
+      }
     },
   };
 }

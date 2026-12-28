@@ -1,4 +1,5 @@
-import { imageName, manyFrames } from '../keyImages/frames';
+import { metaData } from '@cornerstonejs/core';
+import { imageName, isLocal, manyFrames } from '../keyImages/frames';
 import { DicomMetadataStore } from '@ohif/core';
 import { keyImageStore } from '../keyImages/keyImageStore';
 
@@ -66,7 +67,8 @@ export function collectFindings(measurementService: any, studyUid: string): Repo
         seriesInstanceUid: m.referenceSeriesUID,
         sopInstanceUid: m.SOPInstanceUID,
         sopClassUid: inst.SOPClassUID,
-        ...(Number(m.frameNumber) > 1 ? { frameNumber: Number(m.frameNumber) } : {}),
+        // Without a number, a file of many frames would be meant as a whole.
+        ...(manyFrames(inst) ? { frameNumber: Number(m.frameNumber) || 1 } : {}),
       };
     })
     .filter((f: ReportFinding) => f.sopInstanceUid && f.value);
@@ -76,11 +78,12 @@ export function collectKeyImages(studyUid: string): ReportImage[] {
   return keyImageStore.list([studyUid]).map(k => {
     const inst: any = DicomMetadataStore.getInstance(studyUid, k.seriesInstanceUid, k.sopInstanceUid) ?? {};
     return {
-      imageId: k.imageId,
+      // A file of this device that is not open now: its id may stand for another file.
+      imageId: isLocal(k.imageId) && metaData.get('instance', k.imageId)?.SOPInstanceUID !== k.sopInstanceUid ? '' : k.imageId,
       seriesInstanceUid: k.seriesInstanceUid,
       sopInstanceUid: k.sopInstanceUid,
       sopClassUid: inst.SOPClassUID,
-      ...((k.frame ?? 1) > 1 ? { frameNumber: k.frame } : {}),
+      ...(k.frame ? { frameNumber: k.frame } : {}),
       where: [
         k.modality,
         k.seriesNumber !== undefined ? `Se ${k.seriesNumber}` : '',

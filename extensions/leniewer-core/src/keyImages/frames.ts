@@ -1,7 +1,18 @@
 /** The frame an image id stands for, from 1. */
 export const frameOf = (imageId: string) => Number(/\/frames\/(\d+)/.exec(imageId)?.[1] ?? /[?&]frame=(\d+)/.exec(imageId)?.[1] ?? 0) || undefined;
 
-const withFrame = (imageId: string, frame: number) => imageId.replace(/(\/frames\/|[?&]frame=)\d+/, `$1${frame}`);
+/** The id of a file on this device counts from 0 again in every visit, so it names no file by itself. */
+export const isLocal = (imageId: string) => imageId.startsWith('dicomfile:');
+
+/** As the engine writes it: a file opened from this device has no frame in its id until one is asked for. */
+function withFrame(imageId: string, frame: number) {
+  if (/\/frames\/\d+/.test(imageId)) return imageId.replace(/\/frames\/\d+/, `/frames/${frame}`);
+  const file = imageId.replace(/[?&]frame=\d+/, '');
+  return `${file}${file.includes('?') ? '&' : '?'}frame=${frame}`;
+}
+
+/** One picture: its file and, past the first, its frame. */
+export const pictureKey = (sopInstanceUid: string, frame?: number) => `${sopInstanceUid}#${frame && frame > 1 ? frame : ''}`;
 
 export const manyFrames = (instance: any) => Number(instance?.NumberOfFrames) > 1;
 

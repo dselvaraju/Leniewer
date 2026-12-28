@@ -298,7 +298,7 @@ const leniewerCoreExtension = {
   getCommandsModule: ({ servicesManager, commandsManager, extensionManager }) => {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
-      ...getKeyImageActions({ servicesManager, extensionManager }),
+      ...getKeyImageActions({ servicesManager, commandsManager, extensionManager }),
       ...getReportActions({ servicesManager, extensionManager }),
     };
     const actions = {
