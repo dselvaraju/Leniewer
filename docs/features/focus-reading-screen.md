@@ -224,3 +224,27 @@ Unchanged: `patientMatch`, hanging rules except MPR, report and key image storag
 ### Open
 - Owner: may MPR change from three equal strips to one large and two small planes? Default: yes.
 - Radiologist: X-ray and ultrasound may open up to 56 px shorter to keep text off them. Default: yes.
+
+## Test report
+
+**Slice 1, gate 4, 28 Dec 2026. Build of 0a9f7d4. Decision: RETURN.** One safety defect is open. The brief's items were
+sampled on the public CT, PET/CT, MR, CR, DX, US and mammogram studies and on fixtures, at 390 to 2560 px. Each defect
+marked * has a failing test in `tests/e2e/tide-defects.spec.ts`.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety * | A 3D pane has no name, ID or relation tag. With two patients open it can fill the screen with one patient while the capsule names the other (ID 7, Must do 5) | Overlay code did not handle it before either |
+| Major * | The fusion chip is drawn over the relation tag; neither can be read (Must never do) | Chip styles are old; tag position is new |
+| Major * | CR at 1366 x 768: a 23-character ID runs 12 px onto the image, because 160 px at the side is taken as enough whatever the text (ID 9) | New |
+| Minor * | After Reset, Flip stays ticked and More stays lit although the image is no longer flipped | Lit More is new; the state was not compared with the old build |
+| Minor * | Fusion started about 1 s after opening leaves the prior's films without a picture for good | Loading code unchanged |
+| Minor | Find and dialogs dim the capsule and the regulatory label (label about 3:1) | Old dimming |
+| Minor | Shortcuts can be saved with one key on two actions, with no warning | Not compared |
+| Polish | Orientation letter on top of long names in narrow panes; "Thoracentes is" breaks inside the word; "The hanging protocol has no more applicable stages"; "5 Brain" in the right-click list, where key 5 does nothing | Mixed |
+
+Judged correct: the grey block around the public mammogram. The file asks for a SIGMOID curve, which draws stored 0 as 30 of 255.
+
+Measured: a 200 px line on the public CT read 91.7 mm (calculated 91.7), and 125 mm after dragging an end (calculated 124.7).
+
+Not tested: `pnpm test:perf`, printing to the end, a 60-finding study, 3840 px, colour blindness simulation, contrast of every
+surface, real touch devices, a lost archive connection. The old build was compared by reading its code, not by running it.
