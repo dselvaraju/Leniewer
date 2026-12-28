@@ -575,3 +575,34 @@ Both gates returned it: any press by the reader ended the hold, and the notice i
 - **Cine** stops when a key image is opened in its pane.
 - **Still so, from the engine:** without a key image, a move made while a series opens can be taken back once.
 - Tests: `key-images-place.spec.ts` (two clicks followed by nothing, a click or Shift; a move while loading; planes).
+
+## Retest of 459cb7e
+
+**Gate 4, 28 Dec 2026. Only what changed since 2661a8e. Decision: RETURN.** Both defects of the last retest are gone. The new hold has a fault of its own: it takes back the reader's move onto an image that was asked for before.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| Safety | **The reader can't scroll back onto the flagged image while the hold lasts.** The pane ends on the neighbour slice, and no message appears. PET/CT in one pane, PET shown, nothing cached. (a) One key image, answers delayed 1.5 s: click Im 11, wheel one notch down, one notch back 0.3 s later: 11 shows for 0.04 s, then 12 stays. (b) Im 11 and Im 13 flagged, only the answer for 13 slow (25 s): click 11, wait, click 13, wheel up one notch a second: 9 notches in a row went 12, 11, 12, so the reader never got past 12. By the code this lasts until the slow image comes or fails, up to a minute. (c) Everything in memory, Im 1 on screen, click Im 41, Home 0.15 s later: back to 41; after 0.5 s Home works. The number on the pane is right. Expected: the reader's move stays | `holdImage.ts`: a current image that is in `asked` is always taken for the engine's return, never for the reader's move |
+
+**Ways out while it lasts:** clicking the key image itself worked in (b). A jump past the image should work too, as other images are kept.
+
+**Checked, no fault**
+- Two clicks with answers delayed 0, 0.4, 1.5 and 3 s, followed by Shift or a click on the name, and three with 0.4, 1.5 and 3 s, followed by Shift: the last one stays. An earlier one can flash for up to about 0.3 s.
+- Wheel, rail, Home and End, 0.5 and 2.1 s after the second click, onto images not asked for before: kept.
+- Cine: stops when a key image is opened, and the pane stays on that image. Play 0.1 s after a click runs on, without jumping back.
+- Another film 0.1 and 0.9 s after the click: it stays. No late message (watched 65 s and 8 s).
+- Two panes: only the active one moved. MPR and fused pane: one message, no page error, nothing moved.
+- Flagged image that fails (connection cut, and error 500): "CT image 61 of 80. Could not be loaded" with Retry, no old picture; the wheel goes on from there.
+
+**Existing, outside this change:** nothing new found.
+
+**Not tested:** a click on the image itself after two clicks (the builder's test covers it), MIP, the "That series did not open" message, 2661a8e side by side (its build was not at hand), the number against the pixels, other widths, themes, phones, real samples, `test:perf`. No failing test was added, as no code was to be changed; (a) is the shortest one to add.
+
+**Public demo:** this need not stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files. Fix it before any reading use.
+
+### After the retest and safety review of 459cb7e (builder)
+Both gates returned it: the pane was put back when the reader scrolled onto a flagged image. The correcting loop is gone; its cause is fixed instead.
+- **The cause:** the engine opens a series at its place, and when the first image arrives it puts the pane back at that place a second time. Whatever was done in between was undone. `nonImage/keepPlace.ts` leaves that second move out for panes of images; zoom, position and window are still put back.
+- **Key images** (`keyImages/showImage.ts`, replaces `holdImage.ts`): the pane is moved once, as soon as it has the series. After that it is the reader's. The newest click wins; another series ends it.
+- This also ends the known fault "a move made while a series opens can be taken back once", with or without a key image.
+- Tests: `key-images-place.spec.ts`: moves while loading, back onto and past the flagged image; a move while a series opens without a key image; the zoom is put back.

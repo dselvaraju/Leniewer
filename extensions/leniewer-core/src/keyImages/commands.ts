@@ -1,14 +1,14 @@
 import { metaData } from '@cornerstonejs/core';
 import { frameOf, manyFrames, placeOf } from './frames';
-import { Held, holdImage } from './holdImage';
 import { KeyImage, keyImageStore } from './keyImageStore';
 import { saveKeyImagesToArchive } from './keyImageSync';
+import { showImage, Shown } from './showImage';
 
 export function getKeyImageActions({ servicesManager, commandsManager, extensionManager }) {
   const notify = (message: string, type = 'info') =>
     servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500, allowDuplicates: true });
 
-  const tell = (outcome: Held) => {
+  const tell = (outcome: Shown) => {
     if (outcome === 'planes') notify('Planes show the whole series. Go back to its images to see the flagged one.');
     if (outcome === 'late') notify('That series did not open. Try it again.', 'warning');
   };
@@ -98,13 +98,13 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
         cineService.stopClip(pane.element, { viewportId });
         cineService.setCine({ id: viewportId, isPlaying: false });
       }
-      const held = holdImage({ servicesManager, viewportId, displaySetInstanceUID: ds.displaySetInstanceUID, imageId });
+      const shown = showImage({ servicesManager, viewportId, displaySetInstanceUID: ds.displaySetInstanceUID, imageId });
       if (viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0] !== ds.displaySetInstanceUID) {
         // The engine opens a series where it was left; that place becomes the flagged image.
         commandsManager.runCommand('updateStoredPositionPresentation', { viewportId, displaySetInstanceUIDs, referencedImageId: imageId });
         await viewportGridService.setDisplaySetsForViewport({ viewportId, displaySetInstanceUIDs, viewportOptions: { initialImageOptions: { index } } });
       }
-      tell(await held);
+      tell(await shown);
     },
   };
 }

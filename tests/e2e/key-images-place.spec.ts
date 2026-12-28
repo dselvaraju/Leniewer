@@ -86,21 +86,56 @@ for (const [name, press] of [
     expect(await shown(page)).toBe(flagged[1]);
   });
 
-test('safety: a move the reader makes while a key image loads is kept', async ({ page }) => {
+const wheel = async (page: Page, notches: number) => {
+  await page.mouse.move(...(await middle(page)));
+  for (let i = 0; i < Math.abs(notches); i++) {
+    await page.mouse.wheel(0, Math.sign(notches) * 100);
+    await page.waitForTimeout(150);
+  }
+};
+const index = (page: Page) => page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.getCurrentImageIdIndex());
+
+test('safety: moves the reader makes while a key image loads are kept, also back onto it and past it', async ({ page }) => {
   const { flagged, entry } = await twoFlagged(page, 1500);
   await entry.nth(0).click();
   await page.waitForTimeout(400);
   await entry.nth(1).click();
   await expect.poll(() => shown(page), { timeout: 20_000 }).toBe(flagged[1]);
-  await page.waitForTimeout(200);
-  await page.mouse.move(...(await middle(page)));
-  await page.mouse.wheel(0, 100);
-  await expect.poll(() => shown(page)).not.toBe(flagged[1]);
-  await page.waitForTimeout(300);
-  const moved = await shown(page);
-  expect(flagged).not.toContain(moved);
+  const at = await index(page);
+  await wheel(page, 1);
+  expect(await index(page)).toBe(at + 1);
+  await wheel(page, -1);
+  expect(await index(page)).toBe(at);
+  await wheel(page, -3);
+  expect(await index(page)).toBe(at - 3);
   await page.waitForTimeout(5000);
-  expect(await shown(page)).toBe(moved);
+  expect(await index(page)).toBe(at - 3);
+});
+
+test('safety: a move made while the first image of a series loads is kept, and the zoom is put back', async ({ page }) => {
+  await twoFlagged(page, 1500);
+  const pane = () => page.evaluate(() => {
+    const v = (window as any).cornerstone.getEnabledElements()[0].viewport;
+    return { series: /series\/([^/]+)/.exec(v.getImageIds()[0])?.[1], zoom: v.getZoom() };
+  });
+  const pet = (await pane()).series;
+  await page.evaluate(() => {
+    const v = (window as any).cornerstone.getEnabledElements()[0].viewport;
+    v.setZoom(2);
+    v.render();
+  });
+  await page.locator('.lw-film:not([data-shown=true])').first().dblclick();
+  await expect.poll(async () => (await pane()).series, { timeout: 20_000 }).not.toBe(pet);
+  await page.waitForTimeout(300);
+  const at = await index(page);
+  await wheel(page, at > 5 ? -2 : 2);
+  const moved = await index(page);
+  expect(Math.abs(moved - at)).toBe(2);
+  await page.waitForTimeout(5000);
+  expect(await index(page)).toBe(moved);
+  await page.locator('.lw-film:not([data-shown=true])').first().dblclick();
+  await expect.poll(async () => (await pane()).series, { timeout: 20_000 }).toBe(pet);
+  await expect.poll(async () => (await pane()).zoom, { timeout: 20_000 }).toBeCloseTo(2, 1);
 });
 
 test('a key image clicked in planes says where to see it', async ({ page }) => {

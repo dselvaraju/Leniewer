@@ -43,6 +43,7 @@ import { trackStudyLoad } from './errors/studyLoad';
 import { installStudyHanging } from './hangingProtocols/hangStudies';
 import { engineParts, reportMissingParts } from './errors/engineParts';
 import { guardCommands } from './nonImage/active';
+import { installKeepPlace } from './nonImage/keepPlace';
 import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
 import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
 import { getViewportModule } from './nonImage/NonImageViewport';
@@ -85,6 +86,7 @@ const leniewerCoreExtension = {
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
     keepGridTargets(services);
+    installKeepPlace(services.cornerstoneViewportService);
     // Before the study is arranged: a series with missing slices is never built into a volume.
     stopMarkingUneven?.();
     stopMarkingUneven = markSeries(services.displaySetService);
