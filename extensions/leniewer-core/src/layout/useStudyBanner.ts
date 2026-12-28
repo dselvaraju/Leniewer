@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { utils } from '@ohif/core';
-import { displayName, NO_NAME } from '../worklist/patientMatch';
-import { currentStudyUid, matchOf, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
+import { displayName, firstInstances, holdsTwoPeople, NO_NAME, peopleOf, recordsOf, fromInstance } from '../worklist/patientMatch';
+import { currentStudyUid, matchOf, openStudy, onStudiesChanged, openStudyUids } from '../overlays/useStudyRelation';
 
 const { formatDate } = utils;
 
@@ -20,6 +20,8 @@ export type StudyBanner = {
   priorsCount: number;
   mixedPatients: boolean;
   unconfirmedPatient: boolean;
+  /** The series of the study being read name different people. */
+  twoPeople: boolean;
   /** Other studies came, the one being read did not. */
   currentMissing: boolean;
 };
@@ -37,6 +39,7 @@ const empty: StudyBanner = {
   priorsCount: 0,
   mixedPatients: false,
   unconfirmedPatient: false,
+  twoPeople: false,
   currentMissing: false,
 };
 
@@ -51,9 +54,10 @@ function ageFrom(dob?: string, at?: string): string {
 /**
  * Patient and study banner data for the primary (first-listed) study, with a
  * count of prior studies in view and flags for other or unconfirmed patients.
+ * When that study names two people, the one in the active pane is named.
  */
 export function useStudyBanner(servicesManager): StudyBanner {
-  const { displaySetService } = servicesManager.services;
+  const { displaySetService, viewportGridService } = servicesManager.services;
   const [banner, setBanner] = useState<StudyBanner>(empty);
 
   useEffect(() => {
@@ -64,10 +68,20 @@ export function useStudyBanner(servicesManager): StudyBanner {
         .filter(Boolean);
       if (!instances.length) return;
 
-      const primaryUID = currentStudyUid();
-      const primary = primaryUID ? instances.find(i => i.StudyInstanceUID === primaryUID) : instances[0];
+      const primaryUID = currentStudyUid() ?? instances[0].StudyInstanceUID;
+      const study = openStudy(displaySetService, primaryUID);
+      const sent = firstInstances(study);
+      const twoPeople = holdsTwoPeople(recordsOf(study));
+      const activeUid = viewportGridService.getDisplaySetsUIDsForViewport(viewportGridService.getActiveViewportId())?.[0];
+      const active = activeUid && displaySetService.getDisplaySetByUID(activeUid);
+      const inPane = twoPeople && active?.StudyInstanceUID === primaryUID ? active.instances?.[0] ?? active.instance : undefined;
+      const primary = inPane ?? sent[0];
       // No other study takes its place here.
       if (!primary) return setBanner({ ...empty, currentMissing: true });
+      const patient = inPane ? fromInstance(inPane) : peopleOf(study)[0];
+      /** From the first series that has it. */
+      const say = (tag: string) => [primary, ...sent].find(i => i[tag])?.[tag] ?? '';
+      const date = say('StudyDate');
       const others = openStudyUids(displaySetService).map(uid => matchOf(displaySetService, uid).relation);
       const primaryModalities = [
         ...new Set(
@@ -79,26 +93,34 @@ export function useStudyBanner(servicesManager): StudyBanner {
         ),
       ];
 
-      setBanner({
-        patientName: displayName(primary.PatientName) || NO_NAME,
-        patientId: primary.PatientID ?? '',
-        sex: primary.PatientSex ?? '',
-        dob: primary.PatientBirthDate ? formatDate(primary.PatientBirthDate) : '',
-        age: primary.PatientAge || ageFrom(primary.PatientBirthDate, primary.StudyDate),
-        studyDescription: primary.StudyDescription ?? '',
-        studyDate: primary.StudyDate ? formatDate(primary.StudyDate) : '',
-        accession: primary.AccessionNumber ?? '',
+      const next: StudyBanner = {
+        patientName: displayName(patient.name) || NO_NAME,
+        patientId: patient.mrn ?? '',
+        sex: patient.sex ?? '',
+        dob: patient.birthDate ? formatDate(patient.birthDate) : '',
+        age: primary.PatientAge || ageFrom(patient.birthDate, date),
+        studyDescription: say('StudyDescription'),
+        studyDate: date ? formatDate(date) : '',
+        accession: say('AccessionNumber'),
         modalities: primaryModalities.join('/'),
         priorsCount: others.filter(r => r === 'prior').length,
         mixedPatients: others.includes('different'),
         unconfirmedPatient: others.includes('unconfirmed'),
+        twoPeople,
         currentMissing: false,
-      });
+      };
+      setBanner(old => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
     };
 
     compute();
-    return onStudiesChanged(displaySetService, compute);
-  }, [displaySetService]);
+    const E = viewportGridService.EVENTS;
+    const subs = [E.GRID_STATE_CHANGED, E.ACTIVE_VIEWPORT_ID_CHANGED, E.LAYOUT_CHANGED].map(ev => viewportGridService.subscribe(ev, compute));
+    const stopStudies = onStudiesChanged(displaySetService, compute);
+    return () => {
+      stopStudies();
+      subs.forEach(s => s.unsubscribe());
+    };
+  }, [displaySetService, viewportGridService]);
 
   return banner;
 }

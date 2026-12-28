@@ -1,0 +1,226 @@
+# Focus reading screen, worklist and compare view
+
+Gate 1 brief. The owner approved the Focus layout in the Tide look, with charcoal reading panels, and Studio, a light version for bright
+offices. This work also delivers all of [identity and corner text](identity-and-corner-text.md), cited as ID 1 to 11, and keeps
+[patient match and order](patient-match-and-order.md), cited as PM.
+
+## Reader and moment
+A reader going through a list of studies: choosing one, reading it, comparing it and reporting it. The image gets the space, and every tool
+stays within reach. Referrers use the same screens in a bright office, on a tablet or on a phone.
+
+## What MedDream does
+- [Layout](https://meddream.com/documentation/user-guide/layout-features/): thumbnails on any side or auto-hidden, up to 16 images at once, double-click to enlarge, full screen, several monitors through a Chrome extension.
+- [Quick menu](https://meddream.com/documentation/user-guide/quick-menu/): right-click opens a short menu whose items the user chooses.
+- [Linked scrolling](https://meddream.com/documentation/user-guide/manipulation-features/): switched per viewport, with manual, automatic and distance modes. [Shortcuts](https://meddream.com/documentation/user-guide/supporting-functions/) can be changed per user.
+
+The pages opened describe no change-over-time chart and no warning about mixed patients.
+
+## Where everything goes
+A slice removes an old control only when its new place works. "Find" is Find a tool (Ctrl K); "ring" is the right-click tool ring.
+
+| Today | New place |
+| --- | --- |
+| Header: logo, Worklist, patient banner, warning chips, prior count | Back button and identity capsule; chips attached to the capsule; prior count on the film strip; logo on the worklist |
+| Undo, Redo; Search; Room light; Settings, Shortcuts, About | Ring (Undo) and Find (both); dock; the last two in one menu at the end of the dock |
+| W/L, Presets, Invert | Dock **Window** and its menu; W/L also in the ring |
+| Zoom, Pan, Scroll, Magnify, Reset, Rotate, Flip, Cine | Dock **More**; Zoom also in the ring. Cine controls sit outside the image |
+| Length, Long/short, Angle, Cobb | Dock **Measure** menu; Length also in the ring |
+| Ellipse, Rectangle, Circle, Freehand, Probe | Dock **Region** menu |
+| Arrow, Calibrate; Key image; DICOM tags, Export, Overlays | Dock **Mark** menu; dock **Key image** and ring; dock **More** |
+| MPR, MIP (20 mm), Crosshair, Ref lines; 3D; Fusion | Dock **Planes** menu; dock **3D**; Planes menu, with the blend and colour chip kept on the pane |
+| Layout (up to 4 x 4, four named), Sync | Dock **Compare** menu |
+| Series tray: thumbnails, load lines, click, drag to a pane, compact mode, width, relation tags, reasons, newer, older and other studies, "Could not check for priors" | Film strip, all kept; wide mode holds the text the narrow strip cannot |
+| Inspector: Findings (jump, hide, delete, relation), Key images (jump, remove, clear, save), Report (text, print, save draft, mark final), width, open or closed | Report card with the same three parts, on every open study |
+| Status bar: archive, images loaded, first image time, regulatory label | Label always on screen; load progress on film strip and rail; archive name and timings in About |
+| Right-click list: tools, presets, image, views; measurement menu (delete, label) | Ring centre **All tools** opens the same list; right-click on a measurement still opens its own menu |
+| Pane: corner text, tags, key image badge, fused layers, SEG/RT/SR chip, prompts, empty-slot reasons, image and volume warnings, ECG, PDF and video | Same pane, same words, new look |
+| Mouse: left tool, middle pan, right-drag zoom, wheel scroll, double-click one pane. Touch: two fingers zoom, three scroll | Unchanged |
+| Keys: Z, + - =, R L, H V, C, I, arrows, Page Up/Down, Home, End, `,` `.` (protocol stage), Space, Esc, 1 to 4, Backspace, K, Ctrl Z/Y/K; the reader's own changes | Unchanged, and the reader's changes survive the update |
+| Settings: brightness, list range, language, corner text, tool names, shortcuts | Kept; "tool names" now applies to the dock |
+| Worklist: search, date ranges, modality chips, All, Not yet opened, saved lists, sort, 10 columns, series list, ticked studies with relation and reason, open local files or folder, drop, refresh, `/` arrows Enter Esc, double-click (opens without priors) | New worklist (slice 3). What a row has no room for is in the preview or a compact table view |
+
+## Must do
+**Slice 1. Look, identity and the reading screen**
+1. Two themes. Tide: teal worklist, neutral charcoal on every reading panel. Studio: light panels. Panes and the space around images stay black in both. The choice is remembered; saved "Daylight" becomes Studio, the other two Tide.
+2. ID 1 to 11 pass, with PM's chips replacing the trigger in ID 7. Letters and digits in an ID can be told apart (0 O, 1 l I) in the chosen font, and a name in any script is drawn, not boxed.
+3. No capsule, strip, card, dock, rail or label covers a pane, at any zoom, pan, layout or width listed in 7. Panels take space beside panes. Opening one makes the panes smaller; one key hides all but the capsule, warnings and label, and brings them back.
+4. Only these may cover an image: corner text (ID 8 to 10), tags and badges, what the reader opens (ring, menu, dialog), and prompts and missing-image warnings.
+5. Every pane has its own relation tag (PM words), W/L, zoom, image number and slice rail, from 1 to 16 panes. The active pane is marked by more than colour. A pane too small for its text keeps name, ID and tag last.
+6. The rail sits beside the image, shows position and what has loaded, and marks findings and key images. It works by click, drag and keys. MPR: one per plane, counting that plane. No rail on a single image or in 3D.
+7. Check at 1024, 1280, 1366, 1920, 2560 and 3840 px wide: every dock tool is at most two clicks away and no control is cut off. Find lists every tool, including those it lacks today: W/L presets, flip vertical, rotate left and fit. At 1024 with the card closed, panes get at least 70% of the width (product choice). A missing card is never silent: its tab shows the number of findings.
+8. MPR and 3D open the active pane's series or refuse with today's reason. Volume gap warnings, fused layer names and plane names stay.
+9. Mammography: the 2 x 2 hanging, mirroring and chest-wall placement are unchanged, panes stay equal in size, and text follows ID 8.
+10. Keyboard only: open, scroll, change pane, window, use every tool menu, jump to a finding, report and return, with visible focus that is never hidden ([WCAG 2.2](https://www.w3.org/TR/WCAG22/) 2.1.1, 2.4.7, 2.4.11). Drawing a measurement still needs a pointer.
+11. Text contrast at least 4.5:1, controls and focus 3:1 (WCAG 1.4.3, 1.4.11), measured on the worst surface. The prototype fails: Studio "Urgent" 3.8 to 4.1, Tide "Urgent" on a selected row 4.3, yellow measurement lines on white 1.4. Lines need a dark edge. Under simulated red, green and blue colour blindness and in grey, state, relation and warnings can still be told apart (1.4.1).
+12. `pnpm test:perf` stays within budget, and the no-OHIF checks pass with their accent rule updated.
+
+**Slice 2. Tool ring and report card**
+
+13. Right-click, the menu key or a long press opens the ring at the pointer or pane centre, inside the window. Six items, chosen in Settings; default Length, W/L, Zoom, Key image, Compare, Undo. Arrows and Enter work; Esc or a click outside cancels. Right-drag still zooms. An item that does not apply is dimmed and says why.
+14. A finding shows its label (or tool name), value and unit as drawn on the image, image number, relation tag and a thumbnail of that exact image. Clicking goes to that image. A finding on a prior is never listed as current.
+15. The card uses today's status words. **Review and finish** opens a check of patient, study, text, findings and key images, then offers Save draft, Mark final and Print. It says "not signed". On an archive that takes no reports, it says so.
+
+**Slice 3. Worklist**
+
+16. Rows and preview show name, ID, birth date, age, sex, study date, modality and description, wrapped rather than shortened for name and ID. The regulatory label is on screen.
+17. The thumbnail is a real image of that study, whole, not cropped, on black. None yet, none possible and failed look different. Loading thumbnails never slows opening a study or marks it as opened.
+18. The headline counts what is listed: "43 studies, 12 not yet opened here". If the search limit (200) is reached, it says there may be more.
+19. The preview shows one whole image marked "Preview", the series, and other studies with PM's tags, reasons and ticks. The button names what will open. A late answer never fills another patient's preview.
+
+**Slice 4. Compare, small screens and more than one monitor**
+
+20. Compare puts current and prior side by side, current left as today, each with date, tag, rail and the gap from PM. With no confirmed prior it gives PM's reason. Mammograms use the protocol's own stages.
+21. "Scrolling together" shows only while it is true, and says how: "by position" when both share a frame of reference, or "from the slices you matched" when not. It can be switched off per pane. If the panes cannot be linked, it says why.
+22. Tablet (768 to 1180 px, both ways up) and phone (390 px): identity, tag, label and warnings stay; strip, dock and card become drawers, one at a time; targets are at least 44 px (product choice; WCAG 2.5.8 asks 24). Scroll, zoom, pan, W/L, presets, series change and findings work by touch; report text too on a tablet. A phone shows one pane.
+23. One window stretched over two equal monitors puts a pane edge on the join for even layouts. Two windows each show their own patient, label and relation tags; a report draft changed in one is never silently overwritten by the other.
+
+## In the prototype, but not real yet
+| Prototype | Needs | Until then |
+| --- | --- | --- |
+| Change over time: +29%, curve, "Add to report", "Measure again" | Findings linked across studies, a sourced formula and its own brief | No chart and no percentage. The space goes to the images; each study lists its own measurements |
+| "7 studies to read", Mine, Urgent, waiting time, Finished today | Orders and assignment from the hospital system | Counts from 18, study date and time, "Not yet opened" (this workstation only) |
+| Reason for the scan; Chest, Neuro, Breast | Order data; a reliable body-part rule | Study description; modality chips and saved lists |
+| "Left hilar mass", "Left lower lobe collapse" as findings | The reader's words | The label the reader typed, else the tool name |
+| 3D picture in the preview; "Lung" and "Coronal" films | Server rendering; those series in the study | Middle image of the first image series; only series the study holds |
+| "Draft saved" | A server draft | "Draft on this workstation. Not saved to the archive." |
+
+## Must never do
+- Hide, fade or cover the capsule, a relation tag, a missing-image warning or the regulatory label, in either theme or any mode.
+- Show a sample name, an invented count, urgency, size or trend as if it were real.
+- Leave the last patient's image, thumbnail, finding or report text on screen after another study opens.
+- Tint, crop or re-window an image for looks, or imply that a report is signed or the viewer is cleared.
+
+## Test data
+- `samples/manifest.json`: `chest-ct`, `petct-*` (current, prior, fusion), `brain-mr-*`, `chest-cr`, `chest-dx`, `chest-us`, `breast-mg`. Fixtures: `generate_ct.py` (also `--match-pairs`), `generate_hanging.py`, `generate_nonimage.py`.
+- Needed, synthetic: the identity cases listed in that brief; 250 small studies of mixed modality, one with no image and one whose image fails; a pair with one frame of reference and a pair with two; a study with 60 findings and 40 series.
+
+## Out of scope
+Change over time, hospital orders, signing, dictation, separate windows that work as one, monitor calibration, moving panels freely, new measurement tools.
+
+## Owner decides
+- `CLAUDE.md` and `README.md` still require graphite surfaces and the violet Iris accent. They need changing to Tide and Studio before slice 1 can pass gate 5.
+- The "Clinic" brightness goes, as only two looks were chosen. Default: those workstations get Tide.
+
+## Needs a radiologist (work goes on with the default given)
+- Current on the left (today, the default) or on the right (prototype)?
+- Are the six ring items the right ones for CT, X-ray and mammography?
+- May a phone be used to read, or only to look? Default: look only, and the screen says so.
+- Must a mammogram open without strip and card, to be as large as possible? Default: card closed, strip narrow.
+
+## Design
+
+Slice 1. Mock: `tide-mock/index.html` (outside the repository), states `#one #compare #mr #mammo #mpr`, also `#warn #focus`; add `,card ,menu ,studio`. Sample values; where it differs from this text, this text wins.
+
+### Tokens
+Replace the three palettes with two. Tide has a second set for the worklist (`body[data-lw-screen=worklist]`). `--lw-iris` becomes `--lw-accent`. "Tint" is that colour at 14% over surface 2.
+
+| Role | Tide, reading | Tide, worklist | Studio, all screens |
+| --- | --- | --- | --- |
+| Surface 1 panel / 2 item / 3 raised, hover | #131718 / #1C2122 / #282E2F | #0A2329 / #0F3038 / #1B4852 | #F3F5F8 / #FFFFFF / #E5E8EE |
+| Text high / muted | #EEF1F1 / #A9B2B3 | #F0FAF7 / #A4C6C4 | #11131A / #4F5464 |
+| Accent, focus / on accent | #8FF0D2 / #06302B | same | #2743F5 / #FFFFFF |
+| Prior | #AFC8FF | #BDD1FF | #4B3F8F |
+| Warning text / danger / OK | #FFC46B / #FFA08A / #8FF0D2 | #FFC46B / #FFB3A1 / #8FF0D2 | #7A4A00 / #B3202C / #0A6B42 |
+| Warning chip: fill / text | #FFC46B / #2A1800 | same | same |
+| Control edge (fields, outline buttons) / hairline | #7C8889 / 10% #E6F0F0 | #7FA5A6 / 12% #BEF0E8 | #737A8C / 12% #101428 |
+
+**On images, both themes** (ground #000): text #EEF1F1, muted #B9C1C2, tag ground #0B0D0E, prior #AFC8FF, warning #FFC46B, finding mark
+#FFD166, key image mark #FFFFFF, rail track #5F6869, rail loaded #C2CACB, accent #8FF0D2 in Tide and #8FA3FF in Studio (#2743F5 on black
+is only 3.2). Plane lines: axial #8FF0D2, coronal #AFC8FF, sagittal #FFB3DC, each named in its pane.
+
+**Contrast**, computed, worst surface: text 5.7 (Tide reading), 5.5 (worklist), 5.3 (Studio), 8.2 (tags on images); control edges 3.8, 3.7, 3.5; text on accent 10.6 and 6.5; chip 10.9; rail track 3.7 on black, loaded against track 3.4. To keep this: no tint on surface 3. The brief's failures now: "Urgent" 5.3 in Studio and 5.8 on Tide's selected row (no tint there).
+**On images** everything carries a dark edge, so white anatomy cannot hide it: measurements 2 px #FFD166 over 4.5 px #000; selected 2.5 px white with filled handles; crosshair 1.5 over 3.5 px, open 46 px at the centre; corner text a solid 1 px #000 outline and 4 px blur; values on 80% black.
+
+- **Fonts:** Tide Manrope, Studio Onest (bundle both, variable). IDs, corner text and values: Atkinson Hyperlegible Next, already bundled, because its 0 O and 1 l I differ. Fallbacks: Segoe UI, Yu Gothic UI, Microsoft YaHei, Malgun Gothic, Noto Sans, system-ui.
+- **Type** (px size/line, weight): name 18/22 700; title 16/20 650; body 14/20 500; panel heading 13/18 650; detail 13/18 500; label and dock 12/15 600; corner text 12.5/16 500. Nothing under 12, except 11/14 corner text in small panes. Tabular figures.
+- **Radii:** card and dock 18, menu 14, dock button 12, item 11, tag 7, chips 9, pills full, panes 0. **Spacing:** 4, 8, 12, 16, 24.
+- **Shadow:** none on panels (1 px inner hairline); menus and dialogs 0 14 36 at 55% black. **Motion:** 140 ms ease-out on menus, colour and hover. Panels and panes change size at once. Reduced motion: none.
+
+### Layout
+A left column of full height, panes to the very top of the window, and one tool band under the panes. No header, ribbon, status bar or side icon strip. All ground is black in both themes; panels float on it with 8 px around them.
+
+| Part | Size | Holds |
+| --- | --- | --- |
+| Left column | 168 wide below 1600, 264 from 1600. S or its edge switches narrow and wide; wide drags 232 to 420 | Capsule, film strip (scrolls), notices, regulatory label |
+| Panes | The rest | Panes with rails; 2 px frame area, no gap |
+| Band | 68 high; 80 when the window is at least 1200 x 900 | Dock, centred; Findings pill at the right end |
+| Card | 320 wide, 288 below 1280, drag 260 to 520. Closed at first, then remembered | Findings, Key images, Report. Beside the panes, above the band |
+
+Image area, one pane, card closed, rail taken off. Other columns are gain or loss against today for the same arrangement.
+
+| Window | Today | New | 1 pane | 2 columns | 4 x 4 | No rail | Card open |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1024 x 768 | 736 x 630 | 832 x 700 | +26% | +22% | +20% | +29% | +33% |
+| 1366 x 768 | 1078 x 630 | 1174 x 700 | +21% | +19% | +17% | +23% | +19% |
+| 1440 x 900 | 1152 x 762 | 1248 x 820 | +17% | +14% | +13% | +19% | +15% |
+| 1600 x 900 | 1312 x 762 | 1312 x 820 | +8% | +6% | +4% | +10% | +3% |
+| 1920 x 1080 | 1632 x 942 | 1632 x 1000 | +6% | +5% | +4% | +8% | +3% |
+| 2560 x 1440 | 2272 x 1302 | 2272 x 1360 | +4% | +3% | +3% | +6% | +2% |
+| 3840 x 2160 | 3552 x 2022 | 3552 x 2080 | +3% | +2% | +2% | +4% | +2% |
+
+At heights of 768 to 1080 no width from 1024 to 3840 gives less than today. At 1024 panes hold 84% of the width. As width falls: under 1600, strip to one column; under 1280, dock buttons 64 to 54 px, "Find a tool Ctrl K" to "Find", card to 288. No tool folds away down to 1024. Under 1024, until slice 4: focus view plus the dock; strip and card open from dock buttons, one at a time, pushing the panes; dock tools fold into **More** from the right.
+
+**Focus view (F):** one identity line, at least 36 px, above the panes: name, ID, born, age and sex, chips, regulatory label, **Show panels (F)**. It wraps and never cuts. Everything else is hidden. At 1366 x 768 the image gets 1342 x 732.
+
+### Identity capsule
+- Lines: **‹ Worklist**, name, "ID 0028417", "Born 14 Mar 1968", "58 Y, female". From 1600 the back button is a 36 px circle beside the name.
+- Everything wraps, breaking inside a long word if needed; no ellipsis. The strip shrinks (to 150 px) before the capsule loses a line.
+- Pressing the name opens **details** in place: accession, description, date, referring physician, other name groups. Esc closes it.
+- Missing: "No name", "No ID", "No birth date". Age with no birth date: "Age 43 Y". Days, weeks and months keep their unit.
+- Chips, full width under the lines, triangle and words, PM's texts: "Multiple patients", "Patient not confirmed", "More than one patient in this study". All that apply show. Pressing one scrolls the strip to the study that caused it. Prior count is on the strip's Prior heading.
+- Opening: "Opening study…". Current study failed: "Current study not loaded", never another patient. On leaving a study the name, films, images, findings and text are cleared before the next request is sent.
+
+### Panes
+- **Active pane:** 2 px accent frame and a filled rail thumb; others a 1 px grey edge and a hollow thumb. No frame when there is one pane.
+- **Tag:** PM's words, top right (top left on right-breast images). Icon by kind: dot Current, clock Prior, arrow Newer, equals Same day, question Order not known, triangle Patient not confirmed and Different patient. Shown when today's rule shows it.
+- **Corner text:** top left name, ID, study date and time, birth date and sex, institution; top right tag, key image, fused layers, series, description, thickness, technique; bottom left W/L, zoom; bottom right "49 / 109". By pane size, first to go: institution and technique; birth date; thickness and description (under 420 x 320); then one 11 px bottom line "W 400 L 40 96% 49/109" (under 260 x 200); under 150 x 120 only tag, name and ID, the rest in the tooltip. Long names wrap within 48% of the width.
+- **T** hides corner text in all panes and back. While hidden, "Corner text off (T)" stays bottom left, tags stay, and names and IDs stay if more than one patient is open. Saved in Settings as today.
+- **Mammogram:** 2 x 2 as today, equal panes, no rail. All text on the air side: view, name, ID, date at the top; technique, W/L, zoom at the bottom. It changes side when the image is flipped or rotated.
+- **CR, DX, US:** if the space beside the image is at least 160 px on each side, text goes there. Otherwise the image opens fitted to the pane height less 56 px, and text runs in one line above (tag, name, ID, date) and one below. Zooming may then go under the text.
+- **MPR:** axial at two thirds of the width, coronal over sagittal in the last third, replacing three equal strips. Plane name first at top left. A rail per plane. **3D:** today's arrangement; no rail on the 3D pane. Fusion chip and SEG/RT/SR chip stay top right under the tag.
+- **ECG, PDF, video:** today's identity row and controls in the image colours, no rail, no corner text. Dock tools that do not apply are 45% opaque and say "Works on images only".
+- **Loading:** scan line and "Loading image 63 of 216"; never the previous slice. **Missing image:** image name, reason, what to do, **Retry**, below the pane's own name, ID and tag. **Volume gap:** today's words in a warning strip at the bottom of the pane, above the corner text, for as long as it is true. **Empty slot:** PM's reason, muted, centred. **Whole study failed:** today's page, in the pane area.
+- **Some studies missing:** today's warning row above the panes, taking space. **Notices** move from over the image to the left column, above the label (to the identity line in focus view).
+- **Regulatory label:** bottom of the left column, always, warning colour on black, two lines when narrow. Never inside a scrolling area.
+
+### Slice rail
+24 px at the right of each pane, 16 px from three columns up. If any pane has a stack, every pane keeps this space so that panes stay equal; beside a single image it is blank. Track 4 px; loaded parts lighter, images that failed leave a gap with an amber tick; thumb 10 x 28; findings a yellow dot on the left, key images a white diamond on the right. First image at the top. Click jumps, drag scrolls, a click within 4 px of a mark goes to that image. Focused: up and down 1, Page Up and Down 10, Home, End. It announces "Image 49 of 109". Hover shows no bubble.
+
+### Film strip
+- Per study: relation with icon, date, gap in PM's words, description, reason line, then films; Current first. Below: Newer studies, Older studies, Other studies with this ID, as rows; "Could not check for priors". Narrow and wide hold the same text; narrow wraps it.
+- Film: whole image on black, 76 or 86 px high, name and count under it. In the active pane: accent ring and filled caption. In another pane: thin ring. Loading: line under the image. Cannot be shown: info mark and item name. No image: the modality. Dragging: 60% opaque, the pane under it gets a dashed frame.
+- Click or Enter shows it in the active pane; drag to any pane. Loading series: scan line. None: "No series in this study".
+
+### Dock and Find
+Order: **Window, Measure, Region, Mark, Key image | Planes, 3D, Compare, More | Find a tool**, look (Tide or Studio), menu. Contents follow the mapping table; protocol stages go in Compare; Fit, Rotate left, Flip down, Undo, Redo and Hide corner text join More (two columns); archive name, image count and timings go in About.
+- Window, Measure, Region, Mark: one press takes up the tool last used there (at first W/L, Length, Ellipse, Arrow) and opens its menu above the button. The next press on the image draws and closes the menu. So the usual tool is one click and any other two.
+- In use: filled, with the tool's own name and icon. Toggles are filled while on. Not available: 45% opaque, reason in the tooltip.
+- Settings "tool names" off: icons with tooltips, 44 px wide. Menus show shortcuts and stay within the window.
+- Cine opens a 40 px bar (play, speed, close) between panes and band, taking its space from the panes.
+- **Find** lists every tool, menu item and preset, with shortcut and, when off, the reason. Today's right-click list gains Undo and Redo.
+
+### Findings card
+Pill "Findings 2" counts findings in all open studies, 0 included, with a triangle while key images or report text are unsaved. It or P opens the card on the last tab; P, Esc or the cross closes it. The tabs hold today's three panels, words and states (empty, saving, failed). Findings are grouped Current first, others under their relation: label or tool name, tool and image number, value. Hide and delete show on hover and focus, always on touch. Thumbnails in rows are slice 2.
+
+### Keys and focus
+- F6 and Shift+F6 move between regions in this order: capsule, strip, panes with rails, card, dock, pill. Tab moves inside. The dock is one stop: left and right move, up or Enter opens, Esc closes and returns to the pane.
+- New keys F, S (strip), P (card), T (corner text) can be changed; a key the reader already uses stays theirs. Keys pressed in a strip, rail, dock, menu or field do not reach the image.
+- Focus ring 2 px accent, 2 px outside, or inside where a panel would clip it. The mouse entering a pane no longer drops focus.
+- Clicks (today): change series 1 (1); Length 1 (1); Cobb 2 (1 to 2); preset 2 or one key (same); findings 1 (1). MedDream's were not measured.
+
+### Components, in commit order
+Each step builds and passes alone; an old control goes in the step that replaces it; controls that move keep their `data-cy` names.
+1. `ui/tokens`, `theme`, `componentCss`, `annotationStyle`: two looks, fonts, image colours; migrate `reading` and `clinic` to `tide`, `daylight` to `studio`, also in site config. App icon, splash and the no-OHIF accent test follow. Worklist changes colour only.
+2. `cornerOverlays`, `studyTag`, `fusionBadge`, `ImageProblems`, `MessageState`, `EmptySlots`: sizes, sides, X-ray fitting, T.
+3. New `layout/Dock`, from `ToolPalette`, `LayoutPicker`, `WindowLevelPresets`; `CommandPalette` complete; own cine bar. Ribbon, `foldCounts` and header buttons go; `RoomLightMenu` becomes a switch.
+4. New `layout/IdentityCapsule` from `PatientBanner`; `useStudyBanner` gains missing words and age rules; `SeriesTray` becomes the strip; label. Header and `StatusBar` go. `leniewer.layout.v1` is read once: compact to narrow, a changed width to wide.
+5. `Inspector` becomes the card with the pill; the icon strip goes. `KeyImagesPanel` and `ReportPanel` change style only.
+6. New `layout/SliceRail`, one layer over the grid; the pane's right padding makes its room.
+7. Leniewer's own MPR arrangement.
+8. Focus view, F6, layout under 1024.
+
+Unchanged: `patientMatch`, hanging rules except MPR, report and key image storage, export, `ViewportMenu` (plus two items), settings windows.
+
+### Open
+- Owner: may MPR change from three equal strips to one large and two small planes? Default: yes.
+- Radiologist: X-ray and ultrasound may open up to 56 px shorter to keep text off them. Default: yes.

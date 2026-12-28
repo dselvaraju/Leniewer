@@ -4,10 +4,10 @@ import { useAppConfig } from '@state';
 import { utils } from '@ohif/core';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { SIGN_IN_AGAIN, isRefusal } from '../nonImage/data/imageProblem';
-import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { arrangeAfresh, fillEmptySlots } from '../hangingProtocols/hangStudies';
 import { matchRecords, recordsOf, StudyRelation } from '../worklist/patientMatch';
 import { searchStudies, WorklistStudy } from '../worklist/archiveSearch';
-import { addressStudyUids as studiesAsked, currentStudyUid, openStudy } from '../overlays/useStudyRelation';
+import { addressStudyUids as studiesAsked, currentStudyUid, openStudy, useOpenStudies } from '../overlays/useStudyRelation';
 import { Button, Icon } from '../ui';
 import { retryStudy, studyOutcome, useStudyLoads } from './studyLoad';
 
@@ -115,6 +115,24 @@ const STUDY_KIND: Partial<Record<StudyRelation, string>> = {
   different: 'study of a different patient',
 };
 
+/** Whether a pane shows the study being read; follows the grid. */
+function useCurrentOnScreen(servicesManager: any): boolean {
+  const { viewportGridService, displaySetService } = servicesManager.services;
+  const read = () =>
+    [...(viewportGridService.getState().viewports?.values() ?? [])].some((v: any) =>
+      v?.displaySetInstanceUIDs?.some((uid: string) => displaySetService.getDisplaySetByUID(uid)?.StudyInstanceUID === currentStudyUid())
+    );
+  const [onScreen, setOnScreen] = useState(read);
+  useEffect(() => {
+    const update = () => setOnScreen(read());
+    update();
+    const E = viewportGridService.EVENTS;
+    const subs = [E.GRID_STATE_CHANGED, E.LAYOUT_CHANGED].map(ev => viewportGridService.subscribe(ev, update));
+    return () => subs.forEach(s => s.unsubscribe());
+  }, [viewportGridService, displaySetService]); // eslint-disable-line react-hooks/exhaustive-deps
+  return onScreen;
+}
+
 /** Some of what was asked for is open and some never came: said for as long as that is so. */
 export function MissingStudies({ extensionManager, servicesManager }: { extensionManager: any; servicesManager: any }) {
   const loads = useStudyLoads();
@@ -122,7 +140,22 @@ export function MissingStudies({ extensionManager, servicesManager }: { extensio
   const missing = asked.map(uid => ({ uid, load: loads.get(uid) })).filter(({ load }) => ['failed', 'incomplete'].includes(studyOutcome(load)));
   const dataSource = extensionManager.getActiveDataSource()[0];
   const listed = useListed(dataSource, missing.map(m => m.uid).filter(uid => uid !== currentStudyUid()));
-  const shown = missing.length > 0;
+  // The study being read came on Retry, while the reader had another in its pane: that pane is not taken away.
+  useOpenStudies(servicesManager.services.displaySetService);
+  const [cameLate, setCameLate] = useState(false);
+  const onScreen = useCurrentOnScreen(servicesManager);
+  useEffect(() => {
+    if (onScreen) setCameLate(false);
+  }, [onScreen]);
+  const waiting = cameLate && !onScreen && !!openStudy(servicesManager.services.displaySetService, currentStudyUid());
+  const retry = async () => {
+    const currentFailed = missing.some(m => m.uid === currentStudyUid() && studyOutcome(m.load) === 'failed');
+    await Promise.all(missing.map(m => retryStudy(dataSource, m.uid)));
+    fillEmptySlots(servicesManager);
+    // Once the panes had time to take it.
+    if (currentFailed) window.setTimeout(() => setCameLate(true), 300);
+  };
+  const shown = missing.length > 0 || waiting;
   // The viewports below give up or take back the space of this line.
   useEffect(() => void window.dispatchEvent(new Event('resize')), [shown]);
   if (!shown) return null;
@@ -146,18 +179,30 @@ export function MissingStudies({ extensionManager, servicesManager }: { extensio
     }
     return `${study[0].toUpperCase()}${study.slice(1)} could not be loaded and is not shown.${why}`;
   };
-  return (
-    <div className="lw-study-missing" role="alert" data-cy="lw-study-missing">
-      <span>{missing.map(say).join(' ')}</span>
-      <Button
-        variant="secondary"
-        icon="refresh"
-        data-cy="lw-study-missing-retry"
-        onClick={() => void Promise.all(missing.map(m => retryStudy(dataSource, m.uid))).then(() => fillEmptySlots(servicesManager))}
-      >
-        Retry
+  const arrived = waiting && (
+    <div className="lw-study-missing" role="alert" data-cy="lw-current-arrived">
+      <span>The current study has arrived. No pane shows it yet.</span>
+      <Button variant="secondary" data-cy="lw-current-show" onClick={() => arrangeAfresh(servicesManager)}>
+        Show current study
       </Button>
     </div>
+  );
+  if (!missing.length) return arrived || null;
+  return (
+    <>
+      {arrived}
+      <div className="lw-study-missing" role="alert" data-cy="lw-study-missing">
+        <span>{missing.map(say).join(' ')}</span>
+        <Button
+          variant="secondary"
+          icon="refresh"
+          data-cy="lw-study-missing-retry"
+          onClick={() => void retry()}
+        >
+          Retry
+        </Button>
+      </div>
+    </>
   );
 }
 

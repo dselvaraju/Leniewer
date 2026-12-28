@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, RELATION_LABEL } from './patientMatch';
+import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, RELATION_LABEL, whoText } from './patientMatch';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
@@ -126,7 +126,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selected = studies.find(s => s.studyInstanceUid === selectedUid) ?? null;
-  const { series, others, check } = useStudyDetails(dataSource, selected);
+  const { series, seriesCheck, others, check } = useStudyDetails(dataSource, selected);
   const matched = useMemo(
     () => (selected ? others.map(o => ({ ...o, match: matchStudies(selected.study, o.study) })) : []),
     [selected, others]
@@ -330,7 +330,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </Chip>
             ))}
             <span className="lw-wl-total">
-              {loading ? 'Searching…' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
+              {loading ? 'Searching…' : error ? 'Search failed' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
             </span>
           </div>
 
@@ -423,7 +423,10 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </div>
 
               <div className="lw-wl-preview-body">
-                <div className="lw-set-title">Series ({series.length})</div>
+                <div className="lw-set-title">Series{seriesCheck === 'done' && ` (${series.length})`}</div>
+                {seriesCheck === 'failed' && (
+                  <div className="lw-wl-dim" role="alert" data-cy="lw-wl-series-failed">The series list could not be loaded</div>
+                )}
                 <ul className="lw-wl-series">
                   {series.map(se => (
                     <li key={se.seriesInstanceUid}>
@@ -458,7 +461,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                         {reasonText(match) && (
                           <div className="lw-match-note lw-wl-mismatch" data-relation={match.relation} data-cy="lw-match-note">
                             {reasonText(match)}
-                            {needsCheck(match.relation) && ` (${[p.patientName || NO_NAME, p.patientBirthDate && formatDate(p.patientBirthDate)].filter(Boolean).join(', ')})`}
+                            {needsCheck(match.relation) && ` (${whoText(match, formatDate)})`}
                           </div>
                         )}
                       </li>

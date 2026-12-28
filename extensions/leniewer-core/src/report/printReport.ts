@@ -1,7 +1,7 @@
 import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { collectFindings, collectKeyImages } from './collect';
-import { displayName, NO_NAME } from '../worklist/patientMatch';
+import { displayName, firstInstances, NO_NAME, peopleOf } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
 
@@ -37,7 +37,10 @@ async function thumbnail(imageId: string): Promise<string | undefined> {
 
 export async function buildReportHtml({ servicesManager }, studyUid: string, regulatoryLabel: string) {
   const study: any = DicomMetadataStore.getStudy(studyUid) ?? {};
-  const inst: any = study.series?.[0]?.instances?.[0] ?? {};
+  const inst: any = firstInstances(study)[0] ?? {};
+  const people = peopleOf(study);
+  const patient = people[0] ?? {};
+  const referrer = displayName(inst.ReferringPhysicianName);
   const report = reportStore.get(studyUid);
   const status = reportStore.status(studyUid);
   const measurements = collectFindings(servicesManager.services.measurementService, studyUid);
@@ -46,7 +49,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const statusText =
     status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(inst.PatientName))}</title>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(patient.name))}</title>
 <style>
   @page { margin: 16mm; }
   body { font: 11pt/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0; }
@@ -66,15 +69,16 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
 <header>
   <span class="status" data-cy="report-status">${esc(statusText)}</span>
   <h1>${esc(inst.StudyDescription || study.StudyDescription || 'Imaging report')}</h1>
+  ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
   <dl>
-    <dt>Patient</dt><dd>${esc(name(inst.PatientName))}</dd>
-    <dt>MRN</dt><dd>${esc(inst.PatientID)}</dd>
-    <dt>Birth date</dt><dd>${esc(date(inst.PatientBirthDate))}</dd>
-    <dt>Sex</dt><dd>${esc(inst.PatientSex)}</dd>
+    <dt>Patient</dt><dd>${esc(name(patient.name))}</dd>
+    <dt>MRN</dt><dd>${esc(patient.mrn)}</dd>
+    <dt>Birth date</dt><dd>${esc(date(patient.birthDate))}</dd>
+    <dt>Sex</dt><dd>${esc(patient.sex)}</dd>
     <dt>Study date</dt><dd>${esc(date(inst.StudyDate))}</dd>
     <dt>Accession</dt><dd>${esc(inst.AccessionNumber)}</dd>
     <dt>Institution</dt><dd>${esc(inst.InstitutionName)}</dd>
-    <dt>Referring</dt><dd>${esc(name(inst.ReferringPhysicianName))}</dd>
+    ${referrer ? `<dt>Referring</dt><dd>${esc(referrer)}</dd>` : ''}
   </dl>
 </header>
 <h2>Findings</h2>${paragraphs(report.findings)}

@@ -97,6 +97,28 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
   );
 }
 
+const withIdentity = new WeakMap<object, React.ComponentType<any>>();
+
+/** The engine's own view of a report in text shows no patient; it gets the strip that every other item has. The same wrapper each time, so that nothing is mounted anew. */
+export function identifiedReport(Component: any, servicesManager: any): React.ComponentType<any> {
+  if (!withIdentity.has(Component)) {
+    withIdentity.set(Component, (props: any) => {
+      const [ds] = props.displaySets;
+      // A report of measurements is shown on its images, which carry the corner text.
+      if (!ds || ds.isImagingMeasurementReport) return <Component {...props} />;
+      return (
+        <div className="lw-item" style={darkroomVars(PALETTES.reading) as React.CSSProperties} data-cy="lw-text-report">
+          <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />
+          <div className="min-h-0 flex-1">
+            <Component {...props} />
+          </div>
+        </div>
+      );
+    });
+  }
+  return withIdentity.get(Component)!;
+}
+
 export function getViewportModule(managers: any) {
   return [
     {

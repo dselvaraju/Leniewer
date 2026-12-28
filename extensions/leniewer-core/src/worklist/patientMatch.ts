@@ -17,6 +17,8 @@ export type Study = {
   date?: string;
   time?: string;
   modalities?: string;
+  /** What this series itself sent, when blanks above were filled from the study's other series. */
+  sent?: Study;
 };
 
 /** `unknown`: the study being read is not open, so there is nothing to compare with. */
@@ -38,6 +40,17 @@ export type StudyMatch = {
   note?: string;
   /** "5 days earlier"; only for a prior or newer study. */
   gap?: string;
+  /** The person that does not match, with the values that differ. */
+  who?: Who;
+};
+
+export type Who = {
+  name: string;
+  birthDate?: string;
+  /** "ID B2", "sex M": only those that differ. */
+  also: string[];
+  /** It is another series of the study being read that differs. */
+  inCurrent?: boolean;
 };
 
 export const RELATION_LABEL: Record<StudyRelation, string> = {
@@ -57,15 +70,18 @@ export const needsCheck = (r?: StudyRelation) => r === 'unconfirmed' || r === 'd
 // ---------- Placeholders ----------
 
 const PLACEHOLDER_IDS = new Set(
-  'UNKNOWN UNIDENTIFIED ANON ANONYMOUS NONE NA N/A NULL TEST TEMP 123456'.split(' ')
+  'UNKNOWN UNIDENTIFIED ANON ANONYMOUS NONE NA NULL TEST TEMP 123456'.split(' ')
 );
 const PLACEHOLDER_WORDS = new Set(['PATIENT', 'NAME', 'NO', 'MALE', 'FEMALE']);
 
 const text = (v: unknown): string => String((Array.isArray(v) ? v[0] : v) ?? '').trim();
+/** Compared without punctuation; nothing left, a single 0 or one repeated character is no ID. */
 const isPlaceholderId = (id: string) => {
-  const s = id.normalize('NFKC').toUpperCase();
-  return PLACEHOLDER_IDS.has(s) || /^(.)\1+$/u.test(s);
+  const s = id.normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{M}\p{N}\p{Co}]/gu, '');
+  return !s || s === '0' || PLACEHOLDER_IDS.has(s) || /^(.)\1+$/u.test(s);
 };
+/** Fillers that systems write when nobody entered a birth date. */
+const PLACEHOLDER_BIRTH_DATES = new Set(['19000101', '00010101', '11111111']);
 
 // ---------- Names ----------
 
@@ -91,18 +107,24 @@ const fold = (s: string) =>
     .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
     .replace(/[ŁØĐ]/g, c => ({ Ł: 'L', Ø: 'O', Đ: 'D' })[c]!)
     .normalize('NFC');
-const squeeze = (s: string) => s.replace(/[^\p{L}\p{M}\p{N}]/gu, '');
+/**
+ * Private-use characters stay: hospitals write rare names with them. So do the
+ * marks left where a character could not be read ("?" and U+FFFD).
+ */
+const squeeze = (s: string) => s.replace(/[^\p{L}\p{M}\p{N}\p{Co}\uFFFD?]/gu, '');
+const UNREADABLE = /[?\uFFFD]/;
+const hasLetters = (s: string) => /[\p{L}\p{N}\p{Co}]/u.test(s);
 
 type Name = { family: string; given: string; middle: string; suffix: string };
 
 function isPlaceholderName(folded: string): boolean {
-  if (/UNKNOWN|UNIDENTIFIED|ANONYMOUS/.test(folded)) return true;
+  if (!hasLetters(folded) || /UNKNOWN|UNIDENTIFIED|ANONYMOUS/.test(folded)) return true;
   // Family, given and middle: a title or suffix does not make a name.
   const words = folded
     .split('^')
     .slice(0, 3)
     .flatMap(part => part.split(/[\s,._-]+/))
-    .map(w => (w === 'N/A' ? w : squeeze(w)))
+    .map(squeeze)
     .filter(Boolean);
   if (words.length === 2 && words.includes('DOE') && (words.includes('JOHN') || words.includes('JANE'))) return true;
   return words.length > 0 && words.every(w => PLACEHOLDER_WORDS.has(w) || isPlaceholderId(w));
@@ -118,7 +140,11 @@ function parseGroup(group: string): Name | undefined {
 
 /** Rule 12: the first group that is filled, as shown to the reader; '' when all are blank. */
 export function displayName(pn: unknown): string {
-  const group = nameGroups(pn).find(g => squeeze(g));
+  const groups = nameGroups(pn);
+  return groupText(groups.find(hasLetters) ?? groups.find(g => squeeze(g)));
+}
+
+function groupText(group?: string): string {
   if (!group) return '';
   const [family, ...rest] = group.split('^').map(p => p.trim());
   return [family, rest.filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -147,7 +173,7 @@ function realTime(v: unknown): string {
 function birthDateOf(s: Study): string {
   const born = realDate(s.birthDate);
   const made = realDate(s.date);
-  return born === '19000101' || (made && born > made) ? '' : born;
+  return PLACEHOLDER_BIRTH_DATES.has(born) || (made && born > made) ? '' : born;
 }
 
 // ---------- The three identifiers ----------
@@ -175,9 +201,24 @@ function compareIds(a: Study, b: Study): Verdict {
   return x === y ? agrees : unchecked('ID differs in upper and lower case');
 }
 
-function compareNames(a: Study, b: Study): Verdict {
+const GROUP_NAME = ['', ' in ideographic characters', ' in phonetic characters'];
+const readable = (part: string) => !UNREADABLE.test(part);
+
+/** `group`: the name group that differs, for the words beside the reason. */
+function compareNames(a: Study, b: Study): Verdict & { group?: number } {
   const [raw, other] = [nameGroups(a.name), nameGroups(b.name)];
   const pairs = raw.map((g, i) => [parseGroup(g), parseGroup(other[i])] as const);
+  // A character that was lost could have been any: only the very same text may still agree.
+  const lost = raw.findIndex((g, i) => {
+    const [x, y] = [g, other[i]].map(v => fold(v).split('^').map(squeeze).join('^').replace(/\^+$/, ''));
+    return !!x && !!y && x !== y && !(readable(x) && readable(y));
+  });
+  const differs = pairs.findIndex(
+    ([p, q]) => p && q && (['family', 'given'] as const).some(part => p[part] !== q[part] && readable(p[part]) && readable(q[part]))
+  );
+  if (differs >= 0) return { ...contradicts(`different name${GROUP_NAME[differs]}`), group: differs };
+  if (lost >= 0) return { ...unchecked(`unreadable character in the name${GROUP_NAME[lost]}`), group: lost };
+
   const shared = pairs.filter((p): p is readonly [Name, Name] => !!p[0] && !!p[1]);
   if (!shared.length) {
     const blank = [raw, other].map(groups => !groups.some(squeeze));
@@ -185,12 +226,18 @@ function compareNames(a: Study, b: Study): Verdict {
     const real = [0, 1].every(side => pairs.some(p => p[side]));
     return unchecked(real ? 'names in different scripts' : 'placeholder name');
   }
-  if (shared.some(([p, q]) => p.family !== q.family || p.given !== q.given)) return contradicts('different name');
-  const reasons = [
-    ...(shared.some(([p, q]) => p.middle && q.middle && p.middle !== q.middle) ? ['different middle name'] : []),
-    ...(shared.some(([p, q]) => p.suffix !== q.suffix) ? ['different name suffix'] : []),
-  ];
-  return reasons.length ? unchecked(...reasons) : agrees;
+  const reasons: string[] = [];
+  let group: number | undefined;
+  pairs.forEach(([p, q], i) => {
+    if (!p || !q) return;
+    const found = [
+      ...(p.middle && q.middle && p.middle !== q.middle ? ['different middle name'] : []),
+      ...(p.suffix !== q.suffix ? ['different name suffix'] : []),
+    ].filter(why => !reasons.includes(why));
+    if (found.length) group ??= i;
+    reasons.push(...found);
+  });
+  return reasons.length ? { ...unchecked(...reasons), group } : agrees;
 }
 
 function compareBirthDates(a: Study, b: Study): Verdict {
@@ -239,6 +286,24 @@ function compareOrder(current: Study, other: Study): Pick<StudyMatch, 'relation'
 
 // ---------- The rule ----------
 
+/** The other person, by the values that were really sent and that differ. */
+function whoIs(a: Study, b: Study, group?: number): Who {
+  const said = b.sent ?? b;
+  const inGroup = group === undefined ? '' : nameGroups(said.name)[group];
+  const other = (label: string, x: unknown, y: unknown) =>
+    text(y) && text(x).toUpperCase() !== text(y).toUpperCase() ? [`${label} ${text(y)}`] : [];
+  return {
+    name: (squeeze(inGroup) && groupText(inGroup)) || displayName(said.name),
+    birthDate: text(said.birthDate) || undefined,
+    also: [
+      // Upper and lower case of an ID count.
+      ...(text(b.mrn) && text(a.mrn) !== text(b.mrn) ? [`ID ${text(b.mrn)}`] : []),
+      ...(text(a.issuer) ? other('ID issuer', a.issuer, b.issuer) : []),
+      ...(text(a.sex) ? other('sex', a.sex, b.sex) : []),
+    ],
+  };
+}
+
 /** What `other` is to `current`. Whether it is the same patient does not depend on which is which. */
 export function matchStudies(current: Study, other: Study): StudyMatch {
   const id = compareIds(current, other);
@@ -249,7 +314,8 @@ export function matchStudies(current: Study, other: Study): StudyMatch {
   const sexDiffers = (m === 'M' && n === 'F') || (m === 'F' && n === 'M');
   const reasons = [...all.flatMap(v => v.reasons), ...(sexDiffers ? ['different sex'] : [])];
 
-  if (all.filter(v => v.is === 'contradicts').length >= 2) return { relation: 'different', reasons };
+  const who = whoIs(current, other, name.group);
+  if (all.filter(v => v.is === 'contradicts').length >= 2) return { relation: 'different', reasons, who };
 
   const bothBlank = !birthDateOf(current) && !birthDateOf(other);
   const sameIssuer = issuerOf(current) === issuerOf(other);
@@ -258,7 +324,7 @@ export function matchStudies(current: Study, other: Study): StudyMatch {
     return { ...compareOrder(current, other), reasons: [], note: bothBlank ? 'No birth date to check' : undefined };
   }
   if (bothBlank && !sameIssuer && id.is === 'agrees') reasons.push('ID issuer missing in one study');
-  return { relation: 'unconfirmed', reasons };
+  return { relation: 'unconfirmed', reasons, who };
 }
 
 export const isSamePatient = (a: Study, b: Study) => !needsCheck(matchStudies(a, b).relation);
@@ -269,6 +335,14 @@ export const relationText = (m: StudyMatch) => [RELATION_LABEL[m.relation], m.ga
 /** The line under a study that needs checking, or whose check was not complete. */
 export const reasonText = (m: StudyMatch): string | undefined =>
   needsCheck(m.relation) ? `Check before comparing: ${m.reasons.join(', ')}` : m.note;
+
+/** The person after the reasons: "Two, Bob, 01-Jan-1980, ID B2". */
+export function whoText(m: StudyMatch, formatDate: (d: string) => string): string {
+  if (!needsCheck(m.relation) || !m.who) return '';
+  const { name, birthDate, also, inCurrent } = m.who;
+  const person = [name || NO_NAME, birthDate && formatDate(birthDate), ...also].filter(Boolean).join(', ');
+  return inCurrent ? `the current study also holds ${person}` : person;
+}
 
 // ---------- Studies as the engine holds them ----------
 
@@ -285,42 +359,120 @@ export const fromInstance = (i: any): Study => ({
 const FIELDS = ['mrn', 'issuer', 'name', 'birthDate', 'sex', 'date', 'time'] as const;
 const filled = (f: (typeof FIELDS)[number], v: unknown) => (f === 'name' ? nameGroups(v).some(squeeze) : text(v) !== '');
 
-/** The first image or object of every series that has one. A bare instance stands for its study. */
-const instancesOf = (study: any): any[] =>
-  Array.isArray(study?.series) ? study.series.map((s: any) => s?.instances?.[0]).filter(Boolean) : study ? [study] : [];
+const before = (x: unknown, y: unknown) => {
+  const [m, n] = [x, y].map(v => (v === undefined || v === null || v === '' ? Infinity : Number(v)));
+  return m < n ? -1 : m > n ? 1 : 0;
+};
+
+/** The first image or object of every series that has one, in the order of the series list. A bare instance stands for its study. */
+export const firstInstances = (study: any): any[] =>
+  Array.isArray(study?.series)
+    ? study.series
+        .map((s: any) => s?.instances?.[0])
+        .filter(Boolean)
+        .sort((a: any, b: any) => before(a.SeriesNumber, b.SeriesNumber))
+    : study
+      ? [study]
+      : [];
+
+/** What each series says of the patient. A value one series leaves out is taken from the others. */
+function seriesRecords(study: any): { seriesUid?: string; record: Study }[] {
+  const instances = firstInstances(study);
+  const said = instances.map(fromInstance);
+  const common: Study = {};
+  for (const f of FIELDS) (common as any)[f] = said.find(s => filled(f, s[f]))?.[f];
+  return said.map((s, i) => {
+    const record: Study = { ...common, sent: s };
+    for (const f of FIELDS) if (filled(f, s[f])) (record as any)[f] = s[f];
+    return { seriesUid: instances[i].SeriesInstanceUID, record };
+  });
+}
 
 /**
  * What an open study says of its patient. Every series is asked, because one
- * that comes later may contradict the first. A value one series leaves out is
- * taken from the others.
+ * that comes later may contradict the first.
  */
 export function recordsOf(study: any): Study[] {
-  const said = instancesOf(study).map(fromInstance);
-  const common: Study = {};
-  for (const f of FIELDS) (common as any)[f] = said.find(s => filled(f, s[f]))?.[f];
   const distinct = new Map<string, Study>();
-  for (const s of said) {
-    const whole: Study = { ...common };
-    for (const f of FIELDS) if (filled(f, s[f])) (whole as any)[f] = s[f];
-    distinct.set(JSON.stringify(FIELDS.map(f => (f === 'name' ? nameGroups(whole.name) : text(whole[f])))), whole);
+  for (const { record } of seriesRecords(study)) {
+    const key = JSON.stringify(FIELDS.map(f => (f === 'name' ? nameGroups(record.name) : text(record[f]))));
+    if (!distinct.has(key)) distinct.set(key, record);
   }
   return [...distinct.values()];
 }
 
+// ---------- One study, two people (rule 14) ----------
+
+/** The same for two series that write one person's tags alike, also when those are placeholders. */
+const personKey = (s: Study) =>
+  JSON.stringify([
+    text(s.mrn),
+    issuerOf(s),
+    text(s.birthDate),
+    text(s.sex).toUpperCase(),
+    ...nameGroups(s.name).map(g => {
+      const [family = '', given = '', middle = '', , suffix = ''] = fold(g).split('^').map(squeeze);
+      return [family, given, middle, suffix];
+    }),
+  ]);
+const samePerson = (a: Study, b: Study) => personKey(a) === personKey(b) || isSamePatient(a, b);
+
+/** Whether the series of one study name different people. */
+export const holdsTwoPeople = (records: Study[]): boolean =>
+  records.some((a, i) => records.slice(i + 1).some(b => !samePerson(a, b)));
+
+/** The series that do not match the first one of their study, with the reason. */
+export function strangeSeries(study: any): Map<string, StudyMatch> {
+  const [first, ...rest] = seriesRecords(study);
+  return new Map(
+    rest.filter(s => s.seriesUid && !samePerson(first.record, s.record)).map(s => [s.seriesUid!, matchStudies(first.record, s.record)])
+  );
+}
+
+/** The people one study names, each by the first series that does. */
+export function peopleOf(study: any): Study[] {
+  const people: Study[] = [];
+  for (const { record } of seriesRecords(study)) if (people.every(p => !samePerson(p, record))) people.push(record);
+  // With one person, every value counts wherever it was sent; with two, each keeps its own.
+  return people.length > 1 ? people.map(p => p.sent!) : people;
+}
+
 const STRICTER: StudyRelation[] = ['prior', 'newer', 'same-day', 'undated', 'unconfirmed', 'different'];
 
-/** The strictest answer that any part of the two studies gives. Undefined when either has nothing to compare. */
+/**
+ * The strictest answer that any part of the two studies gives. Undefined when
+ * either has nothing to compare. A study that holds two people is never confirmed.
+ */
 export function matchRecords(current: Study[], other: Study[]): StudyMatch | undefined {
-  const all = current.flatMap(a => other.map(b => matchStudies(a, b)));
+  const all = current.flatMap((a, i) =>
+    other.map(b => {
+      const match = matchStudies(a, b);
+      // The header shows the first person, so the one that differs has to be named.
+      if (i > 0 && match.who && !samePerson(current[0], a)) match.who = { ...matchStudies(b, a).who!, inCurrent: true };
+      return match;
+    })
+  );
   const relations = new Set(all.map(m => m.relation));
   // Two dates within one study leave the order open.
   if (relations.has('prior') && (relations.has('newer') || relations.has('same-day'))) all.push({ relation: 'undated', reasons: [] });
-  return all.sort((a, b) => STRICTER.indexOf(b.relation) - STRICTER.indexOf(a.relation))[0];
+  const strictest = all.sort((a, b) => STRICTER.indexOf(b.relation) - STRICTER.indexOf(a.relation))[0];
+  if (!strictest) return undefined;
+  const mixed = [
+    ...(holdsTwoPeople(current) ? ['more than one patient in the current study'] : []),
+    ...(holdsTwoPeople(other) ? ['more than one patient in that study'] : []),
+  ];
+  if (!mixed.length) return strictest;
+  const { relation, reasons, who } = strictest;
+  return needsCheck(relation)
+    ? { relation, reasons: [...mixed, ...reasons], who }
+    : { relation: 'unconfirmed', reasons: mixed, who: whoIs(current[0], other[0]) };
 }
 
 /** What an open study is to the one being read. */
 export function matchOpen(currentUid: string | undefined, current: any, study: any): StudyMatch {
-  if (!currentUid || study?.StudyInstanceUID === currentUid) return { relation: 'current', reasons: [] };
+  // Without a current study in the address nothing can be said of the others.
+  if (!currentUid) return { relation: 'unknown', reasons: [] };
+  if (study?.StudyInstanceUID === currentUid) return { relation: 'current', reasons: [] };
   return matchRecords(recordsOf(current), recordsOf(study)) ?? { relation: 'unknown', reasons: [] };
 }
 
@@ -381,9 +533,10 @@ export type ArchiveCheck = 'searching' | 'done' | 'failed';
 /**
  * Why a comparison slot is empty. `open` and `listed` are what the open studies
  * and those only in the archive are to the study being read; `view` is the
- * mammogram view the slot is for.
+ * mammogram view the slot is for; `mixed`: the study being read holds two people.
  */
-export function emptySlotText({ view, open, listed, archive }: { view?: string; open: StudyRelation[]; listed: StudyRelation[]; archive: ArchiveCheck }): string {
+export function emptySlotText({ view, open, listed, archive, mixed }: { mixed?: boolean; view?: string; open: StudyRelation[]; listed: StudyRelation[]; archive: ArchiveCheck }): string {
+  if (mixed) return 'No prior shown: more than one patient in this study';
   if (open.includes('prior')) return view ? `No prior ${view}` : 'No matching series in prior';
   if (archive === 'searching') return 'Looking for priors';
   const all = [...open, ...listed];

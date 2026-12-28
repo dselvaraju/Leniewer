@@ -4,6 +4,8 @@ import { Button, Icon, Kbd, Tip } from '../ui';
 import { keyImageStore } from './keyImageStore';
 import { KEY_COLOR } from './KeyImageBadge';
 import { keyImageSync } from './keyImageSync';
+import { matchOf, useOpenStudies } from '../overlays/useStudyRelation';
+import { RELATION_LABEL } from '../worklist/patientMatch';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** DICOM DA (YYYYMMDD) → 28-Nov-2026, matching the banner and overlays. */
@@ -14,12 +16,18 @@ const formatDate = (d?: string) =>
 export function KeyImagesPanel() {
   const { servicesManager, commandsManager, extensionManager } = useSystem();
   const { displaySetService } = servicesManager.services;
+  useOpenStudies(displaySetService);
   useSyncExternalStore(keyImageSync.subscribe, keyImageSync.getVersion);
   const [saving, setSaving] = useState(false);
   const studyUids = Array.from(
     new Set(displaySetService.getActiveDisplaySets().map(d => d.StudyInstanceUID))
   ) as string[];
   const items = keyImageStore.list(studyUids);
+  /** As on the panes: said as soon as anything but the study being read is open. */
+  const relationOf = (uid: string) => {
+    const { relation } = matchOf(displaySetService, uid);
+    return studyUids.length > 1 || relation !== 'current' ? relation : undefined;
+  };
   const states = studyUids.map(uid => keyImageSync.state(uid));
   const unsaved = states.includes('unsaved');
   const canSave = keyImageSync.canSave(extensionManager);
@@ -49,7 +57,9 @@ export function KeyImagesPanel() {
         </p>
       ) : (
         <ul className="lw-keys-list">
-          {items.map(k => (
+          {items.map(k => {
+            const relation = relationOf(k.studyInstanceUid);
+            return (
             <li key={k.imageId} className="lw-finding">
               <button
                 type="button"
@@ -67,6 +77,9 @@ export function KeyImagesPanel() {
                   <span className="lw-finding-where" data-cy="leniewer-key-image-meta">
                     {[formatDate(k.studyDate), k.seriesDescription].filter(Boolean).join(' · ')}
                   </span>
+                  {relation && (
+                    <span className="lw-rel" data-relation={relation} data-cy="lw-key-image-relation">{RELATION_LABEL[relation]}</span>
+                  )}
                 </span>
               </button>
               <Tip content="Remove key image">
@@ -75,7 +88,8 @@ export function KeyImagesPanel() {
                 </button>
               </Tip>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       <div className="lw-keys-foot" data-cy="leniewer-key-images-archive">

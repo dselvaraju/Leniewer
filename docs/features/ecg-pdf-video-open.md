@@ -103,6 +103,10 @@ Interim, in today's kit, because the whole look is about to be replaced. Only th
 Gate 4, third round, 2026-12-28, commit `9f49978`, production build. **Result: RETURN.**
 Failing tests for defects 1 to 4 (`patient-order.spec.ts`) are kept out of the branch until the fixes land.
 
+**Retest, 2026-12-28, commit `ae0f33f`:** defects 1 to 7 are fixed. Defect 6 was retested by hand in the viewer only; its worklist
+warning is covered by `patient-match.spec.ts`. From earlier rounds: at 1024 px the name now shows; at 390 px it is still hidden; the
+text SR was not retested. New findings are in [patient match](patient-match-and-order.md#test-report).
+
 **Safety**
 
 1. **The other patient's study fills the screen under the current patient's name. New.** Open a study

@@ -15,6 +15,7 @@ import { SeriesTray } from './SeriesTray';
 import { Inspector, useLeniewerPanels } from './Inspector';
 import { CommandPalette } from './CommandPalette';
 import { EmptySlots } from './EmptySlots';
+import { identifiedReport } from '../nonImage/NonImageViewport';
 import { ImageProblems } from '../nonImage/ImageProblems';
 import { guardedScreen, guardedViewport } from '../errors/ScreenBoundary';
 import { MissingStudies, StudyProblem, useOpenState } from '../errors/StudyProblems';
@@ -192,7 +193,7 @@ function LeniewerLayout({
       throw new Error(`Viewport ${vc.namespace} is not registered by any loaded extension`);
     }
     return {
-      component: guardedViewport(entry.component),
+      component: guardedViewport(vc.namespace.includes('cornerstone-dicom-sr') ? identifiedReport(entry.component, servicesManager) : entry.component),
       isReferenceViewable: entry.isReferenceViewable,
       displaySetsToDisplay: vc.displaySetsToDisplay,
     };
@@ -220,7 +221,7 @@ function LeniewerLayout({
       {/* Header: identity first */}
       <header
         className="bg-card border-border flex shrink-0 items-center gap-4 border-b px-3"
-        style={{ height: HEADER_H }}
+        style={{ minHeight: HEADER_H }}
       >
         <LeniewerLogo />
         {(appConfig.showStudyList || appConfig.leniewer?.worklist) && (

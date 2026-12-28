@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { commandApplies } from './data/allowedCommands';
-import { markPlaced } from '../hangingProtocols/hangStudies';
 import { activeProtocolId, chooseVolumeSeries, isVolumeProtocol, nothingHung, volumeRefusal, volumeSeries } from '../toolbar/volumeTools';
 
 /** Ribbon buttons that still make sense on an ECG, PDF, video or message. */
@@ -70,9 +69,7 @@ export function guardCommands({ servicesManager, commandsManager }: any) {
           return undefined;
         }
         if (current && !isVolumeProtocol(hangingProtocolService, current)) before = current;
-        const { displaySetInstanceUID } = volumeSeries(servicesManager);
-        chooseVolumeSeries(displaySetInstanceUID);
-        markPlaced(displaySetInstanceUID);
+        chooseVolumeSeries(volumeSeries(servicesManager).displaySetInstanceUID);
         // Matched afresh: the engine would reuse the series of the last volume view.
         if (name === 'setHangingProtocol') rest[0] = { ...options, reset: true };
       } else if (name === 'toggleHangingProtocol' && nothingHung(viewportGridService)) {

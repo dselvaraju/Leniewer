@@ -76,7 +76,10 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
       );
       setStudies(sorted);
     } catch (e) {
-      if (id === requestId.current) setError((e as Error)?.message ?? 'Search failed');
+      if (id !== requestId.current) return;
+      // What was found before is no answer to this search.
+      setStudies([]);
+      setError((e as Error)?.message ?? 'Search failed');
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -93,19 +96,28 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
 /** Series of the selected study, and the other studies filed under the same ID. */
 export function useStudyDetails(dataSource, study: WorklistStudy | null) {
   const [series, setSeries] = useState<WorklistSeries[]>([]);
+  const [seriesCheck, setSeriesCheck] = useState<ArchiveCheck>('searching');
   const [others, setOthers] = useState<WorklistStudy[]>([]);
   const [check, setCheck] = useState<ArchiveCheck>('searching');
 
   useEffect(() => {
     let cancelled = false;
     setSeries([]);
+    setSeriesCheck('searching');
     setOthers([]);
     setCheck('searching');
     if (!dataSource || !study) return;
     dataSource.query.series
       .search(study.studyInstanceUid)
-      .then(s => !cancelled && setSeries(s))
-      .catch(() => undefined);
+      .then(
+        // Every study has a series: an empty list means that the answer could not be read.
+        (s: WorklistSeries[] | undefined) => {
+          if (cancelled) return;
+          setSeries(s ?? []);
+          setSeriesCheck(s?.length ? 'done' : 'failed');
+        },
+        () => !cancelled && setSeriesCheck('failed')
+      );
     searchSameId(dataSource, study.studyInstanceUid, study.mrn).then(
       found => {
         if (cancelled) return;
@@ -119,5 +131,5 @@ export function useStudyDetails(dataSource, study: WorklistStudy | null) {
     };
   }, [dataSource, study]);
 
-  return { series, others, check };
+  return { series, seriesCheck, others, check };
 }

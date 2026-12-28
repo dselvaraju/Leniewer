@@ -24,7 +24,9 @@ prior is found. We match the empty viewport, and are stricter on identity.
 3. **Birth date.** Equal agrees, different contradicts, blank on either side is unchecked.
 4. **Placeholders count as blank**, from one shared list. ID: one repeated character (0000, XXX), or UNKNOWN, UNIDENTIFIED, ANON,
    ANONYMOUS, NONE, NA, N/A, NULL, TEST, TEMP, 123456. Name: contains UNKNOWN, UNIDENTIFIED or ANONYMOUS; is JOHN or JANE DOE; or has only
-   words from the ID list, PATIENT, NAME, NO, MALE, FEMALE. Birth date: not a real date, after its own study date, or 19000101.
+   words from the ID list, PATIENT, NAME, NO, MALE, FEMALE. Birth date: not a real date, after its own study date, 19000101, 00010101 or
+   11111111. IDs are compared with the list after removing punctuation, and a single 0 or nothing left counts as blank. A name with an
+   unreadable character (`?` or U+FFFD) agrees only with an identical one; a name with nothing readable is blank.
 5. **Result**, first that fits, and the same whichever study is asked about first:
    - **Different:** two or three identifiers contradict.
    - **Confirmed:** ID and name agree, sex is not M against F, and either the birth dates agree, or both are blank and the issuers are
@@ -45,6 +47,13 @@ prior is found. We match the empty viewport, and are stricter on identity.
     study hung automatically leaves its slot.
 12. A name is shown from its first filled group. "No name" appears only when all three are blank.
 13. MPR, 3D and every volume tool open the active pane's series, prior or not, with its tag, or refuse with today's reason.
+
+14. A single study whose series name different people (rule 5: not confirmed or different between two of its series) shows the header
+    chip "More than one patient in this study" for as long as it is open. The header then names the person in the active pane, and the
+    series list marks each series that does not match the first with its reason. That study is never a Prior and has none hung.
+
+Known limits: identity is read from the first image of each series; the archive search stops at 500 studies; local files cannot be
+checked for priors.
 
 Sources: name, ID, birth date and sex [may be empty](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.html), as
 may [study date and time](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.2.html), which mark the study's start.
@@ -114,3 +123,47 @@ Interim, today's kit: words and placement only.
 - **Empty slot**, first that fits: "No prior R CC" (prior open, view missing; "No matching series in prior" elsewhere); "Prior not
   opened"; "Possible prior: patient not confirmed"; "No earlier study: newer study in series list" (or "same-day", "undated"); "Could not
   check for priors"; "No prior found". While searching: "Looking for priors".
+
+## Test report
+
+Gate 4, 2026-12-28, commit `ae0f33f`, production build. **Result: RETURN.** Failing tests: `tests/e2e/patient-match-defects.spec.ts`.
+"Late" defects 2 and 3 need a source that loads series one by one, as the demo does; the default Orthanc setup does not.
+
+**Safety**
+
+1. **One study holding two people is read under one name, with no warning. Old.** Open a study with series 1 of One, Ann (1970) and
+   series 2 of Two, Bob (1980), and show series 2. Header: "One, Ann, 01-Jan-1970", no chip. Pane text: "Two, Bob, 01-Jan-1980". Expected:
+   a warning in the header. The rule already sees it: Ann's own prior is then called "Different patient". The brief has no line for this.
+
+**Major**
+
+2. **A study found to be another patient's comes back to a pane by itself. New.** Current and prior hung; one series of the prior fails.
+   Go to one pane, one-up or MPR of the current study, press Retry; the series is of another person. Going back hangs that study beside the
+   current one again. The tag says "Different patient". Expected: slot stays empty (rules 9 and 11). The same after MPR of the prior itself.
+3. **The slot it leaves denies a real prior. New.** As 2, with a second, true prior open: the slot reads "No matching series in prior",
+   though that prior has CT series. Expected: that prior, or a true reason (rules 8 and 10). It stays in the series list and the count.
+
+**Minor**
+
+4. Header says "No name", without a birth date, when only the first series lacks them. Old.
+5. Print shows "Referring: No name" when no referring physician was sent. New.
+6. The reason line can contradict itself: "different name (One, Ann)" for a study whose other series, or ideographic name, differs. New.
+7. With both chips at 1024 px the birth date is cut to "0", and sex, date and prior count are hidden; at 1366 the prior count is hidden.
+   The name and ID stay whole. At 390 px the header shows no identity (known).
+8. The current study fails, the reader puts another in the only pane, then Retry: the current study arrives but is not hung.
+9. The key image list gives a date but not "Prior" or "Patient not confirmed".
+
+**Passed**
+
+- Rows 1 to 32 and six extra cases, as separate DICOM studies in the viewer, each in both address orders: 76 of 76 for relation,
+  what is hung, and the first pane. Swapping the studies never changed the answer about the patient.
+- Worklist: 15 studies with one ID all listed, one prior ticked; button wording; failed search; Enter before the search ends.
+- Five studies open; current study failing, then Retry, with four in the address; swapped panes; a not-confirmed study kept through MPR.
+- MPR from all four MR panes and the prior; 3D and MIP of the prior; fusion only on the study with the PET. Mammogram panes refuse MPR.
+- Mammogram comparison stages: views, sides and dates right; slot reasons with the prior unopened and with a newer study.
+- Findings carry the relation; report and print hold only the current study's measurement and key image. Length agreed with the pixel scale.
+- Nine public studies and the synthetic CT, MR, X-ray, mammogram and PET/CT open without faults.
+
+**Not tested:** `test:perf` against main, room themes, keyboard-only use, real sign-in, other browsers, local files, contradictions inside
+one series, more than 500 studies with one ID, saving key images or a report across studies, an old build beside this one (new or old is
+judged from the code).

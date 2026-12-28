@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { currentStudyUid, matchOf, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
-import { emptySlotText, matchRecords, recordsOf } from '../worklist/patientMatch';
+import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
 /**
@@ -36,20 +36,21 @@ export function EmptySlots({ servicesManager }) {
   useEffect(() => {
     const read = () => {
       const state = viewportGridService.getState();
-      if (!state?.isHangingProtocolLayout) return setSlots([]);
-      const stage = hangingProtocolService.getActiveProtocol?.()?.stage;
+      const stage = state?.isHangingProtocolLayout ? hangingProtocolService.getActiveProtocol?.()?.stage : undefined;
       const out: Slot[] = [];
       let i = 0;
       state.viewports?.forEach((vp, id) => {
         const empty = !(vp?.displaySetInstanceUIDs ?? []).length;
-        if (empty && stage?.viewports?.[i]) {
+        // In a layout the reader chose, a pane still knows the slot that it was filled for.
+        const selectorId = vp?.displaySetOptions?.[0]?.id ?? stage?.viewports?.[i]?.displaySets?.[0]?.id;
+        if (empty && selectorId) {
           out.push({
             id,
             x: vp.x ?? 0,
             y: vp.y ?? 0,
             w: vp.width ?? 1,
             h: vp.height ?? 1,
-            selectorId: stage.viewports[i].displaySets?.[0]?.id,
+            selectorId,
           });
         }
         i++;
@@ -74,7 +75,7 @@ export function EmptySlots({ servicesManager }) {
     .filter(o => !openUids.includes(o.studyInstanceUid))
     .flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
   const label = (id?: string) =>
-    currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check }) : 'Current study not loaded');
+    currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded');
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (

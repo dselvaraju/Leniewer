@@ -8,7 +8,7 @@ import { fillEmptySlots } from '../hangingProtocols/hangStudies';
 import { currentStudyUid, matchOf, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
 import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
 import { WorklistStudy } from '../worklist/archiveSearch';
-import { matchRecords, needsCheck, NO_NAME, displayName, reasonText, recordsOf, RELATION_LABEL, relationText, StudyMatch } from '../worklist/patientMatch';
+import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relationText, strangeSeries, StudyMatch, whoText } from '../worklist/patientMatch';
 
 const { formatDate } = utils;
 
@@ -33,6 +33,8 @@ type Series = {
   itemName?: string;
   /** Why it cannot be shown, when that is known. */
   cannotShow?: string;
+  /** Names another person than the first series of its study. */
+  stranger?: StudyMatch;
 };
 
 type StudyGroup = {
@@ -42,7 +44,6 @@ type StudyGroup = {
   description: string;
   isCurrent: boolean;
   match: StudyMatch;
-  who: string;
   series: Series[];
 };
 
@@ -50,16 +51,13 @@ type OtherStudy = WorklistStudy & { match: StudyMatch };
 
 const NO_IMAGE = new Set(['SR', 'SEG', 'RTSTRUCT', 'RTPLAN', 'RTDOSE', 'PR', 'KO', 'DOC', 'ECG', 'OT']);
 
-/** Name and birth date, for a study that has to be checked. */
-const whoIs = (name: string, birthDate?: string) => [name || NO_NAME, birthDate && formatDate(birthDate)].filter(Boolean).join(', ');
-
-function MatchNote({ match, who }: { match: StudyMatch; who: string }) {
+function MatchNote({ match }: { match: StudyMatch }) {
   const text = reasonText(match);
   if (!text) return null;
   return (
     <div className="lw-match-note" data-relation={match.relation} data-cy="lw-match-note">
       {text}
-      {needsCheck(match.relation) && ` (${who})`}
+      {needsCheck(match.relation) && ` (${whoText(match, formatDate)})`}
     </div>
   );
 }
@@ -70,7 +68,7 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
 
   useEffect(() => {
     const compute = () => {
-      const byStudy = new Map<string, { inst: any; series: Series[] }>();
+      const byStudy = new Map<string, { inst: any; series: Series[]; strange: Map<string, StudyMatch> }>();
       for (const ds of displaySetService.getActiveDisplaySets()) {
         const inst = ds?.instances?.[0] || ds?.instance;
         const studyUid = ds.StudyInstanceUID ?? inst?.StudyInstanceUID;
@@ -81,7 +79,7 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
         } catch {
           imageIds = [];
         }
-        const entry = byStudy.get(studyUid) ?? { inst, series: [] };
+        const entry = byStudy.get(studyUid) ?? { inst, series: [], strange: strangeSeries(openStudy(displaySetService, studyUid)) };
         entry.series.push({
           uid: ds.displaySetInstanceUID,
           studyUid,
@@ -92,6 +90,7 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
           imageIds,
           itemName: ds.leniewerItem?.name,
           cannotShow: ds.leniewerItem?.notice ?? ds.leniewerItem?.cannotShow,
+          stranger: entry.strange.get(ds.SeriesInstanceUID),
           supported: !ds.leniewerItem && !ds.unsupported && !NO_IMAGE.has(ds.Modality),
         });
         byStudy.set(studyUid, entry);
@@ -105,7 +104,6 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
         description: inst?.StudyDescription ?? '',
         isCurrent: false,
         match: matchOf(displaySetService, studyUid),
-        who: whoIs(displayName(inst?.PatientName), inst?.PatientBirthDate),
         series: series.sort((a, b) => (a.seriesNumber ?? 0) - (b.seriesNumber ?? 0)),
       }));
       // Without the study asked for first, no other study is called current in its place.
@@ -216,7 +214,10 @@ function SeriesThumb({
     item: { type: 'displayset', displaySetInstanceUID: series.uid },
   });
   const name = [series.modality, series.description].filter(Boolean).join(' ');
-  const tip = series.cannotShow
+  const strange = series.stranger && `${reasonText(series.stranger)} (${whoText(series.stranger, formatDate)})`;
+  const tip = strange
+    ? `${name || 'Series'}. ${strange}`
+    : series.cannotShow
     ? `${series.itemName}: cannot be shown. ${series.cannotShow}`
     : `${name || 'Series'} · ${series.itemName ?? `${series.count} images`}. Click to show in the active viewport, or drag onto a viewport.`;
   return (
@@ -231,11 +232,12 @@ function SeriesThumb({
         data-prior={isPrior}
         data-cy="lw-series-thumb"
         data-cannot-show={!!series.cannotShow}
-        aria-label={series.cannotShow ? `${name}: ${tip}` : `Show ${name || 'series'} in the active viewport`}
+        data-stranger={!!strange}
+        aria-label={series.cannotShow || strange ? `${name}: ${tip}` : `Show ${name || 'series'} in the active viewport`}
       >
         <span className="lw-thumb-img">
           {src ? <img src={src} alt="" draggable={false} /> : <span className="lw-thumb-empty">{series.itemName ?? (series.modality || '—')}</span>}
-          {series.cannotShow && <Icon name="info" size={16} className="lw-thumb-notice" />}
+          {(series.cannotShow || strange) && <Icon name="info" size={16} className="lw-thumb-notice" />}
         </span>
         {!compact && (
           <span className="lw-thumb-label">
@@ -243,6 +245,7 @@ function SeriesThumb({
             {!series.itemName && <span className="lw-mono">{series.count}</span>}
           </span>
         )}
+        {!compact && strange && <span className="lw-match-note" data-relation={series.stranger!.relation} data-cy="lw-series-stranger">{strange}</span>}
         {series.imageIds.length > 0 && loaded < 1 && (
           <ScanLine className="lw-thumb-load" progress={loaded * 100} tone={isPrior ? 'prior' : 'iris'} label="Series loading" />
         )}
@@ -303,7 +306,7 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
       // Never one click away; it can be ticked in the worklist.
       <div key={o.studyInstanceUid} className="lw-tray-mismatch" data-cy="lw-tray-mismatch">
         {line}
-        <MatchNote match={o.match} who={whoIs(o.patientName, o.patientBirthDate)} />
+        <MatchNote match={o.match} />
         <span>Open it from the worklist after checking.</span>
       </div>
     ) : (
@@ -311,7 +314,7 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
         <button type="button" className="lw-tray-row" onClick={() => loadStudy(o.studyInstanceUid)} data-cy="lw-tray-older-study">
           {line}
         </button>
-        <MatchNote match={o.match} who="" />
+        <MatchNote match={o.match} />
       </React.Fragment>
     );
   };
@@ -371,7 +374,7 @@ export function SeriesTray({ servicesManager, commandsManager, extensionManager,
               {!compact && <span className="lw-mono lw-tray-date">{g.date ? formatDate(g.date) : ''}</span>}
             </header>
             {!compact && g.description && <div className="lw-tray-study-desc">{g.description}</div>}
-            {!compact && <MatchNote match={g.match} who={g.who} />}
+            {!compact && <MatchNote match={g.match} />}
             <div className="lw-tray-grid">
               {g.series.map(s => (
                 <SeriesThumb

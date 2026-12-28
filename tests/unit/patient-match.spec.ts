@@ -3,16 +3,22 @@ import { missingSeries } from '../../extensions/leniewer-core/src/errors/studyOu
 import {
   displayName,
   emptySlotText,
+  holdsTwoPeople,
   isSamePatient,
   matchOpen,
   matchStudies,
   openLabel,
+  peopleOf,
   rankPriors,
   reasonText,
+  recordsOf,
   relationText,
+  strangeSeries,
   Study,
+  StudyMatch,
   studyOrder,
   StudyRelation,
+  whoText,
 } from '../../extensions/leniewer-core/src/worklist/patientMatch';
 
 /** docs/features/patient-match-and-order.md: the decision table, a test for each row. */
@@ -88,10 +94,10 @@ for (const { row, both, current, other, is, says } of rows) {
 const relation = (a: Study, b: Study = a) => matchStudies({ ...reading, ...a }, { ...older, ...b }).relation;
 
 test('placeholder IDs are no ID', () => {
-  for (const mrn of ['0000', 'XXX', 'unknown', 'Unidentified', 'ANON', 'anonymous', 'NONE', 'NA', 'N/A', 'null', 'TEST', 'temp', '123456', ' ', '']) {
+  for (const mrn of ['0000', 'XXX', 'unknown', 'Unidentified', 'ANON', 'anonymous', 'NONE', 'NA', 'N/A', 'null', 'TEST', 'temp', '123456', ' ', '', '0', '0-0-0', 'UN-KNOWN', '123-456', 'N.A.', '---', '???', 'x x x']) {
     expect(relation({ mrn }), mrn).toBe('unconfirmed');
   }
-  for (const mrn of ['1234567', '0001', 'TEST-7']) expect(relation({ mrn }), mrn).toBe('prior');
+  for (const mrn of ['1234567', '0001', 'TEST-7', '7', 'A']) expect(relation({ mrn }), mrn).toBe('prior');
 });
 
 test('placeholder names are no name', () => {
@@ -104,7 +110,7 @@ test('placeholder names are no name', () => {
 });
 
 test('a birth date that cannot be one is no birth date', () => {
-  for (const birthDate of ['19000101', '19700231', '20270101', 'abc']) {
+  for (const birthDate of ['19000101', '00010101', '11111111', '1900-01-01', '19700231', '20270101', 'abc']) {
     expect(relation({}, { birthDate }), birthDate).toBe('unconfirmed');
   }
   // Later than its own study.
@@ -162,7 +168,7 @@ const image = (over: object = {}) => ({
 const study = (uid: string, ...series: (object | undefined)[]) => ({
   StudyInstanceUID: uid,
   ModalitiesInStudy: [],
-  series: series.map((over, i) => ({ SeriesInstanceUID: `${uid}.${i}`, instances: over ? [image(over)] : [] })),
+  series: series.map((over, i) => ({ SeriesInstanceUID: `${uid}.${i}`, instances: over ? [image({ SeriesInstanceUID: `${uid}.${i}`, ...over })] : [] })),
 });
 const current = study('1', {});
 
@@ -225,6 +231,95 @@ test('a series that contradicts the first ones makes the answer stricter', () =>
   expect(matchOpen('1', study('1', {}, { PatientSex: 'M' }), study('2', prior)).relation).toBe('unconfirmed');
 });
 
+// ---------- One study, two people ----------
+
+const bob = { PatientName: 'Two^Bob', PatientBirthDate: '19800101' };
+const say = (m: StudyMatch) => `${reasonText(m)} (${whoText(m, d => d)})`;
+
+test('two people in one study: found, marked with the reason, and never a prior', () => {
+  const mixed = study('2', { StudyDate: '20260101', SeriesNumber: 1 }, { ...bob, StudyDate: '20260101', SeriesNumber: 2 });
+  expect(holdsTwoPeople(recordsOf(mixed))).toBe(true);
+  const marks = strangeSeries(mixed);
+  expect([...marks.keys()]).toEqual(['2.1']);
+  expect(marks.get('2.1')!.relation).toBe('different');
+  expect(say(marks.get('2.1')!)).toBe('Check before comparing: different name, different birth date (Two, Bob, 19800101)');
+  expect(peopleOf(mixed).map(p => displayName(p.name))).toEqual(['One, Ann', 'Two, Bob']);
+
+  expect(matchOpen('1', current, mixed).relation).toBe('different');
+  expect(studyOrder(mixed, [current, mixed])).toBe(-1);
+  // And nothing is a prior of it.
+  const older = study('3', { StudyDate: '20250101' });
+  const match = matchOpen('2', mixed, older);
+  expect(match.relation).toBe('different');
+  expect(say(match)).toContain('more than one patient in the current study');
+  expect(say(match)).toContain('the current study also holds Two, Bob, 19800101');
+  expect(studyOrder(older, [mixed, older])).toBe(-1);
+});
+
+test('two people who each agree with the study being read are still two', () => {
+  // A middle name on one side agrees; two different ones do not.
+  const mixed = study('2', { PatientName: 'One^Ann^Mary', StudyDate: '20260101' }, { PatientName: 'One^Ann^Rose', StudyDate: '20260101' });
+  const match = matchOpen('1', current, mixed);
+  expect(match.relation).toBe('unconfirmed');
+  expect(match.reasons).toEqual(['more than one patient in that study']);
+});
+
+test('one person is not taken for two', () => {
+  const one = (...series: object[]) => holdsTwoPeople(recordsOf(study('1', ...series)));
+  expect(one({}, { PatientName: '', PatientBirthDate: '' })).toBe(false); // left out
+  expect(one({ PatientID: 'UNKNOWN' }, { PatientID: 'UNKNOWN', StudyTime: '110000' })).toBe(false); // same placeholder
+  expect(one({ PatientID: '', PatientName: 'ONE^ANN' }, { PatientID: '', PatientName: 'One^Ann^^' })).toBe(false);
+  expect(one({}, { StudyDate: '20260602' })).toBe(false);
+  expect(one({}, { PatientSex: 'M' })).toBe(true);
+});
+
+test('what a series left out is never shown as its own', () => {
+  const mixed = study('1', {}, { PatientName: 'Two^Bob', PatientBirthDate: '', PatientID: 'B2' });
+  expect(whoText([...strangeSeries(mixed).values()][0], d => d)).toBe('Two, Bob, ID B2');
+  expect(peopleOf(mixed)[1].birthDate).toBe('');
+  // With one person, a value counts wherever it was sent.
+  const [person] = peopleOf(study('1', { PatientName: '', PatientBirthDate: '' }, {}));
+  expect([displayName(person.name), person.birthDate]).toEqual(['One, Ann', '19700101']);
+});
+
+test('the reason names the value that differs', () => {
+  const of = (a: Study, b: Study) => say(matchStudies({ ...reading, ...a }, { ...older, ...b }));
+  expect(of({ name: 'Yamada^Taro=山田^太郎' }, { name: 'Yamada^Taro=山田^次郎' })).toBe('Check before comparing: different name in ideographic characters (山田, 次郎, 19700101)');
+  expect(of({}, { mrn: 'B2', sex: 'M' })).toBe('Check before comparing: different ID, different sex (One, Ann, 19700101, ID B2, sex M)');
+  expect(of({ issuer: 'North' }, { issuer: 'South' })).toContain('ID issuer South');
+  expect(of({}, { name: 'One^Ann^^^Jr' })).toContain('different name suffix (One, Ann Jr');
+  // Another series of the other study.
+  const prior = { StudyDate: '20260101' };
+  expect(say(matchOpen('1', current, study('2', prior, { ...prior, ...bob })))).toContain('(Two, Bob, 19800101)');
+});
+
+test('characters that were lost or are private do not make two names one', () => {
+  const lost = 'unreadable character in the name';
+  for (const [a, b, says] of [
+    ['One^An\uE001', 'One^An\uE002', 'different name'],
+    ['One^An\uE001', 'One^An', 'different name'],
+    ['One^An\uFFFD', 'One^An', lost],
+    ['One^An?', 'One^Ann', lost],
+    ['=山?^太郎', '=山田^太郎', lost],
+    ['Yamada^Taro=??^??', 'Yamada^Taro=山田^太郎', lost],
+    ['???^???', '???^???', 'placeholder name'],
+  ]) {
+    const match = matchStudies({ ...reading, name: a }, { ...older, name: b });
+    expect(match.relation, `${a} ${b}`).toBe('unconfirmed');
+    expect(reasonText(match)).toContain(says);
+  }
+  for (const name of ['One^A?n', 'One^An\uFFFD', 'One^An\uE001']) expect(relation({ name }), name).toBe('prior');
+  // It could have been the same letter: no second contradiction.
+  expect(relation({ name: 'One^A?n' }, { name: 'One^Ann', mrn: 'B2' })).toBe('unconfirmed');
+  expect(relation({ name: 'One^A?n' }, { name: 'Two^Ann', mrn: 'B2' })).toBe('different');
+  // Readable characters are shown first.
+  expect(displayName('???^???=山田^太郎')).toBe('山田, 太郎');
+});
+
+test('without a current study in the address the relation is not known', () => {
+  expect(matchOpen(undefined, undefined, current).relation).toBe('unknown');
+});
+
 // ---------- Words ----------
 
 test('an empty slot gives the first reason that fits', () => {
@@ -240,6 +335,7 @@ test('an empty slot gives the first reason that fits', () => {
   expect(say({ archive: 'searching' })).toBe('Looking for priors');
   expect(say({ listed: ['different'] })).toBe('No prior found');
   expect(say({})).toBe('No prior found');
+  expect(say({ mixed: true, open: ['current', 'different'] })).toBe('No prior shown: more than one patient in this study');
 });
 
 test('the button names each kind that is ticked', () => {

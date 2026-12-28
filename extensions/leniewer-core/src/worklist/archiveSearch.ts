@@ -74,7 +74,9 @@ export async function searchStudies(dataSource: any, params: any): Promise<Workl
   if (!mapped) return ((await dataSource.query.studies.search(params)) ?? []).filter(Boolean).map(fromOpenFiles);
   // Without a study named, the engine's instance search asks for studies and hands back the plain answer.
   const rows = await dataSource.query.instances.search(undefined, { ...mapped, includefield: FIELDS });
-  return Array.isArray(rows) ? rows.map(fromArchive) : [];
+  // An answer cut short, or a sign-in page in its place, is not an empty list.
+  if (!Array.isArray(rows)) throw new Error('the archive did not send a list');
+  return rows.map(fromArchive);
 }
 
 const MOST = 500;
