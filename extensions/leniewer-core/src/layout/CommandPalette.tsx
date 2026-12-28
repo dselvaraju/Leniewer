@@ -53,7 +53,7 @@ function buildActions({ servicesManager, commandsManager, hotkeysManager, extras
     if (g.id !== 'window') continue;
     const { modality, list: presets } = windowPresets({ servicesManager, commandsManager, hotkeysManager });
     for (const p of presets) {
-      list.push({ id: p.id, group: g.label, label: `${p.name} (${p.detail})`, icon: 'presets', hint: p.key, keywords: `${modality} preset window level`, off: imagesOnly, run: p.apply });
+      list.push({ id: p.id, group: g.label, label: p.detail ? `${p.name} (${p.detail})` : p.name, icon: 'presets', hint: p.key, keywords: `${modality} preset window level`, off: imagesOnly, run: p.apply });
     }
   }
   for (const [r, c] of LAYOUTS) {

@@ -1,3 +1,4 @@
+import { hasSuv } from '../overlays/windowText';
 import { presetKeyOf } from './labels';
 
 export type Preset = { id: string; name: string; detail: string; key: string; apply: () => void };
@@ -10,19 +11,25 @@ export const PET_PRESETS = [3, 4, 5, 7, 10, 15].map(top => ({
   level: String((top + 1) / 2),
 }));
 
+/** The PET presets are in SUV: on a PET without it they would be some other, very narrow window. */
+export const noSuvPreset = (displaySet: any): boolean => displaySet?.Modality === 'PT' && !hasSuv(displaySet);
+export const NO_SUV = 'This PET has no SUV, because its patient weight or dose is missing. Drag on the image to set the window.';
+
 /** Window presets for the picture in the active pane, each with the key that applies it, if there is one. */
 export function windowPresets({ servicesManager, commandsManager, hotkeysManager }: any): { modality: string; list: Preset[] } {
   const { customizationService, viewportGridService, displaySetService } = servicesManager.services;
   const all = customizationService.getCustomization('cornerstone.windowLevelPresets') ?? {};
   const viewportId = viewportGridService.getActiveViewportId();
   const uid = viewportId && viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0];
-  const modality = (uid && displaySetService.getDisplaySetByUID(uid)?.Modality) || 'CT';
+  const shown = uid && displaySetService.getDisplaySetByUID(uid);
+  const modality = shown?.Modality || 'CT';
+  if (noSuvPreset(shown)) return { modality, list: [] };
   return {
     modality,
     list: (all[modality] ?? []).map((p: any, i: number) => ({
       id: `preset-${p.id}`,
       name: p.description,
-      detail: `W ${p.window} L ${p.level}`,
+      detail: modality === 'PT' ? '' : `W ${p.window} L ${p.level}`,
       key: presetKeyOf(hotkeysManager, i),
       apply: () => commandsManager.run('setWindowLevelPreset', { presetName: modality, presetIndex: i }),
     })),

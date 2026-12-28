@@ -68,7 +68,7 @@ const drawsVolume = (viewport: any) => /^(volume|orthographic)/.test(viewport?.v
  * With no active viewport a series is sent to a viewport without a name, on
  * which the engine stops for good and the page goes blank. Send it to the
  * first viewport there is.
- * A series with missing slices is kept out of panes that would build a volume.
+ * Only a series that makes a true volume may go into a pane that builds one.
  */
 export function keepGridTargets({ viewportGridService, displaySetService, uiNotificationService }: any) {
   const original = viewportGridService.setDisplaySetsForViewports;
@@ -78,10 +78,12 @@ export function keepGridTargets({ viewportGridService, displaySetService, uiNoti
     const first = [...(viewports?.keys() ?? [])][0];
     const usable = (updates ?? []).map(u => (u?.viewportId ? u : { ...u, viewportId: first })).filter(u => {
       if (!u.viewportId) return false;
-      const uneven = (u.displaySetInstanceUIDs ?? []).some((uid: string) => displaySetService.getDisplaySetByUID(uid)?.unevenSlices);
-      const refused = uneven && drawsVolume(u.viewportOptions?.viewportType ? u : viewports?.get(u.viewportId));
-      if (refused) uiNotificationService?.show({ title: 'Volume view', message: UNEVEN_VOLUME, type: 'warning', duration: 8000 });
-      return !refused;
+      if (!drawsVolume(u.viewportOptions?.viewportType ? u : viewports?.get(u.viewportId))) return true;
+      // Contours and segmentations follow the series they are drawn on.
+      const sets = (u.displaySetInstanceUIDs ?? []).map((uid: string) => displaySetService.getDisplaySetByUID(uid)).filter((ds: any) => ds && !ds.isOverlayDisplaySet);
+      const bad = sets.find((ds: any) => ds.unevenSlices) ?? sets.find((ds: any) => !ds.isReconstructable);
+      if (bad) uiNotificationService?.show({ title: 'Volume view', message: bad.unevenSlices ? UNEVEN_VOLUME : NO_VOLUME, type: 'warning', duration: 8000 });
+      return !bad;
     });
     return usable.length ? original.call(this, usable, ...rest) : Promise.resolve();
   };

@@ -1,3 +1,4 @@
+import { NO_SUV, noSuvPreset } from '../toolbar/presets';
 import { resetOverlayWindows } from '../overlays/petColours';
 import { useEffect, useState } from 'react';
 import { commandApplies } from './data/allowedCommands';
@@ -43,7 +44,7 @@ export function guardCommands({ servicesManager, commandsManager }: any) {
   guarded.add(commandsManager);
   const original = commandsManager.runCommand;
   if (!original) return; // named by the startup check
-  const { hangingProtocolService, viewportGridService, cornerstoneViewportService, uiNotificationService } =
+  const { displaySetService, hangingProtocolService, viewportGridService, cornerstoneViewportService, uiNotificationService } =
     servicesManager.services;
   let before = 'default'; // the arrangement a volume view was opened from
   let inside = 0; // an allowed command may use others to do its work
@@ -58,6 +59,11 @@ export function guardCommands({ servicesManager, commandsManager }: any) {
       // An empty pane has no image for a preset to act on.
       const viewport = cornerstoneViewportService.getCornerstoneViewport(options.viewportId ?? viewportGridService.getActiveViewportId());
       if (!viewport?.getImageData?.()) return undefined;
+      const [uid] = viewportGridService.getDisplaySetsUIDsForViewport(options.viewportId ?? viewportGridService.getActiveViewportId()) ?? [];
+      if (noSuvPreset(displaySetService.getDisplaySetByUID(uid))) {
+        uiNotificationService?.show({ title: 'Window', message: NO_SUV, type: 'info', duration: 6000 });
+        return undefined;
+      }
     }
     if ((name === 'toggleHangingProtocol' || name === 'setHangingProtocol') && isVolumeProtocol(hangingProtocolService, options.protocolId)) {
       const current = activeProtocolId(hangingProtocolService);

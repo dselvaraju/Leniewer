@@ -11,7 +11,7 @@ const numbers = (v: any, n: number): number[] | undefined => {
   return list.length === n && list.every(Number.isFinite) ? list : undefined;
 };
 
-/** Sideways drift from the first slice to the last, in mm, that is taken for rounding. */
+/** Sideways drift from the first slice, in mm, that is taken for rounding. */
 const DRIFT = 2;
 
 type Misfit = { slices: number; sideways: number };
@@ -41,7 +41,7 @@ export function misfit(instances: any[]): Misfit {
   const even = (last.z - first.z) / (at.length - 1);
   return {
     slices: Math.max(...at.map(({ z }, i) => Math.abs(z - first.z - i * even))) / usual,
-    sideways: Math.hypot(...last.side.map((v, i) => v - first.side[i])),
+    sideways: Math.max(...at.map(({ side }) => Math.hypot(...side.map((v, i) => v - first.side[i])))),
   };
 }
 

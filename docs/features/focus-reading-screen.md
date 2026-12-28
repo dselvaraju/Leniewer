@@ -345,3 +345,35 @@ the corner states the narrow window and Space undoes it; fix them first if it co
 **After this retest:** defects 1 to 5 are fixed, with tests in `fusion-retest.spec.ts`, `fusion-defects.spec.ts` (three gap sizes) and
 `even-slices.spec.ts`. The guard now also holds when the engine itself had refused the series, and for a tilted gantry. Still open, minor:
 the engine's wording when such a film is dropped on filled planes, and one slice missing exactly in the middle (just under half a slice).
+
+## Retest of 91f7468
+
+**Gate 4, 28 Dec 2026. Only what changed since 0270c0c. Decision: RETURN.** One safety defect is open: a smaller form of the first defect of the last round.
+
+| Severity | Defect | Origin |
+| --- | --- | --- |
+| **Safety** | **A series the engine itself refuses can still be built into a volume, by a link to planes or 3D and a double-click on its film.** The guard on empty planes looks only for the "uneven" mark, and the slice check leaves that mark off when a series holds an image at another angle, or two images at each position. Synthetic CT with 10 of 200 slices left out and two images at each position, opened with `&hangingProtocolId=mpr`, film double-clicked: the axial plane is drawn with slices up to 20 mm from their place and no warning. With one image at another angle instead: up to 99 mm. `main3D` draws it too | Rest of the old hole; the link is the only way found |
+| Should-fix | The same steps on the public ultrasound, mammogram, DX and CR give a black pane marked "Axial", with no reason; on ultrasound also "A step did not finish" and a page error. The picture is there when opened without the link | Same cause |
+| Should-fix, cause not looked for | One image without a position (tag empty) in a CT: "The study could not be loaded", nothing can be read. Tried once, with altered metadata | Not run on an older build |
+| Minor | Find a tool lists the PET windows with a second pair of numbers that does not match: "SUV 0 to 3 (W 4 L 2)" | New |
+| Minor, known | On filled planes the refusal is still the engine's wording | Old |
+
+**Fixed.**
+- Gap, tilt, and gap with one image of another size: refused with the reason, by link and double-click. CT or PET with a gap, or with a gap and doubled positions, beside a
+  good series: fusion, double-click and drag on filled planes refused; after 2 x 2 it opens as a stack. All 42 CT, MR and PET series in the archive with 3 slices or more are even, calculated apart from the viewer.
+- Segmentation and RT structures on a new synthetic study: on the right slices, also with 4 slices missing; planes work on the whole series and are refused on the other.
+- PET keys 1 to 4 give SUV 0 to 3, 4, 5, 7, alone; key 4 also in MPR; Find a tool gave 0 to 10. On a fused pane key 2 changes the CT only.
+- Reset gives CT and PET their opening windows back: fused stack pane, and all three fused planes. PET alone too.
+- Focus: arrow text, its editing by double-click, report text (typed, left, continued), right-click menu by mouse, slice rail, and a click on ECG, PDF and video panes. Digits typed in text did not change the picture.
+
+**Specs:** all 75 tests of `tide-review`, `tide-defects`, `tool-palette`, `slice-rail`, `report`, `key-images`, `reading-shell`, `nonimage` and `focus-view` pass.
+**Public samples:** CT, PET/CT, MR, US, mammogram, DX and CR in Tide at 1366 x 768 and Studio at 1920 x 1080: no fault seen.
+
+**Not tested:** MIP and compare with an uneven series, key images of one, enhanced multiframe, cine while playing, renaming in the findings card, keys inside a playing video, phones, other browsers,
+`test:perf`, the whole suite. Gaps were made by altering the metadata answers.
+
+**Public demo:** the open defects need not stop a demo of only public de-identified and synthetic scans with the "Not cleared" label. None of the archive's series has the fault that moves slices.
+
+**After the retest of 91f7468:** the safety defect is fixed: a pane that builds a volume now takes only a series the engine calls a true
+volume, whatever the reason it isn't (`mixed-series.spec.ts`). This also covers projections and ultrasound opened by a planes link. PET
+presets are off, with the reason, for a PET without SUV. Open: a study with an image that has an empty position tag does not load.
