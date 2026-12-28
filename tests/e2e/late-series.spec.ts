@@ -3,7 +3,8 @@ import { openCard, pick } from './dock';
 
 /** What is drawn in a pane belongs to the series it names, also when images come late. */
 const petct = process.env.LENIEWER_PETCT_STUDY;
-test.skip(!petct, 'Set LENIEWER_PETCT_STUDY');
+const others = { 'the same study': '', 'the prior': process.env.LENIEWER_PETCT_PRIOR_STUDY, 'another patient': process.env.LENIEWER_CURRENT_STUDY };
+test.skip(!petct || !others['the prior'] || !others['another patient'], 'Set LENIEWER_PETCT_STUDY, _PETCT_PRIOR_STUDY and _CURRENT_STUDY');
 
 /** The first pane as it is drawn, not as the engine says. */
 const drawn = (page: Page) => page.evaluate(() => {
@@ -125,3 +126,64 @@ test('safety: the image number is that of the image drawn after fusion and MIP',
   await page.keyboard.press('ArrowDown');
   await expect(number(page)).toHaveText(/^62 \//);
 });
+
+for (const [whose, study] of Object.entries(others))
+  test(`safety: planes that come late are not drawn over a CT of ${whose}`, async ({ page }) => {
+    const start = async () => {
+      await page.goto(`/reading?StudyInstanceUIDs=${[petct, study].filter(Boolean).join(',')}`);
+      await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+      await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+      await page.waitForTimeout(1500);
+    };
+    await start();
+    const films = page.locator('.lw-film');
+    const film = async (is: 'PT' | 'CT') => {
+      for (let i = 0; i < (await films.count()); i++) {
+        await films.nth(i).dblclick();
+        await page.waitForTimeout(1200);
+        const [m, of] = await page.evaluate(() => {
+          const { viewportGridService: g, displaySetService: d } = (window as any).services;
+          const set = d.getDisplaySetByUID(g.getDisplaySetsUIDsForViewport(g.getActiveViewportId())[0]);
+          return [set.Modality, set.StudyInstanceUID];
+        });
+        if (m === is && of === (is === 'PT' ? petct : study || petct)) return films.nth(i);
+      }
+      throw new Error(`No ${is}`);
+    };
+    const ct = await film('CT');
+    const pet = await film('PT');
+    /** What the panes draw against what they hold, and the window drawn. */
+    const panes = () => page.evaluate(() => (window as any).cornerstone.getEnabledElements().map(({ viewport: v }: any) => {
+      const props = v.getRenderer().getViewProps();
+      const own = v.getActors()[0]?.actor;
+      return { drawsItsOwn: props.length === 1 && props[0] === own, size: own?.getMapper().getInputData().getDimensions().join(), range: own?.getProperty().getRGBTransferFunction(0).getRange().map(Math.round).join() };
+    }));
+    const open = async () => {
+      await pet.dblclick();
+      await page.waitForTimeout(1200);
+      await pick(page, 'leniewer.mpr');
+      await page.waitForTimeout(500);
+      await ct.dblclick();
+      await page.waitForTimeout(7000);
+      return { panes: await panes(), picture: await drawn(page), window: await window_(page).innerText(), who: await page.locator('[data-cy=viewport-pane] [data-part=id]').first().innerText() };
+    };
+    await page.evaluate(() => {
+      const { cache } = (window as any).cornerstone;
+      const pt = (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT');
+      pt.instances.forEach((i: any) => cache.getImageLoadObject(i.imageId) && cache.removeImageLoadObject(i.imageId, { force: true }));
+    });
+    let slow = 2500;
+    await page.route(/\/frames\//, async r => {
+      await new Promise(f => setTimeout(f, slow));
+      await r.continue();
+    });
+    const late = await open();
+    expect(late.panes.every((p: any) => p.drawsItsOwn), JSON.stringify(late.panes)).toBe(true);
+    // The same steps without a wait.
+    slow = 0;
+    await start();
+    const quiet = await open();
+    expect(late.panes).toEqual(quiet.panes);
+    expect([late.window, late.who]).toEqual([quiet.window, quiet.who]);
+    expect(farApart(late.picture, quiet.picture)).toBeLessThan(8);
+  });

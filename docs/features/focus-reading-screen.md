@@ -640,3 +640,31 @@ Gate 4 passed it. Gate 5 returned it for an older engine fault that key images c
 - **The number after MIP:** the engine's own number is another one while a slab is shown, and is not told again after it. The corner now takes the number from the image or slice drawn (`overlays/paneState.ts`), counted as the rail counts.
 - Tests: `late-series.spec.ts` (new). They look at the drawn pixels, the window and the number, and all three failed on a0304cf.
 - **Open, should-fix:** turn and mirror are lost when a series is left and reopened; "Link scrolling" between two frames of reference is on but moves nothing. Minor: an own window is lost after planes and back.
+
+## Retest of baf931e
+
+**Gate 4, 28 Dec 2026. Only what changed since a0304cf. Decision: PASS.** No defect found in this change. Drawn pixels were compared with the same series opened quietly. Synthetic studies, 1440 x 900, archive answers held back 1.5 to 2.5 s where "slow" is said.
+
+**Checked, no fault**
+- Slow series replaced before it came: CT/PET, current/prior, two patients. A then B, A-B-A, A-B-A-B quickly, and three MR series in a row both ways: name, picture, window and number are those of the last one. Also when the first series fails late. With the fix switched off in the page, the same CT/PET check fails (CT drawn under the PET's window), so it does see the fault.
+- Local files of two patients, decoding held back 2 s: the right name and picture each time.
+- 1x2 and back to 1x1 while loading, planes and fusion opened while a stack loads, leaving to the worklist: nothing blank or stuck. Late fusion is drawn the same as a quiet one. Afterwards arrow keys work, and Length on the PET gives 125 mm (124.9 calculated from spacing and zoom).
+- Number: corner and rail agree in stacks, all three planes, MIP on, scrolled and off, fusion, and a 40-frame ultrasound; X-ray and mammogram say 1 / 1. In planes the number also agrees with the slice position worked out from the DICOM geometry (coronal counts from the far side, as the rail does).
+- Late images: the corner keeps the number of the image still drawn (41) while the rail is already at the one asked for (56). In cine they can differ by one for a moment. Both agree on stopping.
+
+**Existing, outside this change** (the same with the fix switched off)
+
+| Severity | Defect |
+| --- | --- |
+| Should-fix | Files without a stored window take over the window of the series before, also from another patient: `other.dcm` opens at W 91 L 46 after the CT, its own is W 66 L 33. The window shown is the one used |
+| Minor | Own zoom is lost when a series is opened slowly, replaced, and opened again (272% becomes 160%, picture and text agree) |
+
+**Not tested:** real samples, other widths, themes, phones, `test:perf`, 3D, mammogram and X-ray opened late. The synthetic current and prior have identical pixels, so there only name and number tell them apart. Series were changed by script, not by double click, except where the builder's tests do so. No failing test added, as no code was to be changed.
+
+**Public demo:** no open defect should stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files.
+
+### After the retest and safety review of baf931e (builder)
+Gate 4 passed it. Gate 5 returned it: planes left while they load were still drawn over the next series, also another patient's.
+- `rendering/replacedPanes.ts` now covers planes, MIP, 3D and fusion as well as panes of images: a replaced viewport draws nothing, sets no window, zoom or place, and what waits for it goes no further. The window it would announce for the pane is held back too.
+- Tests: `late-series.spec.ts`: PET planes that come late, then the CT of the same study, of the prior and of another patient. All three failed on baf931e. They compare what is drawn, the window and the ID with the same steps without a wait.
+- **Open, should-fix:** files without a stored window take the window of the series opened before; an own zoom or window is lost when a series is left while it still loads.
