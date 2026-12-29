@@ -812,7 +812,7 @@ the measured value differs from the reported one, and what could not be added.
 - Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`, and `unit/report-content.spec.ts`.
 
 7f56f81 passed gate 4, gate 5 approved it on 29 December with conditions (green CI, the owner merges), and the clinical
-lead accepted criteria 1 to 12. Criteria 13 to 23 belong to slices 2 to 4 and are not delivered. Contrast on every
+lead accepted criteria 1 to 12 on it. Criteria 13 to 23 belong to slices 2 to 4 and are not delivered. Contrast on every
 surface and colour blindness still have to be measured before any reading use.
 
 The build after it closes what those reviews left open:
@@ -826,6 +826,19 @@ The build after it closes what those reviews left open:
 - Labels keep off the corner text and the image number.
 - On a phone, the worklist shows "Not cleared for diagnostic use" whole.
 
-Open, minor: a report whose bulk-data line has the wrong number of points shows its values but none of its lines; text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
+ae8e776 passed gate 4, and gate 5 approved it on 29 December with conditions: green CI, this record, the owner merges.
+
+Open, should-fix, before any reading use:
+
+1. **A broken line that the archive sends as bulk data** is not checked once it is fetched. An empty point can keep the
+   good lines of the same report from being drawn while the list says only "Image 6"; an outline without enough points,
+   or with an odd count, shows no proper line and nothing says so. A wrong point count can leave a report with its
+   values and none of its lines. The values stay right. Fix: fetch first, then apply `canDraw`.
+2. **The same kind of line, with images that arrive after the report was opened,** breaks off the event: a second,
+   healthy report then says that its images are not open. Fix: as above, and catch errors in that step.
+3. **A very long label name** (about 85 letters in 2x2, 150 in 1x1) with its line in a corner still covers corner text;
+   the identity stands in the side panel too. Cause: the engine measures the wrapped label with its old background.
+
+Open, minor: the limit of eight lines in a label is counted before wrapping; text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
 the list, not on the label; the note on another patient needs another study; report lines are drawn in the engine's
 green; the report chip is clipped at 390 px; Sync does not say why current and prior do not scroll together (slice 4).
