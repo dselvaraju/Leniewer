@@ -384,7 +384,7 @@ test('safety: two reports that follow one lesion each keep their own value', asy
     await expect(panes.nth(pane)).toContainText(value, { timeout: 15_000 });
     await redraw();
     await page.waitForTimeout(500);
-    expect((await panes.nth(pane).innerText()).match(/2\d\.00 mm/g)).toEqual([value]);
+    expect((await panes.nth(pane).locator('svg text').allTextContents()).join().match(/2\d\.00 mm/g)).toEqual([value]);
   };
   // The same slice, there and back.
   for (const n of [1, 2, 1]) {
@@ -400,7 +400,7 @@ test('safety: two reports that follow one lesion each keep their own value', asy
   await expect(panes.first().locator('[data-part=n]').first()).toHaveText(/^10 \//);
   await redraw();
   await page.waitForTimeout(500);
-  await expect(panes.first()).not.toContainText('.00 mm');
+  await expect(panes.first().locator('svg text')).toHaveCount(0);
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
   await only(0, '21.00 mm');
   // Side by side.
@@ -421,17 +421,15 @@ test('safety: one lesion measured twice in one report has each value on its own 
   await foreignReport(page, seg!, 1, { alsoFirst: 'same lesion', track: '1.2.3.8' });
   const pane = page.locator('[data-cy=viewport-pane]').first();
   await page.locator('.lw-film').filter({ hasText: 'SR Foreign 1' }).dblclick();
-  await expect(pane).toContainText('77.00 mm', { timeout: 15_000 });
-  await expect(pane).not.toContainText('21.00 mm');
+  const labels = () => pane.locator('svg text').evaluateAll(all => [...new Set(all.map(t => t.textContent))].sort());
+  await expect.poll(labels, { timeout: 15_000 }).toEqual(['1. Length: 77.00 mm']);
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
-  await expect(pane).toContainText('21.00 mm');
-  await expect(pane).not.toContainText('77.00 mm');
+  await expect.poll(labels).toEqual(['2. Length: 21.00 mm']);
   // Two lines on one image: each has its own label.
   await foreignReport(page, seg!, 2, { alsoFirst: 'same image', track: '1.2.3.8' });
   await page.locator('.lw-film').filter({ hasText: 'SR Foreign 2' }).dblclick();
   await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
-  const labels = () => pane.locator('svg g text, svg text').evaluateAll(all => [...new Set(all.map(t => t.textContent))].sort());
-  await expect.poll(labels).toEqual([': 22.00 mm', ': 77.00 mm']);
+  await expect.poll(labels).toEqual(['1. Length: 77.00 mm', '2. Length: 22.00 mm']);
   await expect(pane.locator('.lw-dsb-label')).toHaveText('2 measurements');
 });
 

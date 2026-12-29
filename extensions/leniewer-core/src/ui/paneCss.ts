@@ -139,6 +139,13 @@ ${B} .lw-image-problems[data-single='true'] .lw-item { padding: 0 var(--lw-rail)
 ${B} .lw-image-problems .lw-btn { pointer-events: auto; }
 ${B} .lw-item-id { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 7px 9px; color: var(--lw-i-text); font: 500 12.5px/16px var(--lw-font-id); }
 ${B} .lw-item-id > * { overflow-wrap: anywhere; min-width: 0; }
+${B} .lw-report-values { flex: none; display: flex; flex-wrap: wrap; gap: 2px 6px; max-height: 88px; overflow: auto; margin: 0; padding: 5px 22px 5px 5px; list-style: none; color: var(--lw-i-text); font: 500 12.5px/16px var(--lw-font-id); }
+${B} .lw-report-values button, ${B} .lw-report-values span { display: block; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+${B} .lw-report-values button { cursor: pointer; }
+${B} .lw-report-values button:hover { background: var(--lw-surface-3); }
+${B} .lw-report-values button:focus-visible { outline: 2px solid var(--lw-accent); outline-offset: -2px; }
+${B} .lw-report-values b { font-weight: 650; }
+${B} .lw-report-values i { font-style: normal; opacity: .75; }
 ${B} .lw-item-id strong { font-weight: 600; }
 ${B} .lw-item-msg { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 6px; padding: 12px 16px; text-align: center; }
 ${B} .lw-item-msg > div { max-width: 520px; }

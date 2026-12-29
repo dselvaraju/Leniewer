@@ -4,7 +4,7 @@ import { lwVars, PANE_PALETTE } from '../ui';
 import { OpenProblem } from './data/problem';
 import { EcgView } from './EcgView';
 import { Content, disposeContent, markCannotShow, NonImageDisplaySet, openItem } from './item';
-import { readReport, reportState } from './measurementReports';
+import { readReport, reportState, reportValues } from './measurementReports';
 import { Identity, LoadingState, MessageState } from './MessageState';
 import { PdfView } from './PdfView';
 import { VideoView } from './VideoView';
@@ -98,6 +98,34 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
   );
 }
 
+/** The report's measurements in words, above the image: numbered as on the image, and complete. */
+function ReportValues({ ds, servicesManager, viewportId }: any) {
+  const { displaySetService, cornerstoneViewportService } = servicesManager.services;
+  const go = (m: any) => cornerstoneViewportService.getCornerstoneViewport(viewportId)?.setViewReference?.({ referencedImageId: m.imageId });
+  return (
+    <ol className="lw-report-values" aria-label="Measurements in this report" data-cy="lw-report-values">
+      {reportValues(ds, displaySetService).map(({ m, number, values, where, here }) => {
+        const text = (
+          <>
+            <b>{number}.</b> {values.join(', ') || 'No value stated'} <i>{where}</i>
+          </>
+        );
+        return (
+          <li key={number}>
+            {here && m.imageId ? (
+              <button type="button" onClick={() => go(m)} title="Show its image">
+                {text}
+              </button>
+            ) : (
+              <span>{text}</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /**
  * A report of measurements on the images it was measured on. Mounted afresh for
  * every report, once it has been read: the engine's view kept the lines and
@@ -117,6 +145,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       setNotes(report.notes);
       if (report.shown) setState('ready');
       else if (report.empty) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
+      else if (report.noPlace) setState(new OpenProblem('unsupported', 'Its values are not tied to a place on an image. They are listed above.', 'Open the series they belong to from the strip.'));
       else setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
     };
     readReport(ds).then(check, e => {
@@ -140,6 +169,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
             ))}
           </div>
         )}
+        <ReportValues ds={ds} servicesManager={servicesManager} viewportId={props.viewportId} />
         <div className="min-h-0 flex-1">
           <Component {...props} servicesManager={servicesManager} />
         </div>
@@ -154,6 +184,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
   return (
     <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-report-waiting">
       <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />
+      {state !== 'reading' && ds.measurements?.length > 0 && <ReportValues ds={ds} servicesManager={servicesManager} viewportId={props.viewportId} />}
       {state === 'reading' ? <LoadingState kind="other" name={name} /> : <MessageState name={name} problem={state} onRetry={retry} />}
     </div>
   );

@@ -1,6 +1,7 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
+import { installReportLabels } from './rendering/reportLabels';
 import { installSettledValues } from './rendering/settledValues';
 import { guardPaneData, installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
@@ -105,6 +106,7 @@ const leniewerCoreExtension = {
     guardCommands({ servicesManager, commandsManager });
     wrapDicomwebLoaderForVoiLutFunction();
     installAnnotationStyle(extensionManager);
+    installReportLabels();
     stopPaneState?.();
     stopPaneState = installPaneState({ servicesManager });
     stopDropDegenerate?.();

@@ -759,7 +759,7 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 
 ## Builder notes, 29 December: reports from other systems, and the name while loading
 
-Returned three times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
+Returned four times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
 taken over no longer filled Findings. cf51cb5: opening such a report could clear the reader's own unsaved findings
 without asking (older engine behaviour), the note about what is missing went away at the take-over, one report with
 one lesion on two slices put both values on one slice, and a quick drag left an old length in a second pane.
@@ -768,6 +768,9 @@ one lesion on two slices put both values on one slice, and a quick drag left an 
 dropped units; and after a failed reading a click could still clear the findings. The owner had already chosen, at
 an earlier third return, to keep fixing and testing before anything merges, so the work went on.
 
+272e69e: findings were safe by every route, but labels of one report could cover each other, and one group with values
+on two images drew both on the first.
+
 The change behind this build: **a report opens to be read, and never touches Findings.** The engine no longer takes
 a report over by itself, however the reading ends. "Add to Findings" is taken out again. It comes back in the
 findings slice with a conversion of our own: ellipse points in the tool's order, units from the report, a word when
@@ -775,8 +778,13 @@ the measured value differs from the reported one, and what could not be added.
 
 - **Each report draws its own lines.** Its view is mounted afresh (`nonImage/NonImageViewport.tsx`,
   `MeasurementReport`), and every measurement gets a drawing UID of its own (`nonImage/measurementReports.ts`,
-  `ownLines`). Groups of one report that share a tracking UID but were measured in different places are read apart
-  (`separateGroups`, on a copy; the stored report is untouched). Each report is read once.
+  `ownLines`). The report is read in parts that lie on one image each (`separateGroups`, on a copy; the stored
+  report is untouched), so no value or line lands on another image. A value without a place joins its lesion's line
+  only when there is exactly one. Each report is read once.
+- **Every value is listed above the image,** numbered, with its image, whether or not it can be drawn; a press goes
+  to that image. The labels on the image carry the same numbers.
+- **Labels never cover each other** (`rendering/reportLabels.ts`), hold every value (the engine stopped at five),
+  show 0 as 0, and name what was measured. An ellipse at an angle is drawn.
 - **What is not shown is said,** in the bar, for as long as the report is open: measurements on another series or
   without an open image, and a report filed under another patient than its images. No images
   open, or no measurements: a message in place of the image. It opens by itself when the images arrive.
@@ -789,5 +797,7 @@ the measured value differs from the reported one, and what could not be added.
 - **A loaded segmentation** no longer stops the search for a report's images.
 - Older faults found on the way, open: the question "Findings stay with one study", answered Yes, leads to a save
   that always fails (findings stay); the engine's report writer stores ultrasound lengths in cm as mm, so that save
-  must not be repaired without this; report labels read ": 21.00 mm" without a name.
-- Tests: in `late-series.spec.ts` and `no-ohif.spec.ts`.
+  must not be repaired without this; with a loaded segmentation, 1x2 puts its contours in Findings; going back to
+  the worklist with unsaved findings asks nothing.
+- **Shared links** show Leniewer's name, words and picture (`scripts/brand-dist.mjs`, `scripts/link-preview.mjs`).
+- Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`.
