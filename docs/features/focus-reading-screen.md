@@ -759,23 +759,27 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 
 ## Builder notes, 29 December: reports from other systems, and the name while loading
 
-First build db8b0c0: gate 4 and gate 5 both returned it. Gate 5: two reports sharing a tracking UID (two reports
-that follow one lesion) still drew each other's line and value. Gate 4: a report that can be taken over no longer
-filled Findings (opened from a CT it never had). Both are answered below.
+Returned twice. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
+taken over no longer filled Findings. cf51cb5: opening such a report could clear the reader's own unsaved findings
+without asking (older engine behaviour), the note about what is missing went away at the take-over, one report with
+one lesion on two slices put both values on one slice, and a quick drag left an old length in a second pane.
 
-- **Wrong value with two reports on one CT (safety).** The engine's report view kept the previous report's lines,
-  and it picks lines by tracking UID. Each report's view is now mounted afresh (`nonImage/NonImageViewport.tsx`,
+The change behind this build: **the engine no longer takes a report over by itself.** A report opens as a report, on
+its images, and stays that. "Add to Findings" in the bar above the image adds its measurements to the findings there
+are. Nothing is replaced, cleared or added in any other way.
+
+- **Each report draws its own lines.** Its view is mounted afresh (`nonImage/NonImageViewport.tsx`,
   `MeasurementReport`), and every measurement gets a drawing UID of its own (`nonImage/measurementReports.ts`,
-  `ownLines`). The report's own tracking UIDs are untouched where it is taken over or saved.
-- **Taking over** waits until the pane has drawn the report's images, and stops if the reader has moved on. The
-  engine clears the findings there are before it takes over; for a report that arrives after the reader has left,
-  that step is now held, so nothing measured since is lost and the pane is not taken back.
-- **Each report is read once,** however many parts of the engine ask.
-- **What is not shown is said:** no images open (with Retry; it opens by itself when they arrive), no measurements,
-  "1 of 2 measurements is not shown", and a report filed under another patient than its images. One measurement
-  without images no longer hides the others.
-- **Double click on a second report did nothing:** the engine added a hidden copy of the measured images, the
-  film strip showed it as a film, and the second click landed on that film. The strip no longer lists these copies.
+  `ownLines`). Groups of one report that share a tracking UID but lie on different images are read apart
+  (`separateGroups`, on a copy; the stored report is untouched). Each report is read once.
+- **What is not shown is said,** in the bar, for as long as the report is open: measurements on another series or
+  without an open image, and a report filed under another patient than its images, which can't be added. No images
+  open, or no measurements: a message in place of the image. It opens by itself when the images arrive.
+- **A report opens whether or not there are unsaved findings.** The engine refused it without a word.
+- **After every drag, all panes draw their measurements again** once the value is worked out (`rendering/settledValues.ts`).
+- **Double click on a second report did nothing:** the engine's hidden copy of the measured images appeared as a film
+  under the pointer. The strip no longer lists these copies.
 - **"OHIF Viewer" while loading:** `scripts/brand-dist.mjs` puts Leniewer's name, icon and manifest in the built
   files, after `pnpm build` and in the demo, and fails if any of it is missing. Nothing under `ohif/` changes.
-- Tests: seven new in `late-series.spec.ts`, one in `no-ohif.spec.ts`.
+- Known and left: an added measurement gets a new tracking UID when findings are saved as a report again (engine).
+- Tests: in `late-series.spec.ts` and `no-ohif.spec.ts`.

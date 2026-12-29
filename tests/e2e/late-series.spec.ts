@@ -251,6 +251,10 @@ async function foreignReport(page: Page, study: string, n = 1, { missing = false
     const other = JSON.parse(JSON.stringify(length));
     if (alsoFirst === 'missing') other.ContentSequence.ContentSequence.ReferencedSOPSequence.ReferencedSOPInstanceUID = '1.2.3.4';
     if (alsoFirst === 'nowhere') delete other.ContentSequence;
+    if (alsoFirst === 'same lesion') {
+      other.MeasuredValueSequence.NumericValue = 77;
+      other.ContentSequence.ContentSequence.ReferencedSOPSequence.ReferencedSOPInstanceUID = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT' && d.StudyInstanceUID === uid).instances[9].SOPInstanceUID;
+    }
     const groups = [...(alsoFirst ? [group('1.2.3.8', other)] : []), group(track, length)];
     displaySetService.makeDisplaySets([{
       ...who, SeriesInstanceUID: `1.2.3.4.5.${n}`, SOPInstanceUID: `1.2.3.4.5.${n}.1`, SOPClassUID: '1.2.840.10008.5.1.4.1.1.88.33',
@@ -325,7 +329,7 @@ test('a report shows the measurements it can, and says what is left out', async 
   for (const n of [1, 2]) {
     await page.locator('.lw-film').filter({ hasText: `SR Foreign ${n}` }).dblclick();
     await expect(pane).toContainText(`2${n}.00 mm`, { timeout: 15_000 });
-    await expect(pane.locator('[data-cy=lw-report-note]')).toContainText('1 of 2 measurements is not shown');
+    await expect(pane.locator('[data-cy=lw-report-note]')).toContainText('1 of 2 measurements is not shown here');
   }
 });
 
@@ -403,63 +407,131 @@ test('safety: two reports that follow one lesion each keep their own value', asy
   await only(0, '21.00 mm');
 });
 
-for (const from of ['a CT', 'another report', 'a CT the reader goes back to'])
-  test(`a report that can be taken over fills Findings, opened over ${from}`, async ({ page }) => {
-    test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
-    // Made here and never sent.
-    await page.route('**/dicom-web/studies**', r => (r.request().method() === 'POST' ? r.abort() : r.continue()));
-    await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
-    await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
-    await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
-    await page.waitForTimeout(1500);
-    const pane = page.locator('[data-cy=viewport-pane]').first();
-    const findings = () => page.evaluate(() => (window as any).services.measurementService.getMeasurements().map((m: any) => m.toolName));
+test('safety: one lesion measured twice in one report has each value on its own slice', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
+  await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForTimeout(1500);
+  // 77 mm on the tenth image, 21 mm on the sixth, one tracking UID.
+  await foreignReport(page, seg!, 1, { alsoFirst: 'same lesion', track: '1.2.3.8' });
+  const pane = page.locator('[data-cy=viewport-pane]').first();
+  await page.locator('.lw-film').filter({ hasText: 'SR Foreign 1' }).dblclick();
+  await expect(pane).toContainText('77.00 mm', { timeout: 15_000 });
+  await expect(pane).not.toContainText('21.00 mm');
+  await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
+  await expect(pane).toContainText('21.00 mm');
+  await expect(pane).not.toContainText('77.00 mm');
+});
+
+/** A report as Leniewer writes it, made here and never sent; then nothing in Findings. */
+async function takeableReport(page: Page) {
+  await page.route('**/dicom-web/studies**', r => (r.request().method() === 'POST' ? r.abort() : r.continue()));
+  await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
+  await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 2 }));
+  await page.waitForTimeout(1500);
+  const panes = page.locator('[data-cy=viewport-pane]');
+  const findings = () => page.evaluate(() => (window as any).services.measurementService.getMeasurements().map((m: any) => m.uid));
+  /** The first press in another pane only makes it the active one; in this one it would start a measurement. */
+  const activate = async (pane: number) => {
+    const active = () => page.evaluate(n => {
+      const { viewportGridService: g } = (window as any).services;
+      return [...g.getState().viewports.keys()][n] === g.getActiveViewportId();
+    }, pane);
+    if (!(await active())) await panes.nth(pane).click({ position: { x: 60, y: 400 } });
+    await expect.poll(active).toBe(true);
+  };
+  const measure = async (pane: number) => {
+    await activate(pane);
     await page.evaluate(() => (window as any).commandsManager.runCommand('setToolActiveToolbar', { toolName: 'Length', itemId: 'Length' }));
-    const measure = async () => {
-      const box = (await pane.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2, { steps: 8 });
-      await page.mouse.up();
-      await expect.poll(findings).toEqual(['Length']);
-    };
-    await measure();
-    await page.evaluate(async () => {
-      const { commandsManager, services } = window as any;
-      await commandsManager.runCommand('storeMeasurements', { measurementData: services.measurementService.getMeasurements(), dataSource: 'download', additionalFindingTypes: ['ArrowAnnotate'], options: { SeriesDescription: 'Takeable' } });
-      services.measurementService.clearMeasurements();
-    });
-    await expect.poll(findings).toEqual([]);
-    if (from === 'another report') {
-      await foreignReport(page, seg!, 1);
-      await page.locator('.lw-film').filter({ hasText: 'SR Foreign 1' }).dblclick();
-      await expect(pane).toContainText('21.00 mm', { timeout: 15_000 });
-    }
-    const takeable = page.locator('.lw-film').filter({ hasText: 'SR Takeable' });
-    if (from === 'a CT the reader goes back to') {
-      // Read late, it neither comes back nor clears what was measured since.
+    const n = (await findings()).length;
+    const box = (await panes.nth(pane).boundingBox())!;
+    // Clear of the lines there are, or it would move one of them.
+    const y = box.y + box.height / 2 + 60 * n;
+    await page.mouse.move(box.x + box.width / 2 - 80, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 80, y, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await findings()).length).toBe(n + 1);
+  };
+  await page.locator('.lw-film').filter({ hasText: 'CT Axial' }).dragTo(panes.first());
+  await page.locator('.lw-film').filter({ hasText: 'CT Axial' }).dragTo(panes.nth(1));
+  await page.waitForTimeout(1500);
+  await measure(0);
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const { commandsManager, services } = window as any;
+    await commandsManager.runCommand('storeMeasurements', { measurementData: services.measurementService.getMeasurements(), dataSource: 'download', additionalFindingTypes: ['ArrowAnnotate'], options: { SeriesDescription: 'Takeable' } });
+    services.measurementService.clearMeasurements();
+  });
+  await expect.poll(findings).toEqual([]);
+  return { panes, findings, measure, activate, film: page.locator('.lw-film').filter({ hasText: 'SR Takeable' }) };
+}
+
+for (const how of ['by drag', 'by double click', 'read late'])
+  test(`safety: a report opened ${how} leaves the reader's findings alone, until it is added to them`, async ({ page }) => {
+    test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+    const { panes, findings, measure, activate, film } = await takeableReport(page);
+    if (how === 'read late')
       await page.evaluate(() => {
         const slow = (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.SeriesDescription === 'Takeable');
         const load = slow.load;
-        slow.load = async (...args: unknown[]) => {
+        slow.load = async () => {
           await new Promise(f => setTimeout(f, 4000));
-          return load(...args);
+          return load();
         };
       });
-      await takeable.dblclick();
-      await expect(pane.locator('[data-cy=lw-item-loading]')).toBeVisible();
-      await page.locator('.lw-film').filter({ hasText: 'CT Axial' }).dblclick();
-      await expect(pane.locator('[data-part=n]').first()).toBeVisible();
-      await page.waitForTimeout(700);
-      await measure();
-      const uids = () => page.evaluate(() => (window as any).services.measurementService.getMeasurements().map((m: any) => m.uid));
-      const mine = await uids();
-      await page.waitForTimeout(5000);
-      expect(await uids()).toEqual(mine);
-      return;
-    }
-    await takeable.dblclick();
-    await expect.poll(findings, { timeout: 15_000 }).toEqual(['Length']);
-    await expect(pane).not.toContainText('21.00 mm');
+    else await measure(1);
+    if (how === 'by double click') {
+      await activate(0);
+      await film.dblclick();
+    } else await film.dragTo(panes.first());
+    if (how === 'read late') await measure(1);
+    const [mine] = await findings();
+    const add = panes.first().locator('[data-cy=lw-report-add]');
+    await expect(add).toHaveText('Add to Findings', { timeout: 15_000 });
+    // To and fro between the panes: nothing comes or goes by itself.
+    for (const n of [1, 0, 1, 0]) await activate(n);
+    await page.waitForTimeout(800);
+    expect(await findings()).toEqual([mine]);
+    await add.click();
+    await expect(add).toHaveText('In Findings');
+    await expect(add).toBeDisabled();
+    expect(await findings()).toHaveLength(2);
+    expect(await findings()).toContain(mine);
+    await measure(1);
+    expect(await findings()).toHaveLength(3);
     await expect(page.getByText('A step did not finish')).toHaveCount(0);
+    // Deleted from Findings, it can be added again.
+    await page.evaluate(() => (window as any).services.measurementService.clearMeasurements());
+    await expect(add).toBeEnabled();
   });
+
+test('safety: a report filed under another patient cannot be added to Findings', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const { panes, findings, film } = await takeableReport(page);
+  await page.evaluate(() => {
+    const ds = (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.SeriesDescription === 'Takeable');
+    for (const i of ds.instances) Object.assign(i, { StudyInstanceUID: '1.2.3.4.99', PatientID: 'SOMEONE-ELSE', PatientName: 'Else^Someone' });
+  });
+  await film.dragTo(panes.first());
+  await expect(panes.first().locator('[data-cy=lw-report-note]')).toContainText('filed under another patient', { timeout: 15_000 });
+  await expect(panes.first().locator('[data-cy=lw-report-add]')).toHaveCount(0);
+  expect(await findings()).toEqual([]);
+});
+
+test('safety: after a quick drag both panes show the length of the final line', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const { panes, measure } = await takeableReport(page);
+  for (const n of [1, 2]) {
+    await measure(1);
+    const right = () => page.evaluate(() => (window as any).services.measurementService.getMeasurements().map((m: any) => {
+      const [a, b] = (window as any).cornerstoneTools.annotation.state.getAnnotation(m.uid).data.handles.points;
+      return `${Math.hypot(...a.map((x: number, i: number) => x - b[i])).toFixed(1)} mm`;
+    }));
+    await page.waitForTimeout(1200);
+    expect(await right()).toHaveLength(n);
+    for (const pane of [0, 1]) expect((await panes.nth(pane).locator('svg text').allTextContents()).sort()).toEqual((await right()).sort());
+  }
+});

@@ -361,7 +361,9 @@ export function FilmStrip({ servicesManager, commandsManager, extensionManager, 
         isHangingProtocolLayout: viewportGridService.getState().isHangingProtocolLayout,
         appConfig: extensionManager.appConfig,
       };
-      const handlers = (custom?.callbacks ?? []).map(cb => cb(args));
+      // The engine's own handler refuses a report, without a word, while there are findings.
+      const isReport = displaySetService.getDisplaySetByUID(displaySetInstanceUID)?.Modality === 'SR';
+      const handlers = isReport ? [] : (custom?.callbacks ?? []).map(cb => cb(args));
       if (!handlers.length) {
         const viewports = hangingProtocolService.getViewportsRequireUpdate(args.activeViewportId, displaySetInstanceUID, args.isHangingProtocolLayout);
         viewportGridService.setDisplaySetsForViewports(viewports);

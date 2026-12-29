@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { useViewportRef } from '@ohif/core';
-import { lwVars, PANE_PALETTE } from '../ui';
+import { useSystem, useViewportRef } from '@ohif/core';
+import { Button, lwVars, PANE_PALETTE } from '../ui';
 import { OpenProblem } from './data/problem';
 import { EcgView } from './EcgView';
 import { Content, disposeContent, markCannotShow, NonImageDisplaySet, openItem } from './item';
-import { readReport, reportState } from './measurementReports';
+import { addToFindings, inFindings, readReport, reportState } from './measurementReports';
 import { Identity, LoadingState, MessageState } from './MessageState';
 import { PdfView } from './PdfView';
 import { VideoView } from './VideoView';
@@ -105,9 +105,12 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
  * next, and one without its images stayed empty and said nothing.
  */
 function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
-  const { displaySetService } = servicesManager.services;
+  const { displaySetService, measurementService, uiNotificationService } = servicesManager.services;
+  const { commandsManager } = useSystem();
   const [state, setState] = useState<'reading' | 'ready' | OpenProblem>('reading');
   const [notes, setNotes] = useState<string[]>([]);
+  const [canAdd, setCanAdd] = useState(false);
+  const [isAdded, setIsAdded] = useState(() => inFindings(ds, measurementService));
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
@@ -115,6 +118,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       if (!live) return;
       const report = reportState(ds, displaySetService);
       setNotes(report.notes);
+      setCanAdd(report.canAdd);
       if (report.shown) setState('ready');
       else if (report.empty) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
       else setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
@@ -130,14 +134,35 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       unsubscribe();
     };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const update = () => setIsAdded(inFindings(ds, measurementService));
+    const E = measurementService.EVENTS;
+    const subs = [E.MEASUREMENT_REMOVED, E.MEASUREMENTS_CLEARED, E.RAW_MEASUREMENT_ADDED].map(ev => measurementService.subscribe(ev, () => queueMicrotask(update)));
+    return () => subs.forEach(s => s.unsubscribe());
+  }, [ds, measurementService]);
+  const add = () => {
+    let count = 0;
+    try {
+      count = addToFindings(ds, { servicesManager, commandsManager });
+    } catch (e) {
+      console.warn('Adding a report to Findings failed', e);
+    }
+    setIsAdded(inFindings(ds, measurementService));
+    if (!count) uiNotificationService.show({ title: 'Findings', message: 'None of this report’s measurements could be added to Findings.', type: 'warning', duration: 6000 });
+  };
   if (state === 'ready') {
     return (
       <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-measurement-report">
-        {notes.length > 0 && (
-          <div className="lw-item-id" role="status" data-cy="lw-report-note">
-            {notes.map(n => (
-              <span key={n}>{n}</span>
-            ))}
+        {(notes.length > 0 || canAdd) && (
+          <div className="lw-item-id lw-report-bar" data-cy="lw-report-bar">
+            <div role="status" data-cy="lw-report-note">
+              {notes.join(' ')}
+            </div>
+            {canAdd && (
+              <Button variant="secondary" icon={isAdded ? 'check' : 'findings'} disabled={isAdded} onClick={add} data-cy="lw-report-add">
+                {isAdded ? 'In Findings' : 'Add to Findings'}
+              </Button>
+            )}
           </div>
         )}
         <div className="min-h-0 flex-1">

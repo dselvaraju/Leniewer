@@ -139,6 +139,8 @@ ${B} .lw-image-problems[data-single='true'] .lw-item { padding: 0 var(--lw-rail)
 ${B} .lw-image-problems .lw-btn { pointer-events: auto; }
 ${B} .lw-item-id { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 7px 9px; color: var(--lw-i-text); font: 500 12.5px/16px var(--lw-font-id); }
 ${B} .lw-item-id > * { overflow-wrap: anywhere; min-width: 0; }
+${B} .lw-report-bar { justify-content: space-between; flex-wrap: nowrap; }
+${B} .lw-report-bar .lw-btn { flex: none; }
 ${B} .lw-item-id strong { font-weight: 600; }
 ${B} .lw-item-msg { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 6px; padding: 12px 16px; text-align: center; }
 ${B} .lw-item-msg > div { max-width: 520px; }

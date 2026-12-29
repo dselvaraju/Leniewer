@@ -1,6 +1,7 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
+import { installSettledValues } from './rendering/settledValues';
 import { guardPaneData, installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
 import { cache, Enums as csEnums } from '@cornerstonejs/core';
@@ -80,6 +81,7 @@ const leniewerCoreExtension = {
     installPerfTelemetry();
     installVoiLutFunctionFix();
     installReplacedPanes();
+    installSettledValues();
   },
 
   // After the engine has registered its loaders: honour VOI LUT Function
@@ -96,7 +98,7 @@ const leniewerCoreExtension = {
     stopMarkingUneven?.();
     stopMarkingUneven = markSeries(services.displaySetService);
     stopReports?.();
-    stopReports = installMeasurementReports({ services, commandsManager });
+    stopReports = installMeasurementReports({ services });
     stopStudyHanging?.();
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });
@@ -203,6 +205,8 @@ const leniewerCoreExtension = {
         'cornerstone.windowLevelPresets': { PT: { $set: PET_PRESETS } },
         // Reports from elsewhere: each draws its own lines only.
         onBeforeSRAddMeasurement: { $set: ownLines },
+        // The engine refuses a dropped report while there are findings, as opening it would clear them. Here it does not.
+        customOnDropHandler: { $set: async () => ({ handled: false }) },
         ...LENIEWER_PROMPT_MESSAGES,
       },
     },

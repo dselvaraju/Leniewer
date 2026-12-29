@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSystem } from '@ohif/core';
 import { segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { Icon, Tip } from '../ui';
+import { shownMeasurements } from '../nonImage/measurementReports';
 import { useChipSlot } from './chipSlot';
 
 /**
@@ -137,7 +138,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     setState(readState(servicesManager, viewportId));
   };
 
-  const srMeasurements: any[] = modality === 'SR' ? (ds?.measurements ?? []) : [];
+  const srMeasurements: any[] = modality === 'SR' ? shownMeasurements(ds) : [];
   const stepSr = (dir: number) => {
     if (!srMeasurements.length) return;
     const next = (srIndex + dir + srMeasurements.length) % srMeasurements.length;
@@ -164,7 +165,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     );
     step = stepSegment;
   } else if (srNav) {
-    label = <span className="lw-mono">{srIndex >= 0 ? `${srIndex + 1}/${srMeasurements.length}` : `${srMeasurements.length} findings`}</span>;
+    label = <span className="lw-mono">{srIndex >= 0 ? `${srIndex + 1}/${srMeasurements.length}` : `${srMeasurements.length} measurement${srMeasurements.length === 1 ? '' : 's'}`}</span>;
     step = stepSr;
   }
 
@@ -173,7 +174,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     : segNav
       ? `${name}: step through segments`
       : srNav
-        ? `${name}: step through its findings`
+        ? `${name}: step through its measurements`
         : name;
 
   const chip = (
