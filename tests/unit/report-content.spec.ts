@@ -34,6 +34,7 @@ const cases: [string, any[], string[]][] = [
   ['the side of a site, and the name of the lesion', [group({ ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: 'Lesion 3' }, num('A', 5, 'mm'), { ...said('Site', 'Kidney'), ContentSequence: [said('Laterality', 'Left')] })], ['A: 5 mm; Name: Lesion 3; Site: Kidney (Left) @ -']],
   ['lines in space are kept apart', [group(num('A', 5, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }), num('B', 6, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }))], ['A: 5 mm @ six', 'B: 6 mm @ six']],
   ['a line without points', [group(num('A', 5, 'mm', { ...line('six'), GraphicData: undefined }), num('B', 6, 'mm', line('ten')))], ['A: 5 mm @ on six', 'B: 6 mm @ ten']],
+  ['lines that do not exist, or lack points', [group(num('A', 5, 'mm', { ...line('six'), GraphicType: 'CIRCLE', GraphicData: [1, 2] }), num('B', 6, 'mm', { ...line('ten'), GraphicType: 'POLYGON' }))], ['A: 5 mm @ on six', 'B: 6 mm @ on ten']],
   ['a value that names two images', [group(num('A', 5, 'mm', image('six'), image('six'), image('ten')))], ['A: 5 mm (2 images together) @ on six', 'A: 5 mm (2 images together) @ on ten']],
   ['a line that points to its image', [group(num('A', 5, 'mm', { ...line('x'), ContentSequence: { ReferencedContentItemIdentifier: [1, 1, 2] } })), image('ten')], ['A: 5 mm @ ten']],
   ['finding and site', [group(num('A', 5, 'mm', line('six')), said('121071', 'Nodule'), said('363698007', 'Lung'))], ['A: 5 mm; 121071: Nodule; 363698007: Lung @ six']],

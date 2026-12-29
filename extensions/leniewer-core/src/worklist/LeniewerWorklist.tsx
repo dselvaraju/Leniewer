@@ -500,7 +500,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           <span className="lw-ok-dot" />
           {dataSourceName}
         </span>
-        <span>/ search · ↑↓ select · Enter open · Esc clear</span>
+        <span className="lw-wl-keys">/ search · ↑↓ select · Enter open · Esc clear</span>
         <span className="lw-wl-reg">{appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}</span>
       </footer>
 

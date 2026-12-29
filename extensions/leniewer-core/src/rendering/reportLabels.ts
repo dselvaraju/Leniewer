@@ -35,6 +35,13 @@ export function numberLabels(measurements: any[]) {
 }
 
 const drawn = new WeakMap<object, Box[]>();
+const words = new WeakMap<object, Box[]>();
+/** The text in the corners of the pane, such as the name and the image number: labels keep off it. */
+function cornerText(element: HTMLElement): Box[] {
+  const from = element.getBoundingClientRect();
+  const pane = element.closest('[data-cy=viewport-pane]') ?? element;
+  return [...pane.querySelectorAll('.viewport-overlay [data-part], .lw-dsb')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x: r.x - from.x, y: r.y - from.y, width: r.width, height: r.height }));
+}
 const meet = (a: Box, b: Box) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP;
 
 export function installReportLabels() {
@@ -52,6 +59,9 @@ export function installReportLabels() {
     // A new helper for every drawing of a pane: the labels drawn with it so far.
     const boxes = drawn.get(helper) ?? [];
     drawn.set(helper, boxes);
+    const corners = words.get(helper) ?? cornerText(viewport.element);
+    words.set(helper, corners);
+    const taken = [...corners, ...boxes];
     const style = { ...this.getLinkedTextBoxStyle(styleSpecifier, annotation), color: options.color };
     const draw = (at: any): Box => drawing.drawLinkedTextBox(helper, annotation.annotationUID, '1', lines, at, points as any, {}, style) as any;
     const { clientWidth, clientHeight } = viewport.canvas;
@@ -63,13 +73,13 @@ export function installReportLabels() {
       const x0 = Math.max(0, Math.min(box.x, clientWidth - width));
       const y0 = Math.max(0, Math.min(box.y, clientHeight - height));
       const inside = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + width <= clientWidth && b.y + height <= clientHeight;
-      const columns = [x0, ...boxes.flatMap(b => [b.x + b.width + GAP + 1, b.x - width - GAP - 1])];
-      const rows = [y0, ...boxes.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
+      const columns = [x0, ...taken.flatMap(b => [b.x + b.width + GAP + 1, b.x - width - GAP - 1])];
+      const rows = [y0, ...taken.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
       const free = columns
         .flatMap(x => rows.map(y => ({ x, y, width, height })))
-        .filter(b => inside(b) && !boxes.some(o => meet(b, o)))
+        .filter(b => inside(b) && !taken.some(o => meet(b, o)))
         .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0))[0];
-      return { box, at: free ?? (boxes.length ? undefined : { x: x0, y: y0 }) };
+      return { box, at: free ?? (boxes.length || number ? undefined : { x: x0, y: y0 }) };
     };
     if (number && boxes.length >= MOST) lines = [`${number}`];
     const natural = draw(first);

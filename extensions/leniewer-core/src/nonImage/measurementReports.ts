@@ -96,20 +96,21 @@ export function installMeasurementReports({ services }: any) {
           if (!ds.isLoaded) throw e;
           // Lines the engine can't take. None are shown then, but what the report says still is.
           (ds.measurements ?? []).forEach((m: any) => annotation.state.removeAnnotation(m.TrackingUniqueIdentifier));
-          ds.measurements = entries.map(({ labels, image }) => ({ labels, image, coords: [], loaded: true, place: image ? undefined : 'Line not drawn' }));
-          undrawable.set(ds, e as Error);
+          ds.measurements = entries.map(({ labels, image, place, lines, missing }) => ({ labels, image, place, coords: [], loaded: true, missing: missing + lines.length }));
+          undrawable.set(stored, e as Error);
           throw e;
         }
         // The lines are the engine's, the words are the report's. In place: the drawn lines hold the same list.
-        entries.forEach(({ labels, image, place }, n) => {
+        entries.forEach(({ labels, image, place, missing }, n) => {
           const m = ds.measurements[n];
           m.labels.splice(0, m.labels.length, ...labels);
           m.image = image;
           m.place = place;
+          m.missing = missing;
         });
       };
       ds.load = async () => {
-        if (undrawable.has(ds)) throw undrawable.get(ds);
+        if (undrawable.has(ds.instance)) throw undrawable.get(ds.instance);
         if (ds.isLoaded && !reading) return;
         reading ??= readOnce().finally(() => (reading = undefined));
         await reading;
@@ -130,16 +131,17 @@ export function shownMeasurements(ds: any): any[] {
 const imagesOf = (m: any, displaySetService: any) => (m.displaySetInstanceUID ? displaySetService.getDisplaySetByUID(m.displaySetInstanceUID) : undefined);
 
 /** Where a value belongs that has no line drawn. */
-function imageOnly({ image, place }: any, displaySetService: any): string {
-  if (!image) return place ?? 'No place given';
+function imageOnly({ image, place, missing }: any, displaySetService: any): string {
+  const line = missing ? 'its line can’t be drawn' : 'no line given';
+  if (!image) return place ?? (missing ? 'Its line can’t be drawn' : 'No place given');
   for (const ds of displaySetService.getActiveDisplaySets()) {
     const instance = ds.isDerivedDisplaySet ? undefined : ds.instances?.find((i: any) => i.SOPInstanceUID === image.uid);
     if (!instance) continue;
     const name = [ds.Modality, ds.SeriesDescription].filter(Boolean).join(' ') || 'a series';
-    if (!image.frame && Number(instance.NumberOfFrames) > 1) return `All of ${name}, no line shown`;
-    return `Image ${imagePosition(ds.instances, image.uid, image.frame ?? 1)} of ${name}, no line shown`;
+    if (!image.frame && Number(instance.NumberOfFrames) > 1) return `All of ${name}, ${line}`;
+    return `Image ${imagePosition(ds.instances, image.uid, image.frame ?? 1)} of ${name}${image.frames ? `, the first of ${image.frames} frames` : ''}, ${line}`;
   }
-  return 'Its image is not open, no line shown';
+  return `Its image is not open, ${line}`;
 }
 
 /** Every measurement of a report, in words: what the picture can't show stands here all the same. */
@@ -151,23 +153,23 @@ export function reportValues(ds: any, displaySetService: any): { m: any; number:
     const image = at ? `Image ${at}` : 'On these images';
     const where = !m.coords?.length
       ? imageOnly(m, displaySetService)
-      : !images
-        ? 'Its image is not open'
-        : !here.has(m)
-          ? `${image} of ${[images.Modality, images.SeriesDescription].filter(Boolean).join(' ') || 'another series'}`
-          : m.coords.some((c: any) => c.GraphicType === 'MULTIPOINT')
-            ? `${image}, points not drawn`
-            : m.coords[0].ValueType === 'SCOORD3D'
-              ? 'Its line is given in space and is not drawn'
+      : m.coords[0].ValueType === 'SCOORD3D'
+        ? 'Its line is given in space and is not drawn'
+        : !images
+          ? 'Its image is not open'
+          : !here.has(m)
+            ? `${image} of ${[images.Modality, images.SeriesDescription].filter(Boolean).join(' ') || 'another series'}`
+            : m.coords.some((c: any) => c.GraphicType === 'MULTIPOINT')
+              ? `${image}, points not drawn`
               : m.image?.frames
                 ? `${image}, the first of ${m.image.frames} frames`
                 : image;
-    return { m, number: n + 1, values: labelLines(m.labels), where, here: here.has(m) };
+    return { m, number: n + 1, values: labelLines(m.labels), where: m.missing && m.coords?.length ? `${where}, not all its lines can be drawn` : where, here: here.has(m) };
   });
 }
 
 /** What the reader has to know of a report that has been read: nothing to show, or not all of it. */
-export function reportState(ds: any, displaySetService: any): { shown: boolean; empty: boolean; noPlace: boolean; notes: string[] } {
+export function reportState(ds: any, displaySetService: any): { shown: boolean; empty: boolean; noPlace: boolean; undrawn: boolean; notes: string[] } {
   const all: any[] = ds.measurements ?? [];
   const imageSet = (m: any) => imagesOf(m, displaySetService);
   const placed = all.filter(imageSet);
@@ -177,6 +179,8 @@ export function reportState(ds: any, displaySetService: any): { shown: boolean; 
   const notes: string[] = [];
   const { unread = 0, remarks = 0 } = unreadValues.get(ds) ?? {};
   if (unread) notes.push(`This report holds ${unread} more ${unread === 1 ? 'value' : 'values'} in a part that Leniewer does not read.`);
+  const older = (ds.instances?.length ?? 1) - 1;
+  if (older > 0) notes.push(`This is the last of ${older + 1} reports in this series. The ${older === 1 ? 'other is' : 'others are'} not shown.`);
   if (remarks) notes.push(`This report also holds ${remarks} ${remarks === 1 ? 'remark' : 'remarks'} outside its measurements, not shown here.`);
   const left = all.length - shownMeasurements(ds).length;
   if (placed.length && left) {
@@ -189,5 +193,5 @@ export function reportState(ds: any, displaySetService: any): { shown: boolean; 
     return images && images.StudyInstanceUID !== report.StudyInstanceUID && !isSamePatient(fromInstance(report), fromInstance(images));
   });
   if (stranger) notes.push('This report is filed under another patient than the images it was measured on.');
-  return { shown: placed.length > 0, empty: !all.length, noPlace: all.every(m => !m.coords?.length), notes };
+  return { shown: placed.length > 0, empty: !all.length, noPlace: all.every(m => !m.coords?.length || m.coords[0].ValueType === 'SCOORD3D'), undrawn: undrawable.has(ds.instance) || (all.length > 0 && all.every(m => !m.coords?.length) && all.some(m => m.missing)), notes };
 }

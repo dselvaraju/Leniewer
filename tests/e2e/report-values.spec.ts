@@ -142,15 +142,35 @@ test('more labels than fit give way to their numbers, never over each other', as
   await expect(list(page)).toHaveCount(40);
 });
 
-test('a line that the engine can not take: the values are still listed, also after trying again', async ({ page }) => {
+test('a line that can not be drawn is said, and the others are still drawn', async ({ page }) => {
   test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
-  const pane = await open(page, [{ uid: '1.5', items: [{ name: 'Long axis', value: 21, points: [30, 50, 70, 50] }, { name: 'Bad', value: 7, points: [30, 50, 70, 50], slice: 9, type: 'NO SUCH LINE' }] }]);
-  for (let n = 0; n < 2; n++) {
-    await expect(list(page)).toHaveCount(2);
-    await expect(list(page).first()).toContainText('1. Long axis: 21 mm Image 6');
-    await expect(list(page).last()).toContainText('2. Bad: 7 mm Image 10');
-    const again = pane.getByRole('button', { name: /again/i });
-    if (await again.count()) await again.click();
-    await page.waitForTimeout(500);
+  const bad = { name: 'Bad', value: 7, points: [30, 50], slice: 9, type: 'CIRCLE' };
+  await open(page, [{ uid: '1.5', items: [{ name: 'Long axis', value: 21, points: [30, 50, 70, 50] }, bad] }]);
+  await expect(list(page)).toHaveText(['1. Long axis: 21 mm Image 6', '2. Bad: 7 mm Image 10 of CT Axial 2.5mm, its line can’t be drawn']);
+  expect(await text(page)).toEqual(['1. Long axis: 21 mm']);
+  const pane = await open(page, [{ uid: '1.5', items: [bad] }]);
+  await expect(pane.locator('[data-cy=lw-item-message]')).toContainText('Its lines could not be drawn');
+  await expect(list(page)).toHaveText(['1. Bad: 7 mm Image 10 of CT Axial 2.5mm, its line can’t be drawn']);
+});
+
+test('a label keeps off the image number', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await open(page, [{ uid: '1.5', items: [{ name: 'Length', value: 21, points: [60, 60, 400, 400] }] }]);
+  const [label] = await boxes(page);
+  for (const part of await page.locator('[data-cy=viewport-pane] .viewport-overlay [data-part]').all()) {
+    const b = await part.boundingBox();
+    if (b?.width) expect(label.right <= b.x || b.x + b.width <= label.left || label.bottom <= b.y || b.y + b.height <= label.top, await part.innerText()).toBe(true);
   }
+});
+
+test('the label "Not cleared for diagnostic use" stands whole on the worklist of a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const label = page.locator('.lw-wl-reg');
+  await expect(label).toBeVisible();
+  const { x, y, width, height } = (await label.boundingBox())!;
+  expect(height).toBeLessThan(26);
+  expect(x).toBeGreaterThanOrEqual(0);
+  expect(x + width).toBeLessThanOrEqual(390);
+  expect(y + height).toBeLessThanOrEqual(844);
 });

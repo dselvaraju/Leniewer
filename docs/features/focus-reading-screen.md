@@ -793,7 +793,7 @@ the measured value differs from the reported one, and what could not be added.
   to that image. The labels on the image carry the same numbers.
 - **Labels do not cover each other** (`rendering/reportLabels.ts`). After eight on one image, or without room, a
   measurement shows its number only, and without room for that its line alone; the list has them all. Long names wrap.
-  An ellipse at an angle is drawn. Labels can still lie under the corner text (open, minor).
+  An ellipse at an angle is drawn.
 - **What is not shown is said,** in the bar, for as long as the report is open: measurements on another series or
   without an open image, and a report filed under another patient than its images. No images
   open, or no measurements: a message in place of the image. It opens by itself when the images arrive.
@@ -811,15 +811,19 @@ the measured value differs from the reported one, and what could not be added.
 - **Shared links** show Leniewer's name, words and picture (`scripts/brand-dist.mjs`, `scripts/link-preview.mjs`).
 - Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`, and `unit/report-content.spec.ts`.
 
-7f56f81 passed gate 4, and gate 5 approved it on 29 December with conditions (green CI, the owner merges). Open, in this order:
+7f56f81 passed gate 4, gate 5 approved it on 29 December with conditions (green CI, the owner merges), and the clinical
+lead accepted criteria 1 to 12. Criteria 13 to 23 belong to slices 2 to 4 and are not delivered. Contrast on every
+surface and colour blindness still have to be measured before any reading use.
 
-1. An older document in the same report series is left out without a word (only the newest is read).
-2. When a series arrives after a report whose lines could not be drawn, the message turns wrong; and in that state a
-   value that never had a line says "Line not drawn". The values stay right.
-3. One line the engine can't take, with images that arrive later, keeps other lines of that report from being drawn;
-   the list then says "Its image is not open". A line type that does not exist in DICOM is not drawn and not said.
-4. `report-values.spec.ts`, "a line that the engine can not take", does not reach that path: use a CIRCLE with one point.
-5. A unit is dropped when a scheme other than UCUM uses the code "1"; a report that failed stays failed until a reload.
-6. Lines in space in a report class that does not allow them say "image is not open"; a value that names several frames
-   says only the first; text in a container inside a group, and names of persons, are not counted; the date of a
-   measurement is in the list, not on the label; the note on another patient needs another study.
+The build after it closes what those reviews left open:
+
+- The note says when a series holds more reports than the one shown.
+- A line that DICOM does not know, or with too few points, never reaches the engine, where it stopped all other lines.
+  The list says that it can't be drawn, also when images or series arrive later.
+- A unit coded "1" by a scheme other than UCUM is kept; lines in space are named so in every report class.
+- Labels keep off the corner text and the image number.
+- On a phone, the worklist shows "Not cleared for diagnostic use" whole.
+
+Open, minor: text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
+the list, not on the label; the note on another patient needs another study; report lines are drawn in the engine's
+green; the report chip is clipped at 390 px; Sync does not say why current and prior do not scroll together (slice 4).

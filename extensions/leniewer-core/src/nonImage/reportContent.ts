@@ -9,7 +9,7 @@
 export type Label = { label?: string; value?: string; /** In the list only, not on the image. */ extra?: boolean };
 /** An image; `frames` when several were named, no `frame` when none was. */
 export type Place = { uid: string; frame?: number; frames?: number };
-export type Entry = { labels: Label[]; lines: any[]; image?: Place; /** Where it belongs, if it is not one image. */ place?: string };
+export type Entry = { labels: Label[]; lines: any[]; image?: Place; /** Where it belongs, if it is not one image. */ place?: string; /** Lines that can't be read. */ missing: number };
 
 const list = (v: any): any[] => (Array.isArray(v) ? v : v ? [v] : []);
 const first = (v: any): any => list(v)[0];
@@ -37,12 +37,12 @@ export function asStated(value: any): string {
 function unitOf(measured: any): string {
   const code = first(measured?.MeasurementUnitsCodeSequence);
   const unit = `${code?.CodeValue ?? ''}`.trim();
-  if (unit === '1') return '';
   // Only the whole code: "[hnsf'U]/s" is another unit.
   if (unit === "[hnsf'U]") return 'HU';
   if (unit === '{SUVbw}g/ml') return 'g/ml SUVbw';
   // The codes of other schemes are numbers without a meaning to the reader.
   if (code?.CodingSchemeDesignator && code.CodingSchemeDesignator !== 'UCUM') return wordsOf(code) || unit;
+  if (unit === '1') return '';
   return unit.replace(/^\{([^{}]*)\}$/, '$1') || wordsOf(code) || '(unit not stated)';
 }
 
@@ -76,7 +76,12 @@ function remarkOf(item: any, childrenOf: Children): Label | undefined {
 }
 
 const isLine = (item: any) => ['SCOORD', 'SCOORD3D'].includes(item?.ValueType) && codeOf(item) !== 'TextPosition';
-const hasPoints = (line: any) => line.GraphicData?.length > 1 || !!line.GraphicData?.BulkDataURI;
+/** Whether the engine can take it: a kind of line there is, with its number of points. One that it can't stopped all others. */
+const LINES: Record<string, (points: number) => boolean> = { POINT: n => n === 1, MULTIPOINT: n => n > 0, POLYLINE: n => n > 1, CIRCLE: n => n === 2, ELLIPSE: n => n === 4 };
+const canDraw = (line: any) => {
+  const right = LINES[line.GraphicType] ?? (line.ValueType === 'SCOORD3D' && line.GraphicType === 'POLYGON' ? LINES.POLYLINE : undefined);
+  return !!right && (!!line.GraphicData?.BulkDataURI || right((line.GraphicData?.length ?? 0) / (line.ValueType === 'SCOORD3D' ? 3 : 2)));
+};
 const placeOf = (item: any): Place | undefined => {
   const ref = first(item?.ReferencedSOPSequence);
   const frames = list(ref?.ReferencedFrameNumber).map(Number).filter(Boolean);
@@ -156,7 +161,8 @@ export function readContent(root: any): { entries: Entry[]; unread: number; rema
       }
       keys = [...new Set(keys)];
       together ||= keys.length;
-      keys.forEach(key => parts.get(key)!.values.push(together > 1 ? { ...label, value: `${label.value} (${together} images together)` } : label));
+      const what = keys.some(key => key.startsWith('apart')) ? 'lines' : 'images';
+      keys.forEach(key => parts.get(key)!.values.push(together > 1 ? { ...label, value: `${label.value} (${together} ${what} together)` } : label));
     }
     // A value without a place belongs to the group's line if there is exactly one place. It never
     // goes to the line of another group, though the lesion be the same: that may be of another date.
@@ -166,12 +172,13 @@ export function readContent(root: any): { entries: Entry[]; unread: number; rema
     }
     const remarks = items.map(i => remarkOf(i, childrenOf)).filter(Boolean) as Label[];
     for (const { values, lines, image, place } of parts.values()) {
-      const drawn = lines.filter(hasPoints);
+      const drawn = lines.filter(canDraw);
       entries.push({
         labels: [...values, ...remarks],
         lines: drawn.map(line => forEngine(line, underLine(line))),
         image,
-        place: lines.length > drawn.length && !drawn.length && !image ? 'Its line can’t be read' : place,
+        place,
+        missing: lines.length - drawn.length,
       });
     }
   }

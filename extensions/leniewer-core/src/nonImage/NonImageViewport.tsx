@@ -145,6 +145,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       setNotes(report.notes);
       if (report.shown) setState('ready');
       else if (report.empty) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
+      else if (report.undrawn) setState(new OpenProblem('unsupported', 'Its lines could not be drawn. Its values are listed above.'));
       else if (report.noPlace) setState(new OpenProblem('unsupported', 'Its values are not tied to a place on an image. They are listed above.', 'Open the series they belong to from the strip.'));
       else setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
     };
@@ -152,8 +153,7 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       console.warn('Reading a measurement report failed', e);
       if (!live) return;
       if (!ds.measurements?.length) return setState(new OpenProblem('failed', 'The report could not be read.'));
-      setNotes(reportState(ds, displaySetService).notes);
-      setState(new OpenProblem('unsupported', 'Its lines could not be drawn. Its values are listed above.'));
+      check();
     });
     // The images may belong to a study that is still being opened; the engine looks for them in the same event.
     const { unsubscribe } = displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, () => queueMicrotask(() => ds.isLoaded && check()));
