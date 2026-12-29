@@ -759,15 +759,23 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 
 ## Builder notes, 29 December: reports from other systems, and the name while loading
 
-- **Wrong value with two reports on one CT (safety).** The engine's report view kept the previous report's
-  lines and values. Leniewer now reads the report first, then mounts that view afresh for every report
-  (`nonImage/NonImageViewport.tsx`, `MeasurementReport`). A report read slowly cannot take the pane back,
-  because its view is gone when the pane shows something else. Reading happens once, so lines are no longer
-  added several times.
-- **A report whose images are not open** now says so, with Retry, under the patient's name. It opens by itself
-  when the study with its images arrives. A report with no measurements says that too.
+First build db8b0c0: gate 4 and gate 5 both returned it. Gate 5: two reports sharing a tracking UID (two reports
+that follow one lesion) still drew each other's line and value. Gate 4: a report that can be taken over no longer
+filled Findings (opened from a CT it never had). Both are answered below.
+
+- **Wrong value with two reports on one CT (safety).** The engine's report view kept the previous report's lines,
+  and it picks lines by tracking UID. Each report's view is now mounted afresh (`nonImage/NonImageViewport.tsx`,
+  `MeasurementReport`), and every measurement gets a drawing UID of its own (`nonImage/measurementReports.ts`,
+  `ownLines`). The report's own tracking UIDs are untouched where it is taken over or saved.
+- **Taking over** waits until the pane has drawn the report's images, and stops if the reader has moved on. The
+  engine clears the findings there are before it takes over; for a report that arrives after the reader has left,
+  that step is now held, so nothing measured since is lost and the pane is not taken back.
+- **Each report is read once,** however many parts of the engine ask.
+- **What is not shown is said:** no images open (with Retry; it opens by itself when they arrive), no measurements,
+  "1 of 2 measurements is not shown", and a report filed under another patient than its images. One measurement
+  without images no longer hides the others.
 - **Double click on a second report did nothing:** the engine added a hidden copy of the measured images, the
   film strip showed it as a film, and the second click landed on that film. The strip no longer lists these copies.
 - **"OHIF Viewer" while loading:** `scripts/brand-dist.mjs` puts Leniewer's name, icon and manifest in the built
-  files, after `pnpm build` and in the demo. Nothing under `ohif/` changes.
-- Tests: two new in `late-series.spec.ts`, one in `no-ohif.spec.ts`.
+  files, after `pnpm build` and in the demo, and fails if any of it is missing. Nothing under `ohif/` changes.
+- Tests: seven new in `late-series.spec.ts`, one in `no-ohif.spec.ts`.

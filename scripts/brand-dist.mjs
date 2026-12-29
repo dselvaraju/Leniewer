@@ -30,6 +30,10 @@ html = html
     /<title>[^<]*<\/title>/,
     `<title>Leniewer</title><meta name="description" content="Leniewer medical image viewer. Not cleared for diagnostic use."><link rel="icon" type="image/svg+xml" href="${base}leniewer-icon.svg">`
   );
+for (const part of ['<title>Leniewer</title>', 'content="Leniewer medical image viewer.', `href="${base}leniewer-icon.svg"`]) {
+  if (!html.includes(part)) throw new Error(`Not in index.html: ${part}`);
+}
+if (/\b(favicon|apple-touch|mstile)/.test(html)) throw new Error("The engine's icons are still in index.html");
 if (/\bOHIF Viewer\b|@ohif\/app"/.test(html)) throw new Error('The engine is still named in index.html');
 fs.writeFileSync(indexFile, html);
 

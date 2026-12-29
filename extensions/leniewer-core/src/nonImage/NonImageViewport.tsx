@@ -4,6 +4,7 @@ import { lwVars, PANE_PALETTE } from '../ui';
 import { OpenProblem } from './data/problem';
 import { EcgView } from './EcgView';
 import { Content, disposeContent, markCannotShow, NonImageDisplaySet, openItem } from './item';
+import { readReport, reportState } from './measurementReports';
 import { Identity, LoadingState, MessageState } from './MessageState';
 import { PdfView } from './PdfView';
 import { VideoView } from './VideoView';
@@ -97,18 +98,6 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
   );
 }
 
-/** Reports being read. The engine adds a report's lines again each time it is asked to read it. */
-const reading = new WeakMap<object, Promise<unknown>>();
-function readReport(ds: any): Promise<unknown> {
-  if (ds.isLoaded) return Promise.resolve();
-  if (!reading.has(ds)) {
-    const done = Promise.resolve(ds.load());
-    done.catch(() => {}).then(() => reading.delete(ds));
-    reading.set(ds, done);
-  }
-  return reading.get(ds)!;
-}
-
 /**
  * A report of measurements on the images it was measured on. Mounted afresh for
  * every report, once it has been read: the engine's view kept the lines and
@@ -118,16 +107,17 @@ function readReport(ds: any): Promise<unknown> {
 function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
   const { displaySetService } = servicesManager.services;
   const [state, setState] = useState<'reading' | 'ready' | OpenProblem>('reading');
+  const [notes, setNotes] = useState<string[]>([]);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     const check = () => {
       if (!live) return;
-      const [first] = ds.measurements ?? [];
-      if (!first) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
-      else if (!first.displaySetInstanceUID || !displaySetService.getDisplaySetByUID(first.displaySetInstanceUID)) {
-        setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
-      } else setState('ready');
+      const report = reportState(ds, displaySetService);
+      setNotes(report.notes);
+      if (report.shown) setState('ready');
+      else if (report.empty) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
+      else setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
     };
     readReport(ds).then(check, e => {
       console.warn('Reading a measurement report failed', e);
@@ -140,7 +130,22 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
       unsubscribe();
     };
   }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (state === 'ready') return <Component {...props} servicesManager={servicesManager} />;
+  if (state === 'ready') {
+    return (
+      <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-measurement-report">
+        {notes.length > 0 && (
+          <div className="lw-item-id" role="status" data-cy="lw-report-note">
+            {notes.map(n => (
+              <span key={n}>{n}</span>
+            ))}
+          </div>
+        )}
+        <div className="min-h-0 flex-1">
+          <Component {...props} servicesManager={servicesManager} />
+        </div>
+      </div>
+    );
+  }
   const retry = () => {
     setState('reading');
     setAttempt(a => a + 1);

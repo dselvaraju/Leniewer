@@ -47,6 +47,7 @@ import { guardCommands } from './nonImage/active';
 import { installKeepPlace } from './nonImage/keepPlace';
 import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
 import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
+import { installMeasurementReports, ownLines } from './nonImage/measurementReports';
 import { getViewportModule } from './nonImage/NonImageViewport';
 import { cancelSavingQuestion } from './saving/whoseStudy';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
@@ -60,6 +61,7 @@ let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
 let stopPaneState: (() => void) | undefined;
+let stopReports: (() => void) | undefined;
 
 /**
  * Leniewer core extension.
@@ -93,6 +95,8 @@ const leniewerCoreExtension = {
     // Before the study is arranged: a series with missing slices is never built into a volume.
     stopMarkingUneven?.();
     stopMarkingUneven = markSeries(services.displaySetService);
+    stopReports?.();
+    stopReports = installMeasurementReports({ services, commandsManager });
     stopStudyHanging?.();
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });
@@ -135,6 +139,8 @@ const leniewerCoreExtension = {
   onModeExit: () => {
     // First: a question left open must not save a study whose measurements are gone.
     cancelSavingQuestion();
+    stopReports?.();
+    stopReports = undefined;
     stopPaneState?.();
     stopPaneState = undefined;
     stopStudyHanging?.();
@@ -195,6 +201,8 @@ const leniewerCoreExtension = {
         cinePlayer: CinePart,
         // The engine's PET entries ("W 0 L 5") paint a black and white step at SUV 5.
         'cornerstone.windowLevelPresets': { PT: { $set: PET_PRESETS } },
+        // Reports from elsewhere: each draws its own lines only.
+        onBeforeSRAddMeasurement: { $set: ownLines },
         ...LENIEWER_PROMPT_MESSAGES,
       },
     },
