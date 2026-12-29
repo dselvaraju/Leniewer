@@ -810,3 +810,16 @@ the measured value differs from the reported one, and what could not be added.
   the worklist with unsaved findings asks nothing.
 - **Shared links** show Leniewer's name, words and picture (`scripts/brand-dist.mjs`, `scripts/link-preview.mjs`).
 - Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`, and `unit/report-content.spec.ts`.
+
+7f56f81 passed gate 4, and gate 5 approved it on 29 December with conditions (green CI, the owner merges). Open, in this order:
+
+1. An older document in the same report series is left out without a word (only the newest is read).
+2. When a series arrives after a report whose lines could not be drawn, the message turns wrong; and in that state a
+   value that never had a line says "Line not drawn". The values stay right.
+3. One line the engine can't take, with images that arrive later, keeps other lines of that report from being drawn;
+   the list then says "Its image is not open". A line type that does not exist in DICOM is not drawn and not said.
+4. `report-values.spec.ts`, "a line that the engine can not take", does not reach that path: use a CIRCLE with one point.
+5. A unit is dropped when a scheme other than UCUM uses the code "1"; a report that failed stays failed until a reload.
+6. Lines in space in a report class that does not allow them say "image is not open"; a value that names several frames
+   says only the first; text in a container inside a group, and names of persons, are not counted; the date of a
+   measurement is in the list, not on the label; the note on another patient needs another study.
