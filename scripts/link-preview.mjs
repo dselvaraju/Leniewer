@@ -39,13 +39,20 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}${base}reading?StudyInstanceUIDs=${study}`);
   const shown = () => page.waitForFunction(() => window.cornerstone?.getEnabledElements().some(e => e.viewport.getCornerstoneImage?.()), null, { timeout: 120_000 });
   await shown();
-  // The heart, two thirds of the way down the chest.
-  await page.evaluate(() => {
+  // The heart, two thirds of the way down the chest. Asked until it stays there: the viewer may still be arranging the study.
+  const there = () => page.evaluate(() => {
     const { viewport } = window.cornerstone.getEnabledElements()[0];
-    return viewport.setImageIdIndex(Math.round(viewport.getImageIds().length * 0.69));
+    const slice = Math.round(viewport.getImageIds().length * 0.69);
+    if (viewport.getCurrentImageIdIndex() === slice && viewport.getCornerstoneImage()?.imageId === viewport.getImageIds()[slice]) return true;
+    viewport.setImageIdIndex(slice);
+    return false;
   });
-  await shown();
-  await page.waitForTimeout(3000);
+  let steady = 0;
+  for (let n = 0; n < 60 && steady < 4; n++) {
+    await page.waitForTimeout(700);
+    steady = (await there()) ? steady + 1 : 0;
+  }
+  if (steady < 4) throw new Error('The sample did not stay on its slice');
   const text = await page.locator('body').innerText();
   if (!/not cleared for diagnostic use/i.test(text) || /ohif/i.test(text)) throw new Error('The screen is not fit to be shown as a preview');
   const screen = (await page.screenshot()).toString('base64');
