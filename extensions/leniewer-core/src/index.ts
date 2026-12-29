@@ -48,7 +48,7 @@ import { guardCommands } from './nonImage/active';
 import { installKeepPlace } from './nonImage/keepPlace';
 import { isVolumeProtocol, keepGridTargets, volumeRefusal } from './toolbar/volumeTools';
 import { getSopClassHandlerModule } from './nonImage/sopClassHandler';
-import { installMeasurementReports, ownLines } from './nonImage/measurementReports';
+import { installMeasurementReports, installUnknownImages, ownLines } from './nonImage/measurementReports';
 import { getViewportModule } from './nonImage/NonImageViewport';
 import { cancelSavingQuestion } from './saving/whoseStudy';
 import { hideKeyObjectsFromDisplaySets, hideKeyObjectsFromStudySearch } from './keyImages/hideKeyObjects';
@@ -82,6 +82,7 @@ const leniewerCoreExtension = {
     installVoiLutFunctionFix();
     installReplacedPanes();
     installSettledValues();
+    installUnknownImages();
   },
 
   // After the engine has registered its loaders: honour VOI LUT Function

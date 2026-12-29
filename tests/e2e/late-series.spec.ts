@@ -251,6 +251,10 @@ async function foreignReport(page: Page, study: string, n = 1, { missing = false
     const other = JSON.parse(JSON.stringify(length));
     if (alsoFirst === 'missing') other.ContentSequence.ContentSequence.ReferencedSOPSequence.ReferencedSOPInstanceUID = '1.2.3.4';
     if (alsoFirst === 'nowhere') delete other.ContentSequence;
+    if (alsoFirst === 'same image') {
+      other.MeasuredValueSequence.NumericValue = 77;
+      other.ContentSequence.GraphicData = [30, 80, 70, 80];
+    }
     if (alsoFirst === 'same lesion') {
       other.MeasuredValueSequence.NumericValue = 77;
       other.ContentSequence.ContentSequence.ReferencedSOPSequence.ReferencedSOPInstanceUID = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT' && d.StudyInstanceUID === uid).instances[9].SOPInstanceUID;
@@ -422,6 +426,13 @@ test('safety: one lesion measured twice in one report has each value on its own 
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
   await expect(pane).toContainText('21.00 mm');
   await expect(pane).not.toContainText('77.00 mm');
+  // Two lines on one image: each has its own label.
+  await foreignReport(page, seg!, 2, { alsoFirst: 'same image', track: '1.2.3.8' });
+  await page.locator('.lw-film').filter({ hasText: 'SR Foreign 2' }).dblclick();
+  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
+  const labels = () => pane.locator('svg g text, svg text').evaluateAll(all => [...new Set(all.map(t => t.textContent))].sort());
+  await expect.poll(labels).toEqual([': 22.00 mm', ': 77.00 mm']);
+  await expect(pane.locator('.lw-dsb-label')).toHaveText('2 measurements');
 });
 
 /** A report as Leniewer writes it, made here and never sent; then nothing in Findings. */
@@ -470,7 +481,7 @@ async function takeableReport(page: Page) {
 }
 
 for (const how of ['by drag', 'by double click', 'read late'])
-  test(`safety: a report opened ${how} leaves the reader's findings alone, until it is added to them`, async ({ page }) => {
+  test(`safety: a report opened ${how} leaves the reader's findings alone`, async ({ page }) => {
     test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
     const { panes, findings, measure, activate, film } = await takeableReport(page);
     if (how === 'read late')
@@ -489,26 +500,45 @@ for (const how of ['by drag', 'by double click', 'read late'])
     } else await film.dragTo(panes.first());
     if (how === 'read late') await measure(1);
     const [mine] = await findings();
-    const add = panes.first().locator('[data-cy=lw-report-add]');
-    await expect(add).toHaveText('Add to Findings', { timeout: 15_000 });
+    // Shown with its value, as a report.
+    await expect(panes.first()).toContainText(/: \d+\.\d\d mm/, { timeout: 15_000 });
     // To and fro between the panes: nothing comes or goes by itself.
     for (const n of [1, 0, 1, 0]) await activate(n);
     await page.waitForTimeout(800);
     expect(await findings()).toEqual([mine]);
-    await add.click();
-    await expect(add).toHaveText('In Findings');
-    await expect(add).toBeDisabled();
-    expect(await findings()).toHaveLength(2);
-    expect(await findings()).toContain(mine);
     await measure(1);
-    expect(await findings()).toHaveLength(3);
+    expect(await findings()).toHaveLength(2);
     await expect(page.getByText('A step did not finish')).toHaveCount(0);
-    // Deleted from Findings, it can be added again.
-    await page.evaluate(() => (window as any).services.measurementService.clearMeasurements());
-    await expect(add).toBeEnabled();
   });
 
-test('safety: a report filed under another patient cannot be added to Findings', async ({ page }) => {
+test("safety: a report without its image, beside a loaded segmentation, leaves the reader's findings alone", async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const { panes, findings, measure, activate, film } = await takeableReport(page);
+  expect(await page.evaluate(() => (window as any).services.displaySetService.getActiveDisplaySets().some((d: any) => d.Modality === 'SEG' && d.isLoaded))).toBe(true);
+  await page.evaluate(() => {
+    const ds = (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.SeriesDescription === 'Takeable');
+    const point = (item: any) => {
+      for (const v of Object.values(item ?? {})) if (v && typeof v === 'object') point(v);
+      if (item?.ReferencedSOPInstanceUID) item.ReferencedSOPInstanceUID = '1.2.3.4';
+    };
+    point(ds.instance.ContentSequence);
+  });
+  await film.dragTo(panes.first());
+  const message = panes.first().locator('[data-cy=lw-item-message]');
+  await expect(message).toContainText('The images it was measured on are not open', { timeout: 15_000 });
+  await measure(1);
+  await measure(1);
+  const mine = await findings();
+  for (const n of [0, 1, 0]) await activate(n);
+  await message.locator('[data-cy=lw-item-retry]').click();
+  await page.waitForTimeout(1000);
+  await expect(message).toContainText('The images it was measured on are not open');
+  expect(await findings()).toEqual(mine);
+  expect(mine).toHaveLength(2);
+  await expect(page.getByText('A step did not finish')).toHaveCount(0);
+});
+
+test('safety: a report filed under another patient than its images says so', async ({ page }) => {
   test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
   const { panes, findings, film } = await takeableReport(page);
   await page.evaluate(() => {
@@ -517,7 +547,6 @@ test('safety: a report filed under another patient cannot be added to Findings',
   });
   await film.dragTo(panes.first());
   await expect(panes.first().locator('[data-cy=lw-report-note]')).toContainText('filed under another patient', { timeout: 15_000 });
-  await expect(panes.first().locator('[data-cy=lw-report-add]')).toHaveCount(0);
   expect(await findings()).toEqual([]);
 });
 
