@@ -720,3 +720,39 @@ Gate 4 passed it. Gate 5 returned it: a measurement report that can't be taken o
 - `guardPaneData` no longer compares series. It notes what the pane was given when a series was asked for, and refuses the result only if the pane has been given something else since; that other series then opens itself. This also lets a refresh of a CT under a segmentation through.
 - Test: `late-series.spec.ts`, a report of another make, another patient, the report again. It failed on 32ad875.
 - **Open, should-fix:** a report that can be taken over and takes long to load can bring its pane back to its own series, correctly labelled. **Minor:** a segmentation that turns its pane into planes can leave its zoom and place on the next planes opened before they arrive; the "Load" chip is covered by the "Load this segmentation" question when two studies are open; Fusion pressed on the PET pane says there is no PET.
+
+## Retest of e8f5374
+
+**Gate 4, 28 Dec 2026. Only what changed since 32ad875. Decision: PASS.** No defect found in this change. Synthetic studies, 1440 x 900. In each step the series a pane was given was compared with the series it drew and the patient ID on it, and every call the guard refuses was logged.
+
+**Checked, no fault.** The guard refused one call in all: the segmentation held 3 s, after another patient's CT was opened. That CT opened, and stayed.
+- Segmentation and contours: opened by film, left for another patient and reopened, planes on and off, 1x2, 2x2 and 1x1. Load pressed (segmentation only).
+- Segmentation and contours held 3 s: left for another patient, and gone back to while still loading.
+- Nine clicks in a row over four series, six between two patients, the same film twice; at normal speed and with images held 1.5 s. The last film clicked is the one open.
+- Fusion, MIP and planes, planes from fusion, MIP in the planes; a film dragged into a pane; two other protocols; a study left while loading and another opened from the worklist.
+- The report that can't be taken over: alone, beside its CT in 1x2, left for another patient while loading, and opened again.
+- ECG and PDF, another patient's CT, and back. Late planes, fusion and MIP, then another series or patient.
+
+**Existing, outside this change** (no call was refused in these steps; not run on 32ad875)
+
+| Severity | Defect |
+| --- | --- |
+| Minor | Contours opened and not loaded, then Planes: the planes come without the contours. If the segmentation had been opened with planes before, the planes show the segmentation instead, named SEG |
+| Minor, seen once | After fusion, planes, 1x2 and a dragged film, the "Current vs prior" protocol (sent as a command) gave one pane with PET/CT fusion, correctly labelled. On a freshly opened study it gave current beside prior |
+
+**Not tested:** 3D; metadata refresh (`invalidateViewportData`); Load for contours; a report that can be taken over and loads late (the open should-fix above); real samples, other widths, themes, phones and `test:perf`. No failing test was added for the two minor defects.
+
+**Public demo:** no open defect should stop a demo of only de-identified and synthetic scans labelled "Not cleared for diagnostic use", also with visitors' own files.
+
+### Gate 5 on e8f5374: approved, with conditions
+Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes (it did), CI is green on e8f5374, the points below are recorded, the clinical lead accepts, and the owner merges. Approval names e8f5374 only.
+
+**Open, older than this PR, in the engine's view of measurement reports from other systems that can't be taken over as findings**
+
+| Severity | Defect |
+| --- | --- |
+| Safety, next in line, must be fixed before any reading use | **Wrong value.** Two such reports on one CT: open the first (21 mm), drag the second (22 mm) into the pane. It still shows the first one's line and "21.00 mm" until the next redraw |
+| Should-fix | A report that loads slowly takes its pane back from another patient's report opened meanwhile. Name and ID are right for the picture |
+| Should-fix | A report whose images are missing, opened over another one: the old one stays and nothing says why |
+| Should-fix | With one such report open, a double click on the film of the next does nothing; dragging works |
+| Minor | Fusion given the same two series in another order while loading, or a refresh after two reports on one CT, could be refused without asking again (by reading, no steps found) |

@@ -130,6 +130,15 @@ test('the blend in the chip is the blend on the image, also after MIP was on', a
     await chip.click();
     await page.locator('[data-cy=lw-fusion-opacity]').fill(String(percent));
     await page.keyboard.press('Escape');
+    await expect.poll(async () => (await look(page)).opacity).toBeCloseTo(percent / 100);
+    // A slow machine can still show the picture before: wait for one drawn with this blend.
+    await page.evaluate(() => {
+      const vp = (window as any).cornerstone.getEnabledElements().find((e: any) => e.viewport.getActors().length > 1).viewport;
+      return new Promise(resolve => {
+        vp.element.addEventListener('CORNERSTONE_IMAGE_RENDERED', resolve, { once: true });
+        vp.render();
+      });
+    });
     await page.waitForTimeout(500);
     return middle();
   };
