@@ -46,7 +46,8 @@ const wrapped = new WeakSet<object>();
 /** Values that stand in a part of the report that is not read here. */
 const unreadValues = new WeakMap<object, { unread: number; remarks: number }>();
 /** Reports whose lines the engine could not take: asking again gives the same. */
-const undrawable = new WeakMap<object, Error>();
+const undrawable = new WeakMap<object, { report: any; error: Error }>();
+const refused = (ds: any) => (undrawable.get(ds)?.report === ds.instance ? undrawable.get(ds)?.error : undefined);
 /** Reads the report; however many ask, it is read once, as every reading adds its lines again. */
 export const readReport = async (ds: any): Promise<void> => {
   await ds.load();
@@ -97,7 +98,7 @@ export function installMeasurementReports({ services }: any) {
           // Lines the engine can't take. None are shown then, but what the report says still is.
           (ds.measurements ?? []).forEach((m: any) => annotation.state.removeAnnotation(m.TrackingUniqueIdentifier));
           ds.measurements = entries.map(({ labels, image, place, lines, missing }) => ({ labels, image, place, coords: [], loaded: true, missing: missing + lines.length }));
-          undrawable.set(stored, e as Error);
+          undrawable.set(ds, { report: stored, error: e as Error });
           throw e;
         }
         // The lines are the engine's, the words are the report's. In place: the drawn lines hold the same list.
@@ -110,7 +111,7 @@ export function installMeasurementReports({ services }: any) {
         });
       };
       ds.load = async () => {
-        if (undrawable.has(ds.instance)) throw undrawable.get(ds.instance);
+        if (refused(ds)) throw refused(ds);
         if (ds.isLoaded && !reading) return;
         reading ??= readOnce().finally(() => (reading = undefined));
         await reading;
@@ -153,17 +154,15 @@ export function reportValues(ds: any, displaySetService: any): { m: any; number:
     const image = at ? `Image ${at}` : 'On these images';
     const where = !m.coords?.length
       ? imageOnly(m, displaySetService)
-      : m.coords[0].ValueType === 'SCOORD3D'
-        ? 'Its line is given in space and is not drawn'
-        : !images
-          ? 'Its image is not open'
-          : !here.has(m)
-            ? `${image} of ${[images.Modality, images.SeriesDescription].filter(Boolean).join(' ') || 'another series'}`
-            : m.coords.some((c: any) => c.GraphicType === 'MULTIPOINT')
-              ? `${image}, points not drawn`
-              : m.image?.frames
-                ? `${image}, the first of ${m.image.frames} frames`
-                : image;
+      : !images
+        ? 'Its image is not open'
+        : !here.has(m)
+          ? `${image} of ${[images.Modality, images.SeriesDescription].filter(Boolean).join(' ') || 'another series'}`
+          : m.coords.some((c: any) => c.GraphicType === 'MULTIPOINT')
+            ? `${image}, its points carry no label`
+            : m.image?.frames
+              ? `${image}, the first of ${m.image.frames} frames`
+              : image;
     return { m, number: n + 1, values: labelLines(m.labels), where: m.missing && m.coords?.length ? `${where}, not all its lines can be drawn` : where, here: here.has(m) };
   });
 }
@@ -193,5 +192,5 @@ export function reportState(ds: any, displaySetService: any): { shown: boolean; 
     return images && images.StudyInstanceUID !== report.StudyInstanceUID && !isSamePatient(fromInstance(report), fromInstance(images));
   });
   if (stranger) notes.push('This report is filed under another patient than the images it was measured on.');
-  return { shown: placed.length > 0, empty: !all.length, noPlace: all.every(m => !m.coords?.length || m.coords[0].ValueType === 'SCOORD3D'), undrawn: undrawable.has(ds.instance) || (all.length > 0 && all.every(m => !m.coords?.length) && all.some(m => m.missing)), notes };
+  return { shown: placed.length > 0, empty: !all.length, noPlace: all.every(m => !m.coords?.length), undrawn: !!refused(ds) || (all.length > 0 && all.every(m => !m.coords?.length) && all.some(m => m.missing)), notes };
 }

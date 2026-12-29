@@ -32,7 +32,7 @@ const cases: [string, any[], string[]][] = [
   ['the values of another date stay off the line of this one', [group(uid('1'), said('Time', 'Now'), num('Volume', 400, 'mm3', line('six'))), group(uid('1'), said('Time', 'Baseline'), num('Volume', 900, 'mm3'))], ['Volume: 400 mm3; Time: Now @ six', 'Volume: 900 mm3; Time: Baseline @ -']],
   ['compound units', [group(num('Slope', 5, "[hnsf'U]/s"), num('Variance', 250, "[hnsf'U]2"), num('SUV', 7, '{SUVbw}g/ml'), num('R', 2, '{a}/{b}'), num('N', 3, '{count}'))], ["Slope: 5 [hnsf'U]/s; Variance: 250 [hnsf'U]2; SUV: 7 g/ml SUVbw; R: 2 {a}/{b}; N: 3 count @ -"]],
   ['the side of a site, and the name of the lesion', [group({ ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: 'Lesion 3' }, num('A', 5, 'mm'), { ...said('Site', 'Kidney'), ContentSequence: [said('Laterality', 'Left')] })], ['A: 5 mm; Name: Lesion 3; Site: Kidney (Left) @ -']],
-  ['lines in space are kept apart', [group(num('A', 5, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }), num('B', 6, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }))], ['A: 5 mm @ six', 'B: 6 mm @ six']],
+  ['lines in space are kept apart', [group(num('A', 5, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }), num('B', 6, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }))], ['A: 5 mm @ -', 'B: 6 mm @ -']],
   ['a line without points', [group(num('A', 5, 'mm', { ...line('six'), GraphicData: undefined }), num('B', 6, 'mm', line('ten')))], ['A: 5 mm @ on six', 'B: 6 mm @ ten']],
   ['lines that do not exist, or lack points', [group(num('A', 5, 'mm', { ...line('six'), GraphicType: 'CIRCLE', GraphicData: [1, 2] }), num('B', 6, 'mm', { ...line('ten'), GraphicType: 'POLYGON' }))], ['A: 5 mm @ on six', 'B: 6 mm @ on ten']],
   ['a value that names two images', [group(num('A', 5, 'mm', image('six'), image('six'), image('ten')))], ['A: 5 mm (2 images together) @ on six', 'A: 5 mm (2 images together) @ on ten']],
@@ -51,6 +51,13 @@ test('safety: a second section is read, and values elsewhere are counted', () =>
 
 test('safety: numbers stand as the report states them', () => {
   expect([0, '0.00', 0.00112, -0.004, 42.5, '42.50', 1234.567891, 0.000012345678, 1e-7, -40, 120000, [3, 4]].map(asStated)).toEqual(['0', '0.00', '0.00112', '-0.004', '42.5', '42.50', '1234.5679', '0.00001235', '1e-7', '-40', '120000', '3 / 4']);
+});
+
+test('safety: every line that DICOM allows on an image is drawn, and no broken one', () => {
+  const drawn = (GraphicType: string, GraphicData: any) => readContent({ ContentSequence: [section(group({ ...line('six'), GraphicType, GraphicData }))] }).entries[0].lines.length;
+  const n = (count: number) => Array.from({ length: count }, (_, i) => i);
+  expect([drawn('POINT', n(2)), drawn('MULTIPOINT', n(6)), drawn('POLYLINE', n(4)), drawn('POLYLINE', new Float32Array(9000)), drawn('CIRCLE', n(4)), drawn('ELLIPSE', n(8)), drawn('ELLIPSE', { BulkDataURI: 'x' })]).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  expect([drawn('POINT', n(1)), drawn('POLYLINE', n(5)), drawn('POLYLINE', [1, 2, NaN, 4]), drawn('CIRCLE', n(2)), drawn('ELLIPSE', n(6)), drawn('POLYGON', n(8)), drawn('POLYLINE', undefined)]).toEqual([0, 0, 0, 0, 0, 0, 0]);
 });
 
 test('the stored report is left as it is', () => {

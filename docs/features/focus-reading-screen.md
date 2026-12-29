@@ -819,11 +819,13 @@ The build after it closes what those reviews left open:
 
 - The note says when a series holds more reports than the one shown.
 - A line that DICOM does not know, or with too few points, never reaches the engine, where it stopped all other lines.
-  The list says that it can't be drawn, also when images or series arrive later.
+  The list says that it can't be drawn, also when images or series arrive later. Lines in space (SCOORD3D) are not
+  given to the engine either: it draws none, and a 3D polygon hid the lines of every report opened after it (gate 5
+  returned 8ef647e for this).
 - A unit coded "1" by a scheme other than UCUM is kept; lines in space are named so in every report class.
 - Labels keep off the corner text and the image number.
 - On a phone, the worklist shows "Not cleared for diagnostic use" whole.
 
-Open, minor: text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
+Open, minor: a report whose bulk-data line has the wrong number of points shows its values but none of its lines; text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
 the list, not on the label; the note on another patient needs another study; report lines are drawn in the engine's
 green; the report chip is clipped at 390 px; Sync does not say why current and prior do not scroll together (slice 4).

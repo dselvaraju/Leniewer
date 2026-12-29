@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 /** Every value and line of a report made elsewhere can be read, and lies on its own image. */
 const seg = process.env.LENIEWER_SEG_STUDY;
-type Item = { name: string; value: number; unit?: string; points?: number[]; slice?: number; type?: string };
+type Item = { name: string; value: number; unit?: string; points?: number[]; slice?: number; type?: string; space?: boolean };
 
 async function open(page: Page, groups: { uid: string; top?: { points: number[]; slice: number; name?: string; type?: string }[]; items: Item[] }[]) {
   await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
@@ -26,12 +26,12 @@ async function open(page: Page, groups: { uid: string; top?: { points: number[];
         ...g.items.map((m: any) => ({
           ValueType: 'NUM', ConceptNameCodeSequence: code(`x${m.name}`, m.name, 'SCT'),
           MeasuredValueSequence: { NumericValue: m.value, MeasurementUnitsCodeSequence: code(m.unit ?? 'mm', '', 'UCUM') },
-          ...(m.points ? { ContentSequence: { ValueType: 'SCOORD', GraphicType: m.type ?? 'POLYLINE', GraphicData: m.points, ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: ct[0].SOPClassUID, ReferencedSOPInstanceUID: ct[m.slice ?? 5].SOPInstanceUID } } } } : {}),
+          ...(m.points ? { ContentSequence: { ValueType: m.space ? 'SCOORD3D' : 'SCOORD', ReferencedFrameOfReferenceUID: m.space ? ct[0].FrameOfReferenceUID : undefined, GraphicType: m.type ?? 'POLYLINE', GraphicData: m.points, ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: ct[0].SOPClassUID, ReferencedSOPInstanceUID: ct[m.slice ?? 5].SOPInstanceUID } } } } : {}),
         })),
       ],
     }));
     displaySetService.makeDisplaySets([{
-      ...who, SeriesInstanceUID: '1.2.3.4.5.1', SOPInstanceUID: '1.2.3.4.5.1.1', SOPClassUID: '1.2.840.10008.5.1.4.1.1.88.33', Modality: 'SR', SeriesNumber: 91, InstanceNumber: 1, SeriesDescription: 'Foreign 1',
+      ...who, SeriesInstanceUID: '1.2.3.4.5.1', SOPInstanceUID: '1.2.3.4.5.1.1', SOPClassUID: groups.some((g: any) => g.items.some((m: any) => m.space)) ? '1.2.840.10008.5.1.4.1.1.88.34' : '1.2.840.10008.5.1.4.1.1.88.33', Modality: 'SR', SeriesNumber: 91, InstanceNumber: 1, SeriesDescription: 'Foreign 1',
       ConceptNameCodeSequence: code('126000'), ContentSequence: [{ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('126010'), ContentSequence }],
     }], { madeInClient: true });
   }, { uid: seg, groups });
@@ -173,4 +173,40 @@ test('the label "Not cleared for diagnostic use" stands whole on the worklist of
   expect(x).toBeGreaterThanOrEqual(0);
   expect(x + width).toBeLessThanOrEqual(390);
   expect(y + height).toBeLessThanOrEqual(844);
+});
+
+test('safety: an outline in space hides no other line, of its own report or the next', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const good = { name: 'Good', value: 11, points: [30, 50, 70, 50] };
+  await open(page, [{ uid: '1.5', items: [good, { name: 'Space', value: 9, type: 'POLYGON', space: true, points: [0, 0, 0, 9, 0, 0, 9, 9, 0, 0, 0, 0] }] }]);
+  await expect(list(page)).toHaveText(['1. Good: 11 mm Image 6', '2. Space: 9 mm Its line is given in space and is not drawn']);
+  await expect.poll(() => text(page)).toEqual(['1. Good: 11 mm']);
+  // The same report again, over the plain images.
+  await page.locator('.lw-film').filter({ hasText: 'CT Axial' }).first().dblclick();
+  await page.waitForTimeout(800);
+  await page.locator('.lw-film').filter({ hasText: 'SR Foreign 1' }).dblclick();
+  await expect.poll(() => text(page)).toEqual(['1. Good: 11 mm']);
+});
+
+test('a report the engine refuses keeps its values, also when it is opened anew', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await open(page, [{ uid: '1.5', items: [{ name: 'Good', value: 11, points: [30, 50, 70, 50] }] }]);
+  const read = await page.evaluate(async () => {
+    const { services, extensionManager } = window as any;
+    const { displaySetService } = services;
+    extensionManager.getDataSources()[0].retrieve.bulkDataURI = async () => [30, 50];
+    const first = displaySetService.getActiveDisplaySets().find((d: any) => d.SeriesDescription === 'Foreign 1' && d.Modality === 'SR');
+    const stored = JSON.parse(JSON.stringify(first.instance));
+    Object.assign(stored, { SeriesInstanceUID: '1.2.3.4.5.2', SOPInstanceUID: '1.2.3.4.5.2.1', SeriesDescription: 'Refused' });
+    Object.assign(stored.ContentSequence[0].ContentSequence[0].ContentSequence[2].ContentSequence, { GraphicType: 'CIRCLE', GraphicData: { BulkDataURI: 'x' } });
+    const seen: any[] = [];
+    for (let n = 0; n < 2; n++) {
+      displaySetService.makeDisplaySets([stored], { madeInClient: true });
+      const ds = displaySetService.getActiveDisplaySets().filter((d: any) => d.SeriesDescription === 'Refused' && d.Modality === 'SR').pop();
+      for (let again = 0; again < 2; again++) seen.push([await ds.load().then(() => 'read', () => 'refused'), ds.measurements?.map((m: any) => m.labels[0].value).join()]);
+      displaySetService.deleteDisplaySet(ds.displaySetInstanceUID);
+    }
+    return seen;
+  });
+  expect(read).toEqual(Array(4).fill(['refused', '11 mm']));
 });

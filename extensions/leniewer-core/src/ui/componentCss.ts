@@ -484,7 +484,8 @@ ${B} .lw-wl-foot { display: flex; align-items: center; gap: 16px; height: 26px; 
 ${B} .lw-ok-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--lw-ok); vertical-align: middle; }
 ${B} .lw-wl-reg { margin-left: auto; color: var(--lw-warning); white-space: nowrap; }
 ${B} .lw-wl-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 639px) { ${B} .lw-wl-keys { display: none; } }
+${B} .lw-wl-keys { white-space: nowrap; }
+@media (max-width: 767px) { ${B} .lw-wl-keys { display: none; } }
 ${B} .lw-wl-desc { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Narrow screens (1366 px laptops): drop the least-used columns so Description stays visible. */
 @media (max-width: 1600px) {

@@ -8,6 +8,8 @@ import type { Label } from '../nonImage/reportContent';
 type Box = { x: number; y: number; width: number; height: number };
 
 const GAP = 8;
+/** More lines than this in one label would hide the image. */
+const MOST_LINES = 8;
 /** With more labels than this on one image, the rest are numbers, so that the image can still be seen. */
 const MOST = 8;
 const numbers = new WeakMap<object, number>();
@@ -40,7 +42,7 @@ const words = new WeakMap<object, Box[]>();
 function cornerText(element: HTMLElement): Box[] {
   const from = element.getBoundingClientRect();
   const pane = element.closest('[data-cy=viewport-pane]') ?? element;
-  return [...pane.querySelectorAll('.viewport-overlay [data-part], .lw-dsb')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x: r.x - from.x, y: r.y - from.y, width: r.width, height: r.height }));
+  return [...pane.querySelectorAll('.viewport-overlay [data-part], .lw-dsb, .orientation-marker-value')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => ({ x: r.x - from.x, y: r.y - from.y, width: r.width, height: r.height }));
 }
 const meet = (a: Box, b: Box) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP;
 
@@ -55,6 +57,7 @@ export function installReportLabels() {
     const number = numbers.get(labels);
     if (number) lines[0] = `${number}. ${lines[0] ?? ''}`.trim();
     if (!lines.length) return;
+    if (lines.length > MOST_LINES) lines.splice(MOST_LINES - 1, lines.length, 'more in the list above');
     const outline = typeof adapt === 'function' ? adapt(points) : points;
     // A new helper for every drawing of a pane: the labels drawn with it so far.
     const boxes = drawn.get(helper) ?? [];
@@ -77,13 +80,14 @@ export function installReportLabels() {
       const rows = [y0, ...taken.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
       const free = columns
         .flatMap(x => rows.map(y => ({ x, y, width, height })))
-        .filter(b => inside(b) && !taken.some(o => meet(b, o)))
-        .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0))[0];
+        .filter(inside)
+        .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0))
+        .find(b => !taken.some(o => meet(b, o)));
       return { box, at: free ?? (boxes.length || number ? undefined : { x: x0, y: y0 }) };
     };
     if (number && boxes.length >= MOST) lines = [`${number}`];
     const natural = draw(first);
-    if (natural.width > clientWidth) lines = wrap(lines, Math.floor((Math.max(...lines.map(l => l.length)) * (clientWidth - 2 * GAP)) / natural.width));
+    if (natural.width > 0.7 * clientWidth) lines = wrap(lines, Math.floor((Math.max(...lines.map(l => l.length)) * 0.7 * clientWidth) / natural.width));
     let { box, at } = place();
     if (!at && number) {
       // No room for all of it: its number, which the list above the image explains.

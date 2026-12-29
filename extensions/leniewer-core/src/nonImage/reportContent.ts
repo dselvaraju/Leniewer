@@ -76,11 +76,16 @@ function remarkOf(item: any, childrenOf: Children): Label | undefined {
 }
 
 const isLine = (item: any) => ['SCOORD', 'SCOORD3D'].includes(item?.ValueType) && codeOf(item) !== 'TextPosition';
-/** Whether the engine can take it: a kind of line there is, with its number of points. One that it can't stopped all others. */
+/**
+ * Whether the engine can take it: a kind of line there is, with its number of points. One that it can't stopped
+ * all others on that image, of other reports too. It draws no line in space, and one kind of those did the same.
+ */
 const LINES: Record<string, (points: number) => boolean> = { POINT: n => n === 1, MULTIPOINT: n => n > 0, POLYLINE: n => n > 1, CIRCLE: n => n === 2, ELLIPSE: n => n === 4 };
-const canDraw = (line: any) => {
-  const right = LINES[line.GraphicType] ?? (line.ValueType === 'SCOORD3D' && line.GraphicType === 'POLYGON' ? LINES.POLYLINE : undefined);
-  return !!right && (!!line.GraphicData?.BulkDataURI || right((line.GraphicData?.length ?? 0) / (line.ValueType === 'SCOORD3D' ? 3 : 2)));
+const canDraw = ({ ValueType, GraphicType, GraphicData }: any) => {
+  if (ValueType !== 'SCOORD' || !LINES[GraphicType] || !GraphicData) return false;
+  if (GraphicData.BulkDataURI) return true;
+  const numbers = Array.from(GraphicData as ArrayLike<unknown>, Number);
+  return numbers.length % 2 === 0 && numbers.every(Number.isFinite) && LINES[GraphicType](numbers.length / 2);
 };
 const placeOf = (item: any): Place | undefined => {
   const ref = first(item?.ReferencedSOPSequence);
@@ -177,7 +182,7 @@ export function readContent(root: any): { entries: Entry[]; unread: number; rema
         labels: [...values, ...remarks],
         lines: drawn.map(line => forEngine(line, underLine(line))),
         image,
-        place,
+        place: lines.some(line => line.ValueType === 'SCOORD3D') ? 'Its line is given in space and is not drawn' : place,
         missing: lines.length - drawn.length,
       });
     }
