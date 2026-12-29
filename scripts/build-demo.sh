@@ -35,6 +35,7 @@ pnpm -C ohif/platform/app exec cross-env NODE_ENV=production \
 
 rm -rf "$OUT"
 cp -r ohif/platform/app/dist "$OUT"
+node scripts/brand-dist.mjs "$OUT"
 # Client-side routes (/reading, /viewer) on a static host: serve the app for
 # unknown paths. GitHub Pages uses 404.html for that.
 cp "$OUT/index.html" "$OUT/404.html"

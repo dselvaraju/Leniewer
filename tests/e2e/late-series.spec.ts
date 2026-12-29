@@ -225,35 +225,35 @@ for (const kind of ['SEG', 'RTSTRUCT'])
   });
 
 /** A report of another make: its measurement is on a CT, but it can't be taken over as a finding. */
-async function foreignReport(page: Page, study: string) {
-  await page.evaluate(uid => {
+async function foreignReport(page: Page, study: string, n = 1, missing = false) {
+  await page.evaluate(({ uid, n, missing }) => {
     const { displaySetService } = (window as any).services;
     const i = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT' && d.StudyInstanceUID === uid).instances[5];
     const code = (CodeValue: string, CodeMeaning: string, CodingSchemeDesignator = 'DCM') => ({ CodeValue, CodingSchemeDesignator, CodeMeaning });
     const who = Object.fromEntries(['PatientID', 'PatientName', 'PatientBirthDate', 'PatientSex', 'StudyInstanceUID', 'StudyDate', 'StudyTime'].map(k => [k, i[k]]));
     const length = {
       ValueType: 'NUM', ConceptNameCodeSequence: code('410668003', 'Length', 'SCT'),
-      MeasuredValueSequence: { NumericValue: 20, MeasurementUnitsCodeSequence: code('mm', 'mm', 'UCUM') },
+      MeasuredValueSequence: { NumericValue: 20 + n, MeasurementUnitsCodeSequence: code('mm', 'mm', 'UCUM') },
       ContentSequence: {
         ValueType: 'SCOORD', GraphicType: 'POLYLINE', GraphicData: [40, 40, 60, 40],
-        ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: i.SOPClassUID, ReferencedSOPInstanceUID: i.SOPInstanceUID } },
+        ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: i.SOPClassUID, ReferencedSOPInstanceUID: missing ? '1.2.3.4' : i.SOPInstanceUID } },
       },
     };
     const group = {
       ValueType: 'CONTAINER', ConceptNameCodeSequence: code('125007', 'Measurement Group'),
       ContentSequence: [
-        { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039', 'Tracking Identifier'), TextValue: 'Lesion1' },
-        { ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040', 'Tracking UID'), UID: '1.2.3.9' },
+        { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039', 'Tracking Identifier'), TextValue: `Lesion${n}` },
+        { ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040', 'Tracking UID'), UID: `1.2.3.9.${n}` },
         length,
       ],
     };
     displaySetService.makeDisplaySets([{
-      ...who, SeriesInstanceUID: '1.2.3.4.5.6', SOPInstanceUID: '1.2.3.4.5.6.1', SOPClassUID: '1.2.840.10008.5.1.4.1.1.88.33',
-      Modality: 'SR', SeriesNumber: 90, InstanceNumber: 1, SeriesDescription: 'Foreign measurements',
+      ...who, SeriesInstanceUID: `1.2.3.4.5.${n}`, SOPInstanceUID: `1.2.3.4.5.${n}.1`, SOPClassUID: '1.2.840.10008.5.1.4.1.1.88.33',
+      Modality: 'SR', SeriesNumber: 90 + n, InstanceNumber: 1, SeriesDescription: `Foreign ${n}`,
       ConceptNameCodeSequence: code('126000', 'Imaging Measurement Report'),
       ContentSequence: [{ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('126010', 'Imaging Measurements'), ContentSequence: [group] }],
     }], { madeInClient: true });
-  }, study);
+  }, { uid: study, n, missing });
 }
 
 test('safety: a report that is not taken over opens on the images it was measured on', async ({ page }) => {
@@ -280,4 +280,60 @@ test('safety: a report that is not taken over opens on the images it was measure
   await ofPatient(patient, /LENIEWER-SYN-001/);
   await report.dblclick();
   await ofPatient(seg!, /LENIEWER-SYN-SEG/);
+});
+
+test('safety: a second report shows its own value, and one without its images says so', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
+  await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForTimeout(1500);
+  await foreignReport(page, seg!, 1);
+  await foreignReport(page, seg!, 2);
+  await foreignReport(page, seg!, 3, true);
+  const pane = page.locator('[data-cy=viewport-pane]').first();
+  const report = (n: number) => page.locator('.lw-film').filter({ hasText: `SR Foreign ${n}` });
+  await report(1).dblclick();
+  await expect(pane).toContainText('21.00 mm', { timeout: 15_000 });
+  // Nothing may be drawn anew by hand: the value has to be right by itself.
+  await report(2).dragTo(pane);
+  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
+  await expect(pane).not.toContainText('21.00 mm');
+  await report(1).dblclick();
+  await expect(pane).toContainText('21.00 mm', { timeout: 15_000 });
+  await expect(pane).not.toContainText('22.00 mm');
+  await report(3).dblclick();
+  await expect(pane.locator('[data-cy=lw-item-message]')).toContainText('The images it was measured on are not open');
+  await expect(pane).not.toContainText('21.00 mm');
+  await expect(pane.locator('[data-cy=lw-item-identity]')).toContainText('LENIEWER-SYN-SEG');
+});
+
+test('safety: a slow report does not come back over another patient’s', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const patient = others['another patient']!;
+  await page.goto(`/reading?StudyInstanceUIDs=${seg},${patient}`);
+  await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForTimeout(1500);
+  await foreignReport(page, seg!, 1);
+  await foreignReport(page, patient, 2);
+  await page.evaluate(() => {
+    const slow = (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.SeriesDescription === 'Foreign 1' && d.Modality === 'SR');
+    const load = slow.load.bind(slow);
+    slow.load = async (...args: unknown[]) => {
+      await new Promise(f => setTimeout(f, 3000));
+      return load(...args);
+    };
+  });
+  const pane = page.locator('[data-cy=viewport-pane]').first();
+  const report = (n: number) => page.locator('.lw-film').filter({ hasText: `SR Foreign ${n}` });
+  await report(1).dblclick();
+  await expect(pane.locator('[data-cy=lw-item-loading]')).toBeVisible();
+  await report(2).dblclick();
+  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
+  await page.waitForTimeout(5000);
+  await expect(pane).toContainText('22.00 mm');
+  await expect(pane.locator('[data-part=id]').first()).toHaveText(/LENIEWER-SYN-001/);
+  // The engine's copies of the measured images are no films of their own.
+  await expect(page.locator('.lw-film').filter({ hasText: 'KO Foreign' })).toHaveCount(0);
 });

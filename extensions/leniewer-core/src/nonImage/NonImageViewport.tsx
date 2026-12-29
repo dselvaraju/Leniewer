@@ -97,6 +97,63 @@ function NonImageViewport({ displaySets, viewportId, onElementEnabled, managers 
   );
 }
 
+/** Reports being read. The engine adds a report's lines again each time it is asked to read it. */
+const reading = new WeakMap<object, Promise<unknown>>();
+function readReport(ds: any): Promise<unknown> {
+  if (ds.isLoaded) return Promise.resolve();
+  if (!reading.has(ds)) {
+    const done = Promise.resolve(ds.load());
+    done.catch(() => {}).then(() => reading.delete(ds));
+    reading.set(ds, done);
+  }
+  return reading.get(ds)!;
+}
+
+/**
+ * A report of measurements on the images it was measured on. Mounted afresh for
+ * every report, once it has been read: the engine's view kept the lines and
+ * values of the one before, one that was read slowly could come back over the
+ * next, and one without its images stayed empty and said nothing.
+ */
+function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
+  const { displaySetService } = servicesManager.services;
+  const [state, setState] = useState<'reading' | 'ready' | OpenProblem>('reading');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    const check = () => {
+      if (!live) return;
+      const [first] = ds.measurements ?? [];
+      if (!first) setState(new OpenProblem('unsupported', 'It has no measurements that can be shown on images.'));
+      else if (!first.displaySetInstanceUID || !displaySetService.getDisplaySetByUID(first.displaySetInstanceUID)) {
+        setState(new OpenProblem('failed', 'The images it was measured on are not open.', 'Open the study that has them, then try again.'));
+      } else setState('ready');
+    };
+    readReport(ds).then(check, e => {
+      console.warn('Reading a measurement report failed', e);
+      if (live) setState(new OpenProblem('failed', 'The report could not be read.'));
+    });
+    // The images may belong to a study that is still being opened; the engine looks for them in the same event.
+    const { unsubscribe } = displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, () => queueMicrotask(() => ds.isLoaded && check()));
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (state === 'ready') return <Component {...props} servicesManager={servicesManager} />;
+  const retry = () => {
+    setState('reading');
+    setAttempt(a => a + 1);
+  };
+  const name = ds.SeriesDescription || 'Measurement report';
+  return (
+    <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-report-waiting">
+      <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />
+      {state === 'reading' ? <LoadingState kind="other" name={name} /> : <MessageState name={name} problem={state} onRetry={retry} />}
+    </div>
+  );
+}
+
 const withIdentity = new WeakMap<object, React.ComponentType<any>>();
 
 /** The engine's own view of a report in text shows no patient; it gets the strip that every other item has. The same wrapper each time, so that nothing is mounted anew. */
@@ -105,7 +162,8 @@ export function identifiedReport(Component: any, servicesManager: any): React.Co
     withIdentity.set(Component, (props: any) => {
       const [ds] = props.displaySets;
       // A report of measurements is shown on its images, which carry the corner text.
-      if (!ds || ds.isImagingMeasurementReport) return <Component {...props} />;
+      if (!ds) return <Component {...props} />;
+      if (ds.isImagingMeasurementReport) return <MeasurementReport key={ds.displaySetInstanceUID} {...props} Component={Component} ds={ds} servicesManager={servicesManager} />;
       return (
         <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-text-report">
           <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />

@@ -79,6 +79,8 @@ function useStudyGroups(servicesManager, dataSource): StudyGroup[] {
     const compute = () => {
       const byStudy = new Map<string, { inst: any; series: Series[]; strange: Map<string, StudyMatch> }>();
       for (const ds of displaySetService.getActiveDisplaySets()) {
+        // The engine's own copies, made while a report opens: a film appearing then would move the one being double-clicked.
+        if (ds.excludeFromThumbnailBrowser) continue;
         const inst = ds?.instances?.[0] || ds?.instance;
         const studyUid = ds.StudyInstanceUID ?? inst?.StudyInstanceUID;
         if (!studyUid) continue;

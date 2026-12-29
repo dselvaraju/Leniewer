@@ -756,3 +756,18 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 | Should-fix | A report whose images are missing, opened over another one: the old one stays and nothing says why |
 | Should-fix | With one such report open, a double click on the film of the next does nothing; dragging works |
 | Minor | Fusion given the same two series in another order while loading, or a refresh after two reports on one CT, could be refused without asking again (by reading, no steps found) |
+
+## Builder notes, 29 December: reports from other systems, and the name while loading
+
+- **Wrong value with two reports on one CT (safety).** The engine's report view kept the previous report's
+  lines and values. Leniewer now reads the report first, then mounts that view afresh for every report
+  (`nonImage/NonImageViewport.tsx`, `MeasurementReport`). A report read slowly cannot take the pane back,
+  because its view is gone when the pane shows something else. Reading happens once, so lines are no longer
+  added several times.
+- **A report whose images are not open** now says so, with Retry, under the patient's name. It opens by itself
+  when the study with its images arrives. A report with no measurements says that too.
+- **Double click on a second report did nothing:** the engine added a hidden copy of the measured images, the
+  film strip showed it as a film, and the second click landed on that film. The strip no longer lists these copies.
+- **"OHIF Viewer" while loading:** `scripts/brand-dist.mjs` puts Leniewer's name, icon and manifest in the built
+  files, after `pnpm build` and in the demo. Nothing under `ohif/` changes.
+- Tests: two new in `late-series.spec.ts`, one in `no-ohif.spec.ts`.
