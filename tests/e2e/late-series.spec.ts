@@ -307,17 +307,17 @@ test('safety: a second report shows its own value, and one without its images sa
   const pane = page.locator('[data-cy=viewport-pane]').first();
   const report = (n: number) => page.locator('.lw-film').filter({ hasText: `SR Foreign ${n}` });
   await report(1).dblclick();
-  await expect(pane).toContainText('21.00 mm', { timeout: 15_000 });
+  await expect(pane).toContainText('21 mm', { timeout: 15_000 });
   // Nothing may be drawn anew by hand: the value has to be right by itself.
   await report(2).dragTo(pane);
-  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
-  await expect(pane).not.toContainText('21.00 mm');
+  await expect(pane).toContainText('22 mm', { timeout: 15_000 });
+  await expect(pane).not.toContainText('21 mm');
   await report(1).dblclick();
-  await expect(pane).toContainText('21.00 mm', { timeout: 15_000 });
-  await expect(pane).not.toContainText('22.00 mm');
+  await expect(pane).toContainText('21 mm', { timeout: 15_000 });
+  await expect(pane).not.toContainText('22 mm');
   await report(3).dblclick();
   await expect(pane.locator('[data-cy=lw-item-message]')).toContainText('The images it was measured on are not open');
-  await expect(pane).not.toContainText('21.00 mm');
+  await expect(pane).not.toContainText('21 mm');
   await expect(pane.locator('[data-cy=lw-item-identity]')).toContainText('LENIEWER-SYN-SEG');
 });
 
@@ -332,7 +332,7 @@ test('a report shows the measurements it can, and says what is left out', async 
   const pane = page.locator('[data-cy=viewport-pane]').first();
   for (const n of [1, 2]) {
     await page.locator('.lw-film').filter({ hasText: `SR Foreign ${n}` }).dblclick();
-    await expect(pane).toContainText(`2${n}.00 mm`, { timeout: 15_000 });
+    await expect(pane).toContainText(`2${n} mm`, { timeout: 15_000 });
     await expect(pane.locator('[data-cy=lw-report-note]')).toContainText('1 of 2 measurements is not shown here');
   }
 });
@@ -359,9 +359,9 @@ test('safety: a slow report does not come back over another patient’s', async 
   await report(1).dblclick();
   await expect(pane.locator('[data-cy=lw-item-loading]')).toBeVisible();
   await report(2).dblclick();
-  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
+  await expect(pane).toContainText('22 mm', { timeout: 15_000 });
   await page.waitForTimeout(5000);
-  await expect(pane).toContainText('22.00 mm');
+  await expect(pane).toContainText('22 mm');
   await expect(pane.locator('[data-part=id]').first()).toHaveText(/LENIEWER-SYN-001/);
   // The engine's copies of the measured images are no films of their own.
   await expect(page.locator('.lw-film').filter({ hasText: 'KO Foreign' })).toHaveCount(0);
@@ -384,31 +384,31 @@ test('safety: two reports that follow one lesion each keep their own value', asy
     await expect(panes.nth(pane)).toContainText(value, { timeout: 15_000 });
     await redraw();
     await page.waitForTimeout(500);
-    expect((await panes.nth(pane).locator('svg text').allTextContents()).join().match(/2\d\.00 mm/g)).toEqual([value]);
+    expect((await panes.nth(pane).locator('svg text').allTextContents()).join().match(/2\d mm/g)).toEqual([value]);
   };
   // The same slice, there and back.
   for (const n of [1, 2, 1]) {
     await report(n).dblclick();
-    await only(0, `2${n}.00 mm`);
+    await only(0, `2${n} mm`);
   }
   // On the slice of the third report, the first has nothing to show.
   await report(3).dblclick();
-  await only(0, '23.00 mm');
+  await only(0, '23 mm');
   await report(1).dblclick();
-  await only(0, '21.00 mm');
+  await only(0, '21 mm');
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(9));
   await expect(panes.first().locator('[data-part=n]').first()).toHaveText(/^10 \//);
   await redraw();
   await page.waitForTimeout(500);
   await expect(panes.first().locator('svg text')).toHaveCount(0);
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
-  await only(0, '21.00 mm');
+  await only(0, '21 mm');
   // Side by side.
   await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 2 }));
   await page.waitForTimeout(1000);
   await report(2).dragTo(panes.nth(1));
-  await only(1, '22.00 mm');
-  await only(0, '21.00 mm');
+  await only(1, '22 mm');
+  await only(0, '21 mm');
 });
 
 test('safety: one lesion measured twice in one report has each value on its own slice', async ({ page }) => {
@@ -422,14 +422,14 @@ test('safety: one lesion measured twice in one report has each value on its own 
   const pane = page.locator('[data-cy=viewport-pane]').first();
   await page.locator('.lw-film').filter({ hasText: 'SR Foreign 1' }).dblclick();
   const labels = () => pane.locator('svg text').evaluateAll(all => [...new Set(all.map(t => t.textContent))].sort());
-  await expect.poll(labels, { timeout: 15_000 }).toEqual(['1. Length: 77.00 mm']);
+  await expect.poll(labels, { timeout: 15_000 }).toEqual(['1. Length: 77 mm']);
   await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setImageIdIndex(5));
-  await expect.poll(labels).toEqual(['2. Length: 21.00 mm']);
+  await expect.poll(labels).toEqual(['2. Length: 21 mm']);
   // Two lines on one image: each has its own label.
   await foreignReport(page, seg!, 2, { alsoFirst: 'same image', track: '1.2.3.8' });
   await page.locator('.lw-film').filter({ hasText: 'SR Foreign 2' }).dblclick();
-  await expect(pane).toContainText('22.00 mm', { timeout: 15_000 });
-  await expect.poll(labels).toEqual(['1. Length: 77.00 mm', '2. Length: 22.00 mm']);
+  await expect(pane).toContainText('22 mm', { timeout: 15_000 });
+  await expect.poll(labels).toEqual(['1. Length: 77 mm', '2. Length: 22 mm']);
   await expect(pane.locator('.lw-dsb-label')).toHaveText('2 measurements');
 });
 
@@ -499,7 +499,7 @@ for (const how of ['by drag', 'by double click', 'read late'])
     if (how === 'read late') await measure(1);
     const [mine] = await findings();
     // Shown with its value, as a report.
-    await expect(panes.first()).toContainText(/: \d+\.\d\d mm/, { timeout: 15_000 });
+    await expect(panes.first()).toContainText(/: \d+(\.\d+)? mm/, { timeout: 15_000 });
     // To and fro between the panes: nothing comes or goes by itself.
     for (const n of [1, 0, 1, 0]) await activate(n);
     await page.waitForTimeout(800);

@@ -184,6 +184,13 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
   return (
     <div className="lw-item" style={lwVars(PANE_PALETTE) as React.CSSProperties} data-cy="lw-report-waiting">
       <Identity instance={ds.instances?.[0] ?? ds.instance} servicesManager={servicesManager} />
+      {state !== 'reading' && notes.length > 0 && (
+        <div className="lw-item-id" role="status" data-cy="lw-report-note">
+          {notes.map(n => (
+            <span key={n}>{n}</span>
+          ))}
+        </div>
+      )}
       {state !== 'reading' && ds.measurements?.length > 0 && <ReportValues ds={ds} servicesManager={servicesManager} viewportId={props.viewportId} />}
       {state === 'reading' ? <LoadingState kind="other" name={name} /> : <MessageState name={name} problem={state} onRetry={retry} />}
     </div>

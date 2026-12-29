@@ -1,0 +1,54 @@
+import { test, expect } from '@playwright/test';
+import { asStated, readContent } from '../../extensions/leniewer-core/src/nonImage/reportContent';
+
+/** Report layouts that lost a value, or put it on another image, when the engine read them. */
+const code = (CodeValue: string, CodeMeaning = CodeValue) => ({ CodeValue, CodingSchemeDesignator: 'DCM', CodeMeaning });
+const image = (uid: string, frame?: number) => ({ ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: 'ct', ReferencedSOPInstanceUID: uid, ...(frame && { ReferencedFrameNumber: frame }) } });
+const line = (uid: string, name?: string) => ({ ValueType: 'SCOORD', ...(name && { ConceptNameCodeSequence: code(name) }), GraphicType: 'POLYLINE', GraphicData: [1, 2, 3, 4], ContentSequence: image(uid) });
+const num = (name: string, value: any, unit: string | undefined, ...ContentSequence: any[]) => ({
+  ValueType: 'NUM', ConceptNameCodeSequence: code(name),
+  MeasuredValueSequence: { NumericValue: value, ...(unit && { MeasurementUnitsCodeSequence: code(unit) }) },
+  ...(ContentSequence.length && { ContentSequence }),
+});
+const said = (name: string, value: string) => ({ ValueType: 'CODE', ConceptNameCodeSequence: code(name), ConceptCodeSequence: code(value) });
+const group = (...items: any[]) => ({ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('125007'), ContentSequence: items });
+const uid = (UID: string) => ({ ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040'), UID });
+const section = (...ContentSequence: any[]) => ({ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('126010'), ContentSequence });
+const brief = (...sections: any[]) => {
+  const { entries, unread } = readContent({ ContentSequence: sections });
+  return [...entries.map(e => [e.labels.map(l => [l.label, l.value].filter(Boolean).join(': ')).join('; '), e.lines.map(l => l.ContentSequence.ReferencedSOPSequence?.ReferencedSOPInstanceUID).join() || (e.image ? `on ${e.image.uid}` : '-')].join(' @ ')), ...(unread ? [`unread ${unread}`] : [])];
+};
+
+const cases: [string, any[], string[]][] = [
+  ['a value with its own line, beside the outline of the group', [group(line('six', 'outline'), num('Area', 500, 'mm2'), num('Long axis', 42, 'mm', line('ten')))], ['Area: 500 mm2 @ six', 'Long axis: 42 mm @ ten']],
+  ['the same on one image: both lines are kept', [group(line('six', 'outline'), num('Area', 500, 'mm2'), num('Long axis', 42, 'mm', line('six')))], ['Area: 500 mm2; Long axis: 42 mm @ six,six']],
+  ['a value with only a derivation', [group(num('SUV', 7, 'g/ml', said('Derivation', 'Mean')), num('Long axis', 31, 'mm', line('six')))], ['Long axis: 31 mm; SUV (Mean): 7 g/ml @ six']],
+  ['a value with only an image', [group(num('Volume', 999, 'mm3', image('ten')), num('Long axis', 21, 'mm', line('six')))], ['Volume: 999 mm3 @ on ten', 'Long axis: 21 mm @ six']],
+  ['a value on a frame', [group(num('Volume', 999, 'mm3', image('us', 17)))], ['Volume: 999 mm3 @ on us']],
+  ['mean and maximum are told apart', [group(line('six', 'o'), num('Attenuation', 40, '[hnsf\'U]', said('Derivation', 'Mean')), num('Attenuation', 90, 'HU', said('Derivation', 'Maximum')))], ['Attenuation (Mean): 40 HU; Attenuation (Maximum): 90 HU @ six']],
+  ['the text position is not the line', [group({ ...line('six', 'TextPosition'), GraphicType: 'POINT' }, line('six', 'outline'), num('Area', 500, 'mm2'))], ['Area: 500 mm2 @ six']],
+  ['one volume of outlines on two images', [group(line('six', 'o'), line('ten', 'o'), num('Volume', 88, 'mm3'))], ['Volume: 88 mm3 (2 images together) @ six', 'Volume: 88 mm3 (2 images together) @ ten']],
+  ['no unit, no number, nought', [group(num('A', 5, undefined), num('Ratio', 0, '1'), { ...num('B', undefined, 'mm'), MeasuredValueSequence: [], NumericValueQualifierCodeSequence: code('Failed') })], ['A: 5 (unit not stated); Ratio: 0; B: not stated (Failed) @ -']],
+  ['values of one lesion in two groups', [group(uid('1'), num('Long axis', 31, 'mm', line('six'))), group(uid('1'), num('Volume', 9, 'ml'))], ['Long axis: 31 mm; Volume: 9 ml @ six']],
+  ['finding and site', [group(num('A', 5, 'mm', line('six')), said('121071', 'Nodule'), said('363698007', 'Lung'))], ['A: 5 mm; 121071: Nodule; 363698007: Lung @ six']],
+  ['a line that is pointed to', [group(line('six', 'outline')), group(num('A', 5, 'mm', { ReferencedContentItemIdentifier: [1, 1, 1, 1] }))], ['No values @ six', 'A: 5 mm @ six']],
+];
+for (const [what, groups, expected] of cases)
+  test(`safety: ${what}`, () => {
+    expect(brief(section(...groups))).toEqual(expected.map(e => e.replace('No values', '')));
+  });
+
+test('safety: a second section is read, and values elsewhere are counted', () => {
+  expect(brief(section(group(num('A', 1, 'mm'))), section(group(num('B', 88, 'mm'))), { ValueType: 'CONTAINER', ConceptNameCodeSequence: code('x'), ContentSequence: [num('C', 3, 'mm')] })).toEqual(['A: 1 mm @ -', 'B: 88 mm @ -', 'unread 1']);
+});
+
+test('safety: numbers stand as the report states them', () => {
+  expect([0, '0.00', 0.00112, -0.004, 42.5, '42.50', 1234.567891, 0.000012345678, 1e-7, -40, 120000, [3, 4]].map(asStated)).toEqual(['0', '0.00', '0.00112', '-0.004', '42.5', '42.50', '1234.5679', '0.00001235', '1e-7', '-40', '120000', '3 / 4']);
+});
+
+test('the stored report is left as it is', () => {
+  const root = { ContentSequence: [section(group(line('six', 'o'), num('A', 1, 'mm')))] };
+  const before = JSON.stringify(root);
+  readContent(root).entries[0].lines[0].GraphicType = 'x';
+  expect(JSON.stringify(root)).toBe(before);
+});

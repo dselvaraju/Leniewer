@@ -1,6 +1,7 @@
 import { classes } from '@ohif/core';
 import { imagePosition } from '../layout/imagePosition';
 import { labelLines, numberLabels } from '../rendering/reportLabels';
+import { linesOnly, readContent } from './reportContent';
 import { fromInstance, isSamePatient } from '../worklist/patientMatch';
 
 /**
@@ -41,84 +42,8 @@ export function ownLines({ measurement }: { measurement: any }) {
 
 const isReport = (ds: any) => ds?.Modality === 'SR' && ds.isImagingMeasurementReport && typeof ds.load === 'function';
 const wrapped = new WeakSet<object>();
-const list = (v: any): any[] => (Array.isArray(v) ? v : v ? [v] : []);
-const codeOf = (item: any) => item?.ConceptNameCodeSequence?.CodeValue ?? list(item?.ConceptNameCodeSequence)[0]?.CodeValue;
-
-const SCOORD = new Set(['SCOORD', 'SCOORD3D']);
-const isLine = (item: any) => SCOORD.has(item?.ValueType) && codeOf(item) !== 'TextPosition';
-const code = (CodeValue: string, CodeMeaning: string) => ({ CodeValue, CodingSchemeDesignator: 'DCM', CodeMeaning });
-
-/** The image under a line; for a line in space, its frame of reference. */
-const imageUnder = (line: any): string => {
-  const ref = list(line.ContentSequence).flatMap(i => list(i?.ReferencedSOPSequence))[0];
-  return ref ? `${ref.ReferencedSOPInstanceUID}:${ref.ReferencedFrameNumber ?? 1}` : line.ValueType;
-};
-
-/** The engine reads a number 0 as no value; as text it is kept. */
-const withZero = (item: any) => {
-  const value = item.MeasuredValueSequence?.NumericValue ?? list(item.MeasuredValueSequence)[0]?.NumericValue;
-  if (value !== 0) return item;
-  const measured = list(item.MeasuredValueSequence)[0];
-  return { ...item, MeasuredValueSequence: { NumericValue: '0', MeasurementUnitsCodeSequence: measured.MeasurementUnitsCodeSequence } };
-};
-
-/** One group of the report as the parts that lie on one image each; a value without a place goes with the only part there is, or stays apart. */
-function partsOf(items: any[]): { line: boolean; items: any[] }[] {
-  const values = items.filter(i => i?.ValueType === 'NUM').map(withZero);
-  const lines = items.filter(isLine);
-  if (lines.length) {
-    // Lines of the group itself: its values belong to them as a whole and stand at the first.
-    return lines.map((line, n) => ({ line: true, items: n ? [line] : [line, ...values] }));
-  }
-  const byImage = new Map<string, any[]>();
-  const loose: any[] = [];
-  for (const value of values) {
-    const line = list(value.ContentSequence).find(isLine);
-    if (!line) loose.push(value);
-    else byImage.set(imageUnder(line), [...(byImage.get(imageUnder(line)) ?? []), value]);
-  }
-  const parts = [...byImage.values()].map(v => ({ line: true, items: v }));
-  if (parts.length === 1) parts[0].items.push(...loose);
-  else if (loose.length || !parts.length) parts.push({ line: false, items: loose });
-  return parts;
-}
-
-/**
- * The engine merges the groups of a report that share a tracking UID, and puts
- * every line of a group on the image of its first. That showed a value on
- * another line, or on another slice. Here each part is read by itself. The
- * stored report is not touched: this is a copy for reading.
- */
-export function separateGroups(content: any): any[] {
-  return list(content).map(section => {
-    if (codeOf(section) !== '126010') return section;
-    const read: { uid?: string; line: boolean; items: any[]; group: any; others: any[] }[] = [];
-    const rest: any[] = [];
-    for (const group of list(section.ContentSequence)) {
-      if (codeOf(group) !== '125007') {
-        rest.push(group);
-        continue;
-      }
-      const items = list(group.ContentSequence);
-      const uid = items.find(i => codeOf(i) === '112040')?.UID;
-      const others = items.filter(i => i?.ValueType !== 'NUM' && !isLine(i) && codeOf(i) !== '112040');
-      if (!others.some(i => codeOf(i) === '112039')) others.unshift({ ValueType: 'TEXT', ConceptNameCodeSequence: code('112039', 'Tracking Identifier'), TextValue: '' });
-      partsOf(items).forEach(part => read.push({ uid, group, others, ...part }));
-    }
-    // Values given in a group of their own go to the lesion's line, if it has exactly one.
-    const kept = read.filter(part => {
-      const lines = part.line || !part.uid ? [] : read.filter(r => r.line && r.uid === part.uid);
-      if (lines.length === 1) lines[0].items.push(...part.items);
-      return lines.length !== 1;
-    });
-    const groups = kept.map((part, n) => ({
-      ...part.group,
-      ContentSequence: [{ ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040', 'Tracking Unique Identifier'), UID: `leniewer-part-${n}` }, ...part.others, ...part.items],
-    }));
-    return { ...section, ContentSequence: [...rest, ...groups] };
-  });
-}
-
+/** Values that stand in a part of the report that is not read here. */
+const unreadValues = new WeakMap<object, number>();
 /** Reads the report; however many ask, it is read once, as every reading adds its lines again. */
 export const readReport = async (ds: any): Promise<void> => {
   if (!ds.isLoaded) await ds.load();
@@ -150,8 +75,9 @@ export function installMeasurementReports({ services }: any) {
       let reading: Promise<unknown> | undefined;
       const readOnce = async () => {
         const stored = ds.instance;
+        const { entries, unread } = readContent(stored);
         let done: Promise<unknown>;
-        ds.instance = Object.create(stored, { ContentSequence: { value: separateGroups(stored.ContentSequence), enumerable: true } });
+        ds.instance = Object.create(stored, { ContentSequence: { value: linesOnly(entries), enumerable: true } });
         try {
           // The engine picks the content up at once, so the copy is needed for this call only.
           done = Promise.resolve(read.call(ds));
@@ -159,6 +85,14 @@ export function installMeasurementReports({ services }: any) {
           ds.instance = stored;
         }
         await done;
+        if (ds.measurements?.length !== entries.length) throw new Error('Not every measurement of the report was read');
+        // The lines are the engine's, the words are the report's. In place: the drawn lines hold the same list.
+        entries.forEach(({ labels, image }, n) => {
+          const m = ds.measurements[n];
+          m.labels.splice(0, m.labels.length, ...labels);
+          m.image = image;
+        });
+        unreadValues.set(ds, unread);
       };
       ds.load = async () => {
         if (ds.isLoaded && !reading) return;
@@ -180,6 +114,16 @@ export function shownMeasurements(ds: any): any[] {
 
 const imagesOf = (m: any, displaySetService: any) => (m.displaySetInstanceUID ? displaySetService.getDisplaySetByUID(m.displaySetInstanceUID) : undefined);
 
+/** Where a value belongs that has no line. */
+function imageOnly({ image }: any, displaySetService: any): string {
+  if (!image) return 'No place given';
+  for (const ds of displaySetService.getActiveDisplaySets()) {
+    const at = ds.isDerivedDisplaySet ? undefined : ds.instances?.some((i: any) => i.SOPInstanceUID === image.uid) && imagePosition(ds.instances, image.uid, image.frame);
+    if (at) return `Image ${at} of ${[ds.Modality, ds.SeriesDescription].filter(Boolean).join(' ') || 'a series'}, no line given`;
+  }
+  return 'Its image is not open, no line given';
+}
+
 /** Every measurement of a report, in words: what the picture can't show stands here all the same. */
 export function reportValues(ds: any, displaySetService: any): { m: any; number: number; values: string[]; where: string; here: boolean }[] {
   const here = new Set(shownMeasurements(ds));
@@ -188,7 +132,7 @@ export function reportValues(ds: any, displaySetService: any): { m: any; number:
     const at = images && imagePosition(images.instances, m.ReferencedSOPInstanceUID, Number(m.frameNumber) || 1);
     const image = at ? `Image ${at}` : 'On these images';
     const where = !m.coords?.length
-      ? 'No place given'
+      ? imageOnly(m, displaySetService)
       : !images
         ? 'Its image is not open'
         : !here.has(m)
@@ -209,10 +153,12 @@ export function reportState(ds: any, displaySetService: any): { shown: boolean; 
   if (placed.length && !imageSet(all[0])) ds.measurements = [...placed, ...all.filter(m => !imageSet(m))];
   numberLabels(ds.measurements ?? []);
   const notes: string[] = [];
+  const unread = unreadValues.get(ds);
+  if (unread) notes.push(`This report holds ${unread} more ${unread === 1 ? 'value' : 'values'} in a part that Leniewer does not read.`);
   const left = all.length - shownMeasurements(ds).length;
   if (placed.length && left) {
     const one = left === 1;
-    notes.push(`${left} of ${all.length} measurements ${one ? 'is' : 'are'} not shown here: ${one ? 'it is' : 'they are'} on another series, or the image is not open or not named.`);
+    notes.push(`${left} of ${all.length} measurements ${one ? 'is' : 'are'} not shown here: ${one ? 'it is' : 'they are'} on another series, without a line, or the image is not open.`);
   }
   const report = ds.instances?.[0] ?? ds.instance;
   const stranger = placed.some(m => {

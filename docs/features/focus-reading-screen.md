@@ -759,7 +759,7 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 
 ## Builder notes, 29 December: reports from other systems, and the name while loading
 
-Returned four times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
+Returned five times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
 taken over no longer filled Findings. cf51cb5: opening such a report could clear the reader's own unsaved findings
 without asking (older engine behaviour), the note about what is missing went away at the take-over, one report with
 one lesion on two slices put both values on one slice, and a quick drag left an old length in a second pane.
@@ -769,7 +769,9 @@ dropped units; and after a failed reading a click could still clear the findings
 an earlier third return, to keep fixing and testing before anything merges, so the work went on.
 
 272e69e: findings were safe by every route, but labels of one report could cover each other, and one group with values
-on two images drew both on the first.
+on two images drew both on the first. 69132a8: a value with its own line went to the outline of its group, a value that
+only says how it was derived was lost and called "No value stated", a stored text position was drawn as the line, and
+0.00112 was shown as 0.00.
 
 The change behind this build: **a report opens to be read, and never touches Findings.** The engine no longer takes
 a report over by itself, however the reading ends. "Add to Findings" is taken out again. It comes back in the
@@ -778,13 +780,17 @@ the measured value differs from the reported one, and what could not be added.
 
 - **Each report draws its own lines.** Its view is mounted afresh (`nonImage/NonImageViewport.tsx`,
   `MeasurementReport`), and every measurement gets a drawing UID of its own (`nonImage/measurementReports.ts`,
-  `ownLines`). The report is read in parts that lie on one image each (`separateGroups`, on a copy; the stored
-  report is untouched), so no value or line lands on another image. A value without a place joins its lesion's line
-  only when there is exactly one. Each report is read once.
+  `ownLines`). Each report is read once.
+- **Values are read from the stored report itself** (`nonImage/reportContent.ts`); the engine only gets the lines to
+  draw, one image at a time. A value goes with its own line, else with the image it names, else with the outline of its
+  group. Without any of these it joins its lesion's line only when there is exactly one place. How it was derived is
+  part of its name. Numbers stand as stated, rounded only past four decimals (a number below 1: past four digits that
+  count). Values in a part that is not read are counted in a note.
 - **Every value is listed above the image,** numbered, with its image, whether or not it can be drawn; a press goes
   to that image. The labels on the image carry the same numbers.
-- **Labels never cover each other** (`rendering/reportLabels.ts`), hold every value (the engine stopped at five),
-  show 0 as 0, and name what was measured. An ellipse at an angle is drawn.
+- **Labels do not cover each other** (`rendering/reportLabels.ts`). After eight on one image, or without room, a
+  measurement shows its number only, and without room for that its line alone; the list has them all. Long names wrap.
+  An ellipse at an angle is drawn. Labels can still lie under the corner text (open, minor).
 - **What is not shown is said,** in the bar, for as long as the report is open: measurements on another series or
   without an open image, and a report filed under another patient than its images. No images
   open, or no measurements: a message in place of the image. It opens by itself when the images arrive.
@@ -800,4 +806,4 @@ the measured value differs from the reported one, and what could not be added.
   must not be repaired without this; with a loaded segmentation, 1x2 puts its contours in Findings; going back to
   the worklist with unsaved findings asks nothing.
 - **Shared links** show Leniewer's name, words and picture (`scripts/brand-dist.mjs`, `scripts/link-preview.mjs`).
-- Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`.
+- Tests: `late-series.spec.ts`, `report-values.spec.ts`, `no-ohif.spec.ts`, and `unit/report-content.spec.ts`.

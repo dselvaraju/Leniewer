@@ -1,26 +1,31 @@
 import { drawing, state, utilities } from '@cornerstonejs/tools';
+import type { Label } from '../nonImage/reportContent';
 
 /**
  * Labels of a report's measurements on the image. The engine's own could cover
  * each other, stopped at five values and named none of them reliably.
  */
-type Label = { label?: string; value?: string };
 type Box = { x: number; y: number; width: number; height: number };
 
 const GAP = 8;
+/** With more labels than this on one image, the rest are numbers, so that the image can still be seen. */
+const MOST = 8;
 const numbers = new WeakMap<object, number>();
 
 /** Every value with its name. */
-export const labelLines = (labels: Label[] = []): string[] =>
-  labels
-    .map(({ label = '', value = '' }) => {
-      const name = label === 'CORNERSTONEFREETEXT' ? '' : label;
-      const text = `${value}`.trim();
-      // Without a number the engine leaves the unit alone.
-      const stated = text && !/^\d/.test(text) && /^\s/.test(`${value}`) ? `not stated (${text})` : text;
-      return [name, stated].filter(Boolean).join(': ');
-    })
-    .filter(Boolean);
+export const labelLines = (labels: Label[] = []): string[] => labels.map(({ label, value }) => [label, value].filter(Boolean).join(': ')).filter(Boolean);
+
+/** Lines too long for the pane go on in the next row. */
+const wrap = (lines: string[], most: number) =>
+  lines.flatMap(line => {
+    const rows = [''];
+    for (const word of line.split(' ')) {
+      const row = rows[rows.length - 1];
+      if (row && row.length + word.length + 1 > most) rows.push(word);
+      else rows[rows.length - 1] = row ? `${row} ${word}` : word;
+    }
+    return rows;
+  });
 
 /** Each label carries the number that its measurement has in the report's list, if there is more than one. */
 export function numberLabels(measurements: any[]) {
@@ -39,10 +44,10 @@ export function installReportLabels() {
   tool.prototype.renderTextBox = function (helper: any, viewport: any, points: any[], adapt: any, annotation: any, styleSpecifier: any, options: any = {}) {
     if (!points?.length || !annotation) return;
     const labels = annotation.data?.labels ?? [];
-    const lines = labelLines(labels);
-    if (!lines.length) return;
+    let lines = labelLines(labels.filter((l: Label) => !l.extra));
     const number = numbers.get(labels);
-    if (number) lines[0] = `${number}. ${lines[0]}`;
+    if (number) lines[0] = `${number}. ${lines[0] ?? ''}`.trim();
+    if (!lines.length) return;
     const outline = typeof adapt === 'function' ? adapt(points) : points;
     // A new helper for every drawing of a pane: the labels drawn with it so far.
     const boxes = drawn.get(helper) ?? [];
@@ -51,25 +56,39 @@ export function installReportLabels() {
     const draw = (at: any): Box => drawing.drawLinkedTextBox(helper, annotation.annotationUID, '1', lines, at, points as any, {}, style) as any;
     const { clientWidth, clientHeight } = viewport.canvas;
     const first = utilities.drawing.getTextBoxCoordsCanvas(outline as any);
-    let box = draw(first);
-    const { width, height } = box;
-    const [dx, dy] = [box.x - first[0], box.y - first[1]];
-    // The nearest free place: beside the outline, else down or up from there, else in the next column.
-    const x0 = Math.max(0, Math.min(box.x, clientWidth - width));
-    const y0 = Math.max(0, Math.min(box.y, clientHeight - height));
-    const inside = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + width <= clientWidth && b.y + height <= clientHeight;
-    const columns = [x0, ...boxes.flatMap(b => [b.x + b.width + GAP + 1, b.x - width - GAP - 1])];
-    const rows = [y0, ...boxes.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
-    const places = columns
-      .flatMap(x => rows.map(y => ({ x, y, width, height })))
-      .filter(b => inside(b) && !boxes.some(o => meet(b, o)))
-      .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0));
-    const place = places[0] ?? { x: x0, y: y0 };
-    if (place.x !== box.x || place.y !== box.y) box = draw([place.x - dx, place.y - dy]);
+    /** The nearest free place: beside the outline, else down or up from there, else in the next column. */
+    const place = () => {
+      const box = draw(first);
+      const { width, height } = box;
+      const x0 = Math.max(0, Math.min(box.x, clientWidth - width));
+      const y0 = Math.max(0, Math.min(box.y, clientHeight - height));
+      const inside = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + width <= clientWidth && b.y + height <= clientHeight;
+      const columns = [x0, ...boxes.flatMap(b => [b.x + b.width + GAP + 1, b.x - width - GAP - 1])];
+      const rows = [y0, ...boxes.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
+      const free = columns
+        .flatMap(x => rows.map(y => ({ x, y, width, height })))
+        .filter(b => inside(b) && !boxes.some(o => meet(b, o)))
+        .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0))[0];
+      return { box, at: free ?? (boxes.length ? undefined : { x: x0, y: y0 }) };
+    };
+    if (number && boxes.length >= MOST) lines = [`${number}`];
+    const natural = draw(first);
+    if (natural.width > clientWidth) lines = wrap(lines, Math.floor((Math.max(...lines.map(l => l.length)) * (clientWidth - 2 * GAP)) / natural.width));
+    let { box, at } = place();
+    if (!at && number) {
+      // No room for all of it: its number, which the list above the image explains.
+      lines = [`${number}`];
+      ({ box, at } = place());
+    }
+    // No room even for that: out of sight, rather than over another value.
+    at ??= { x: -9999, y: -9999 };
+    const [left, top] = [at.x - (box.x - first[0]), at.y - (box.y - first[1])];
+    if (at.x !== box.x || at.y !== box.y) box = draw([left, top]);
+    if (at.x === -9999) return;
     boxes.push({ x: box.x, y: box.y, width: box.width, height: box.height });
-    const { x, y } = box;
+    const { x, y, width, height } = box;
     annotation.data.handles.textBox = {
-      worldPosition: viewport.canvasToWorld([place.x - dx, place.y - dy]),
+      worldPosition: viewport.canvasToWorld([left, top]),
       worldBoundingBox: {
         topLeft: viewport.canvasToWorld([x, y]),
         topRight: viewport.canvasToWorld([x + width, y]),

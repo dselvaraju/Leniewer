@@ -25,7 +25,7 @@ fs.writeFileSync(path.join(dist, 'leniewer-icon.svg'), icon);
 const indexFile = path.join(dist, 'index.html');
 let html = fs.readFileSync(indexFile, 'utf8');
 const base = html.match(/href="([^"]*)manifest\.json"/)?.[1] ?? html.match(/href="([^"]*)leniewer-icon\.svg"/)?.[1] ?? '/';
-const site = process.env.LENIEWER_SITE_URL;
+const site = process.env.LENIEWER_SITE_URL?.replace(/\/*$/, '/');
 const description = 'Leniewer medical image viewer. Not cleared for diagnostic use.';
 const social = {
   'og:type': 'website',

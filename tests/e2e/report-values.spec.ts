@@ -4,7 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 const seg = process.env.LENIEWER_SEG_STUDY;
 type Item = { name: string; value: number; unit?: string; points?: number[]; slice?: number; type?: string };
 
-async function open(page: Page, groups: { uid: string; items: Item[] }[]) {
+async function open(page: Page, groups: { uid: string; top?: { points: number[]; slice: number; name?: string; type?: string }[]; items: Item[] }[]) {
   await page.goto(`/reading?StudyInstanceUIDs=${seg}`);
   await page.waitForFunction(() => (window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.(), null, { timeout: 30_000 });
   await page.evaluate(() => (window as any).commandsManager.runCommand('setViewportGridLayout', { numRows: 1, numCols: 1 }));
@@ -19,6 +19,10 @@ async function open(page: Page, groups: { uid: string; items: Item[] }[]) {
       ContentSequence: [
         { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: 'Lesion' },
         { ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040'), UID: g.uid },
+        ...(g.top ?? []).map((t: any) => ({
+          ValueType: 'SCOORD', ConceptNameCodeSequence: code(t.name ?? '111030'), GraphicType: t.type ?? 'POLYLINE', GraphicData: t.points,
+          ContentSequence: { ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: ct[0].SOPClassUID, ReferencedSOPInstanceUID: ct[t.slice].SOPInstanceUID } },
+        })),
         ...g.items.map((m: any) => ({
           ValueType: 'NUM', ConceptNameCodeSequence: code(`x${m.name}`, m.name, 'SCT'),
           MeasuredValueSequence: { NumericValue: m.value, MeasurementUnitsCodeSequence: code(m.unit ?? 'mm', '', 'UCUM') },
@@ -45,8 +49,8 @@ for (const [what, uid] of [['one tracking UID', '1.5'], ['a tracking UID each', 
       { uid: '1.5', items: [{ name: 'Area', value: 500, unit: 'mm2', points: outline }] },
       { uid, items: [{ name: 'Long axis', value: 42, points: [30, 30, 60, 60] }] },
     ]);
-    await expect(pane).toContainText('500.00 mm2');
-    await expect(pane).toContainText('42.00 mm');
+    await expect(pane).toContainText('500 mm2');
+    await expect(pane).toContainText('42 mm');
     const [a, b] = await boxes(page);
     if (b) expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'the labels lie apart').toBe(true);
   });
@@ -61,8 +65,8 @@ test('safety: a line measured on another image is not drawn on this one', async 
 test('a value of nought, and a sixth value, are shown', async ({ page }) => {
   test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
   const pane = await open(page, [{ uid: '1.5', items: [0, 11, 22, 33, 44, 55].map(value => ({ name: `V${value}`, value, unit: 'HU', points: outline })) }]);
-  await expect.soft(pane).toContainText('V0: 0.00 HU', { timeout: 3000 });
-  await expect.soft(pane).toContainText('V55: 55.00 HU', { timeout: 3000 });
+  await expect.soft(pane).toContainText('V0: 0 HU', { timeout: 3000 });
+  await expect.soft(pane).toContainText('V55: 55 HU', { timeout: 3000 });
 });
 
 const text = (page: Page) => page.locator('[data-cy=viewport-pane] svg text').evaluateAll(all => all.map(t => [...t.children].map(c => c.textContent).join('; ')));
@@ -74,11 +78,11 @@ test('the list above the image names every measurement, and goes to its image', 
     { uid: '1.5', items: [{ name: 'Long axis', value: 31, points: [30, 50, 70, 50], slice: 5 }, { name: 'Short axis', value: 15, points: [50, 40, 50, 60], slice: 9 }] },
     { uid: '1.6', items: [{ name: 'Volume', value: 999, unit: 'mm3' }] },
   ]);
-  await expect(list(page)).toHaveText(['1. Long axis: 31.00 mm Image 6', '2. Short axis: 15.00 mm Image 10', '3. Volume: 999.00 mm3 No place given']);
-  expect(await text(page)).toEqual(['1. Long axis: 31.00 mm']);
+  await expect(list(page)).toHaveText(['1. Long axis: 31 mm Image 6', '2. Short axis: 15 mm Image 10', '3. Volume: 999 mm3 No place given']);
+  expect(await text(page)).toEqual(['1. Long axis: 31 mm']);
   await list(page).nth(1).getByRole('button').click();
   await expect(page.locator('[data-cy=viewport-pane] [data-part=n]').first()).toHaveText(/^10 \//);
-  await expect.poll(() => text(page)).toEqual(['2. Short axis: 15.00 mm']);
+  await expect.poll(() => text(page)).toEqual(['2. Short axis: 15 mm']);
 });
 
 test('several outlines close together: no label covers another, also after zooming', async ({ page }) => {
@@ -100,7 +104,7 @@ test('several outlines close together: no label covers another, also after zoomi
 test('an ellipse at an angle is drawn with its value', async ({ page }) => {
   test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
   await open(page, [{ uid: '1.5', items: [{ name: 'Area', value: 700, unit: 'mm2', type: 'ELLIPSE', points: [30, 30, 60, 60, 50, 40, 40, 50] }] }]);
-  await expect.poll(() => text(page)).toEqual(['Area: 700.00 mm2']);
+  await expect.poll(() => text(page)).toEqual(['Area: 700 mm2']);
   const across = await page.locator('[data-cy=viewport-pane] svg polyline, [data-cy=viewport-pane] svg path').evaluateAll(all => Math.max(...all.map(l => l.getBoundingClientRect().width)));
   expect(across).toBeGreaterThan(80);
 });
@@ -108,6 +112,32 @@ test('an ellipse at an angle is drawn with its value', async ({ page }) => {
 test('a report whose only value has no place still shows it', async ({ page }) => {
   test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
   const pane = await open(page, [{ uid: '1.6', items: [{ name: 'Volume', value: 999, unit: 'mm3' }] }]);
-  await expect(list(page)).toHaveText(['1. Volume: 999.00 mm3 No place given']);
+  await expect(list(page)).toHaveText(['1. Volume: 999 mm3 No place given']);
   await expect(pane.locator('[data-cy=lw-item-message]')).toContainText('not tied to a place on an image');
+});
+
+test("safety: a value with its own line is not put on the image of the group's outline", async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await open(page, [{ uid: '1.5', top: [{ points: [50, 50], slice: 5, name: 'TextPosition', type: 'POINT' }, { points: outline, slice: 5 }], items: [{ name: 'Area', value: 500, unit: 'mm2' }, { name: 'Long axis', value: 0.0042, points: [30, 50, 70, 50], slice: 9 }] }]);
+  await expect(list(page)).toHaveText(['1. Area: 500 mm2 Image 6', '2. Long axis: 0.0042 mm Image 10']);
+  expect(await text(page)).toEqual(['1. Area: 500 mm2']);
+  const drawn = await page.locator('[data-cy=viewport-pane] svg polyline, [data-cy=viewport-pane] svg path').evaluateAll(all => Math.max(0, ...all.map(l => l.getBoundingClientRect().height)));
+  expect(drawn, 'the outline, not an arrow at the text position').toBeGreaterThan(80);
+  await list(page).nth(1).getByRole('button').click();
+  await expect.poll(() => text(page)).toEqual(['2. Long axis: 0.0042 mm']);
+});
+
+test('more labels than fit give way to their numbers, never over each other', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  await open(page, Array.from({ length: 40 }, (_, n) => ({ uid: `1.${n}`, items: [{ name: n ? `Line ${n}` : 'A name that is much longer than the pane is wide, up to its very last word', value: 10 + n, points: [30, 30 + n, 60, 30 + n] }] })));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(1500);
+  const all = await boxes(page);
+  const { width } = page.viewportSize()!;
+  expect(all.length).toBeGreaterThan(10);
+  expect(Math.max(...all.filter(b => b.left > -1000).map(b => b.right))).toBeLessThanOrEqual(width);
+  const seen = all.filter(b => b.left > -1000);
+  seen.forEach((a, i) => seen.slice(i + 1).forEach(b => expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true)));
+  await page.screenshot({ path: '/tmp/crowd.png' });
+  await expect(list(page)).toHaveCount(40);
 });
