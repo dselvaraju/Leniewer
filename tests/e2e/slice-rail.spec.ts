@@ -23,6 +23,22 @@ async function drawLine(page: Page, i = 0) {
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
 }
 
+test('safety: a press as soon as the rail is there goes to the image pressed, not to the last', async ({ page }) => {
+  // The size observer reports late, as on a busy computer.
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver;
+    window.ResizeObserver = class extends Real {
+      constructor(tell: ResizeObserverCallback) {
+        super((entries, me) => void ((entries[0].target as HTMLElement).className === 'lw-rail' ? setTimeout(() => tell(entries, me), 3000) : tell(entries, me)));
+      }
+    };
+  });
+  await open(page);
+  const box = (await rails(page).first().boundingBox())!;
+  await page.mouse.click(box.x + 11, box.y + box.height / 2);
+  await expect(number(page)).toHaveText(/^10[01] \/ 200$/);
+});
+
 test('the rail stands beside the image: click, drag and keys move through the stack', async ({ page }) => {
   await open(page);
   const rail = rails(page).first();

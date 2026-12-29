@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Enums, eventTarget, utilities as csUtils } from '@cornerstonejs/core';
 import { keyImageStore } from '../keyImages/keyImageStore';
 import { onGridChanged } from '../overlays/useStudyRelation';
@@ -78,8 +78,10 @@ function Rail({ pane, active, number, servicesManager, hotkeysManager }: { pane:
   }, [pane.id, cornerstoneViewportService, measurementService]);
 
   const shown = !!data;
-  useEffect(() => {
+  // Measured before the rail is on screen: with no height yet, a quick press went to the last image.
+  useLayoutEffect(() => {
     if (!ref.current) return undefined;
+    setHeight(ref.current.clientHeight);
     const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
     observer.observe(ref.current);
     return () => observer.disconnect();
@@ -190,7 +192,7 @@ export function SliceRails({ servicesManager, hotkeysManager }: { servicesManage
   const any = panes.some(p => p.stack);
   const columns = new Set(panes.map(p => p.box.left)).size;
   const room = !any ? 'none' : columns >= MANY_COLUMNS ? 'narrow' : 'wide';
-  React.useLayoutEffect(() => {
+  useLayoutEffect(() => {
     layer.current?.closest<HTMLElement>('.lw-panes')?.setAttribute('data-rails', room);
   }, [room]);
 

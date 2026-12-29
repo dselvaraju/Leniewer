@@ -828,6 +828,10 @@ The build after it closes what those reviews left open:
 
 ae8e776 passed gate 4, and gate 5 approved it on 29 December with conditions: green CI, this record, the owner merges.
 
+One line of code changed after it: in the moment before the slice rail knew its height, a quick press went to the last
+image (`layout/SliceRail.tsx`). It showed as a test that failed on two of the automatic runs. Its height is now
+measured before the rail is on screen.
+
 Open, should-fix, before any reading use:
 
 1. **A broken line that the archive sends as bulk data** is not checked once it is fetched. An empty point can keep the
