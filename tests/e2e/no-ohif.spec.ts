@@ -104,6 +104,8 @@ test('looks chosen before Tide and Studio are carried over', async ({ page }) =>
 test('the page is Leniewer’s before any code has run, and for link previews', async ({ request }) => {
   const html = await (await request.get('/')).text();
   expect(html).toContain('<title>Leniewer</title>');
+  expect(html).toContain('<meta property="og:title" content="Leniewer">');
+  expect(html).toMatch(/og:description" content="[^"]*Not cleared for diagnostic use/);
   expect(html).not.toMatch(/OHIF Viewer|favicon|apple-touch/);
   expect(await (await request.get('/manifest.json')).json()).toMatchObject({ name: 'Leniewer', short_name: 'Leniewer' });
   expect((await request.get('/leniewer-icon.svg')).ok()).toBe(true);

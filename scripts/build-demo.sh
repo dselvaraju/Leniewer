@@ -66,5 +66,7 @@ SAMPLES=$( [ -f "$WORK/samples.txt" ] && sed 's/^\(.*\)=\(.*\)$/"\1":"\2"/' "$WO
 echo "{\"current\":\"$CURRENT\",\"prior\":\"$PRIOR\",\"samples\":{${SAMPLES}}}" > "$OUT/demo-studies.json"
 # Sample sources, licenses and citations travel with the published data.
 cp samples/README.md "$OUT/dicom-web/SAMPLES.md"
+# The picture for shared links, when the site's public address is known.
+if [ -n "${LENIEWER_SITE_URL:-}" ]; then node scripts/link-preview.mjs "$OUT" "$BASE"; fi
 echo "Demo built in $OUT (base $BASE)"
 echo "Reading view: ${BASE}reading?StudyInstanceUIDs=$CURRENT,$PRIOR"
