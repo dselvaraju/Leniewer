@@ -759,7 +759,7 @@ Approved on 28 Dec 2026 by the safety approver, on condition that gate 4 passes 
 
 ## Builder notes, 29 December: reports from other systems, and the name while loading
 
-Returned five times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
+Returned six times. db8b0c0: two reports sharing a tracking UID still drew each other's value, and a report that can be
 taken over no longer filled Findings. cf51cb5: opening such a report could clear the reader's own unsaved findings
 without asking (older engine behaviour), the note about what is missing went away at the take-over, one report with
 one lesion on two slices put both values on one slice, and a quick drag left an old length in a second pane.
@@ -771,7 +771,8 @@ an earlier third return, to keep fixing and testing before anything merges, so t
 272e69e: findings were safe by every route, but labels of one report could cover each other, and one group with values
 on two images drew both on the first. 69132a8: a value with its own line went to the outline of its group, a value that
 only says how it was derived was lost and called "No value stated", a stored text position was drawn as the line, and
-0.00112 was shown as 0.00.
+0.00112 was shown as 0.00. 96181ab: gate 4 passed; gate 5 found compound units such as [hnsf'U]/s shown as HU, and the
+values of older dates standing beside today's because the groups followed one lesion.
 
 The change behind this build: **a report opens to be read, and never touches Findings.** The engine no longer takes
 a report over by itself, however the reading ends. "Add to Findings" is taken out again. It comes back in the
@@ -783,9 +784,11 @@ the measured value differs from the reported one, and what could not be added.
   `ownLines`). Each report is read once.
 - **Values are read from the stored report itself** (`nonImage/reportContent.ts`); the engine only gets the lines to
   draw, one image at a time. A value goes with its own line, else with the image it names, else with the outline of its
-  group. Without any of these it joins its lesion's line only when there is exactly one place. How it was derived is
-  part of its name. Numbers stand as stated, rounded only past four decimals (a number below 1: past four digits that
-  count). Values in a part that is not read are counted in a note.
+  group. Without any of these it joins the only place its group has, never the line of another group: that may be of
+  another date. How it was derived is part of its name. Units stand as stated; only the whole code [hnsf'U] reads HU. Numbers stand as stated, rounded only past four decimals (a number below 1: past four digits that
+  count). Values and remarks in a part that is not read are counted in a note.
+- **Lines the engine can't take** no longer lose the report: its values are listed, and the message says that the lines
+  are not drawn. Lines given in space (SCOORD3D) are not drawn either; the list says so for each.
 - **Every value is listed above the image,** numbered, with its image, whether or not it can be drawn; a press goes
   to that image. The labels on the image carry the same numbers.
 - **Labels do not cover each other** (`rendering/reportLabels.ts`). After eight on one image, or without room, a
@@ -802,7 +805,7 @@ the measured value differs from the reported one, and what could not be added.
   files, after `pnpm build` and in the demo, and fails if any of it is missing. Nothing under `ohif/` changes.
 - **A loaded segmentation** no longer stops the search for a report's images.
 - Older faults found on the way, open: the question "Findings stay with one study", answered Yes, leads to a save
-  that always fails (findings stay); the engine's report writer stores ultrasound lengths in cm as mm, so that save
+  that always fails (findings stay); a report measured on a video clip says its image is not open; the engine's report writer stores ultrasound lengths in cm as mm, so that save
   must not be repaired without this; with a loaded segmentation, 1x2 puts its contours in Findings; going back to
   the worklist with unsaved findings asks nothing.
 - **Shared links** show Leniewer's name, words and picture (`scripts/brand-dist.mjs`, `scripts/link-preview.mjs`).

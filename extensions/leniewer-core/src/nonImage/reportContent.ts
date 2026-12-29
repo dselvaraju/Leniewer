@@ -7,8 +7,9 @@
  * only given the lines to draw.
  */
 export type Label = { label?: string; value?: string; /** In the list only, not on the image. */ extra?: boolean };
-type Place = { uid: string; frame: number };
-export type Entry = { labels: Label[]; lines: any[]; image?: Place };
+/** An image; `frames` when several were named, no `frame` when none was. */
+export type Place = { uid: string; frame?: number; frames?: number };
+export type Entry = { labels: Label[]; lines: any[]; image?: Place; /** Where it belongs, if it is not one image. */ place?: string };
 
 const list = (v: any): any[] => (Array.isArray(v) ? v : v ? [v] : []);
 const first = (v: any): any => list(v)[0];
@@ -17,7 +18,7 @@ const wordsOf = (code: any): string => `${first(code)?.CodeMeaning || first(code
 
 const SECTION = '126010';
 const GROUP = '125007';
-const TRACKING = ['112039', '112040'];
+const LIBRARY = '111028';
 /** Finding, its site (two code schemes) and the comment stand on the image too. */
 const SHOWN = ['121071', '363698007', 'G-C0E3', '121106'];
 const SEGMENTATION = '1.2.840.10008.5.1.4.1.1.66.4';
@@ -37,39 +38,55 @@ function unitOf(measured: any): string {
   const code = first(measured?.MeasurementUnitsCodeSequence);
   const unit = `${code?.CodeValue ?? ''}`.trim();
   if (unit === '1') return '';
-  if (/^\[hnsf/i.test(unit)) return 'HU';
-  return unit.replace(/^\{(.*)\}$/, '$1') || wordsOf(code) || '(unit not stated)';
+  // Only the whole code: "[hnsf'U]/s" is another unit.
+  if (unit === "[hnsf'U]") return 'HU';
+  if (unit === '{SUVbw}g/ml') return 'g/ml SUVbw';
+  // The codes of other schemes are numbers without a meaning to the reader.
+  if (code?.CodingSchemeDesignator && code.CodingSchemeDesignator !== 'UCUM') return wordsOf(code) || unit;
+  return unit.replace(/^\{([^{}]*)\}$/, '$1') || wordsOf(code) || '(unit not stated)';
 }
 
-function labelOf(num: any, children: any[]): Label {
-  const how = children.map(i => (i.ValueType === 'CODE' ? wordsOf(i.ConceptCodeSequence) : i.ValueType === 'TEXT' ? `${i.TextValue ?? ''}`.trim() : '')).filter(Boolean);
-  const label = (wordsOf(num.ConceptNameCodeSequence) || 'Unnamed value') + (how.length ? ` (${how.join(', ')})` : '');
+type Children = (item: any) => any[];
+
+/** What an item says, with what is said of it: "Kidney (Left)". */
+function saying(item: any, childrenOf: Children): string {
+  const own = item.ValueType === 'CODE' ? wordsOf(item.ConceptCodeSequence) : `${item[{ TEXT: 'TextValue', DATE: 'Date', TIME: 'Time', DATETIME: 'DateTime' }[item.ValueType as string] ?? ''] ?? ''}`.trim();
+  return own && named(own, item, childrenOf);
+}
+function named(name: string, item: any, childrenOf: Children): string {
+  const more = childrenOf(item).map(i => saying(i, childrenOf)).filter(Boolean);
+  return more.length ? `${name} (${more.join(', ')})` : name;
+}
+
+function labelOf(num: any, childrenOf: Children): Label {
+  const label = named(wordsOf(num.ConceptNameCodeSequence) || 'Unnamed value', num, childrenOf);
   const measured = first(num.MeasuredValueSequence);
   const number = asStated(measured?.NumericValue);
   const why = wordsOf(num.NumericValueQualifierCodeSequence);
   return { label, value: number ? `${number} ${unitOf(measured)}`.trim() + (why ? ` (${why})` : '') : `not stated${why ? ` (${why})` : ''}` };
 }
 
-/** A name that is given to the group: what was found, where, and remarks. */
-function remarkOf(item: any): Label | undefined {
-  if (TRACKING.includes(codeOf(item)!)) return undefined;
-  const code = first(item.ConceptCodeSequence);
-  const value = item.ValueType === 'CODE' ? wordsOf(code) : item.ValueType === 'TEXT' ? `${item.TextValue ?? ''}`.trim() : '';
+/** What is said of the group: its name, what was found, where, when, and remarks. */
+function remarkOf(item: any, childrenOf: Children): Label | undefined {
+  const value = saying(item, childrenOf);
+  if (codeOf(item) === '112039') return !value || /^cornerstone/i.test(value) ? undefined : { label: 'Name', value, extra: true };
   if (!value) return undefined;
-  const free = code?.CodeValue === 'CORNERSTONEFREETEXT';
+  const free = first(item.ConceptCodeSequence)?.CodeValue === 'CORNERSTONEFREETEXT';
   return { label: free ? '' : wordsOf(item.ConceptNameCodeSequence), value, extra: !SHOWN.includes(codeOf(item)!) };
 }
 
 const isLine = (item: any) => ['SCOORD', 'SCOORD3D'].includes(item?.ValueType) && codeOf(item) !== 'TextPosition';
+const hasPoints = (line: any) => line.GraphicData?.length > 1 || !!line.GraphicData?.BulkDataURI;
 const placeOf = (item: any): Place | undefined => {
   const ref = first(item?.ReferencedSOPSequence);
-  return ref?.ReferencedSOPInstanceUID ? { uid: ref.ReferencedSOPInstanceUID, frame: Number(first(ref.ReferencedFrameNumber)) || 1 } : undefined;
+  const frames = list(ref?.ReferencedFrameNumber).map(Number).filter(Boolean);
+  return ref?.ReferencedSOPInstanceUID ? { uid: ref.ReferencedSOPInstanceUID, frame: frames[0], frames: frames.length > 1 ? frames.length : undefined } : undefined;
 };
-const underLine = (line: any): any => list(line.ContentSequence).find(i => i?.ReferencedSOPSequence) ?? first(line.ContentSequence);
+const keyOf = ({ uid, frame }: Place) => `${uid}:${frame ?? 1}`;
+const isSegmentation = (item: any) => first(item?.ReferencedSOPSequence)?.ReferencedSOPClassUID === SEGMENTATION;
 
 /** A line as the engine takes it: a copy, so that the stored report stays as it is. */
-const forEngine = (line: any) => {
-  const under = underLine(line);
+const forEngine = (line: any, under: any) => {
   const ref = first(under?.ReferencedSOPSequence);
   return {
     ValueType: line.ValueType,
@@ -83,76 +100,92 @@ const forEngine = (line: any) => {
   };
 };
 
-const keyOf = (line: any) => {
-  const place = placeOf(underLine(line));
-  return place ? `${place.uid}:${place.frame}` : line.ValueType;
-};
-
-/** The report in entries that lie on one image each, or on none; and how many of its values stand elsewhere in it. */
-export function readContent(root: any): { entries: Entry[]; unread: number } {
+/** The report in entries that lie on one image each, or on none; and how many of its values and remarks stand elsewhere in it. */
+export function readContent(root: any): { entries: Entry[]; unread: number; remarks: number } {
   /** Items may point to another one by its position in the report instead of holding it. */
-  const childrenOf = (item: any): any[] =>
+  const childrenOf: Children = item =>
     list(item?.ContentSequence).map(child => {
       const path = list(child?.ReferencedContentItemIdentifier).map(Number);
-      if (!path.length) return child;
-      return path.slice(1).reduce((at, n) => list(at?.ContentSequence)[n - 1], root);
+      return path.length ? path.slice(1).reduce((at, n) => list(at?.ContentSequence)[n - 1], root) : child;
     }).filter(Boolean);
+  const underLine = (line: any) => childrenOf(line).find(i => i.ReferencedSOPSequence) ?? childrenOf(line)[0];
 
-  let read = 0;
-  const all: (Entry & { lesion?: string; key: string; values: Label[]; remarks: Label[] })[] = [];
+  const read = new Set<any>();
+  const entries: Entry[] = [];
+  /** A line without an image of its own, or in space, is kept apart from every other. */
+  const apart = new Map<any, string>();
   const sections = list(root?.ContentSequence).filter(s => codeOf(s) === SECTION);
   for (const group of sections.flatMap(s => list(s.ContentSequence)).filter(g => codeOf(g) === GROUP)) {
     const items = childrenOf(group);
-    const lesion = items.find(i => codeOf(i) === '112040')?.UID;
-    const remarks = items.map(remarkOf).filter(Boolean) as Label[];
-    const parts = new Map<string, (typeof all)[number]>();
-    const at = (key: string, line?: any, image?: Place) => {
-      const part = parts.get(key) ?? { key, lesion, lines: [], labels: [], values: [], remarks, image };
-      if (line && !part.lines.includes(line)) part.lines.push(line);
-      parts.set(key, part);
-      return part;
+    const parts = new Map<string, { values: Label[]; lines: any[]; image?: Place; place?: string }>();
+    const at = (key: string, image?: Place, place?: string) => {
+      if (!parts.has(key)) parts.set(key, { values: [], lines: [], image, place });
+      return key;
     };
-    const outlines = items.filter(isLine);
-    outlines.forEach(line => at(keyOf(line), line));
+    const atLine = (line: any) => {
+      const image = line.ValueType === 'SCOORD' ? placeOf(underLine(line)) : undefined;
+      if (!image && !apart.has(line)) apart.set(line, `apart ${apart.size}`);
+      const key = at(image ? keyOf(image) : apart.get(line)!, image);
+      const { lines } = parts.get(key)!;
+      if (!lines.includes(line)) lines.push(line);
+      return key;
+    };
+    const outlines = items.filter(isLine).map(atLine);
     const loose: Label[] = [];
-    for (const num of items.filter(i => i?.ValueType === 'NUM')) {
-      read++;
+    let onSegmentation = items.some(isSegmentation);
+    for (const num of items.filter(i => i.ValueType === 'NUM')) {
+      read.add(num);
+      const label = labelOf(num, childrenOf);
       const children = childrenOf(num);
-      const label = labelOf(num, children);
       const found = children.filter(isLine);
       // Beside the line itself, which has no name, may stand named points that belong to it.
       const plain = found.filter(l => !codeOf(l));
-      const lines = plain.length ? plain : found;
-      const images = children.filter(i => i.ValueType === 'IMAGE' && first(i.ReferencedSOPSequence)?.ReferencedSOPClassUID !== SEGMENTATION).map(placeOf).filter(Boolean) as Place[];
-      const keys = new Set<string>();
-      if (lines.length) lines.forEach(line => keys.add(at(keyOf(line), line).key));
-      else if (images.length === 1) keys.add(at(`${images[0].uid}:${images[0].frame}`, undefined, images[0]).key);
-      else if (images.length) keys.add(at('many images').key);
-      else if (outlines.length) outlines.forEach(line => keys.add(keyOf(line)));
+      const images = new Map(children.filter(i => i.ValueType === 'IMAGE' && !isSegmentation(i)).map(placeOf).filter(Boolean).map(p => [keyOf(p!), p!]));
+      onSegmentation ||= children.some(isSegmentation);
+      let keys: string[];
+      let together = 0;
+      if (found.length) keys = (plain.length ? plain : found).map(atLine);
+      else if (images.size > 4) {
+        keys = [at('many images', undefined, `On ${images.size} images, no line given`)];
+        together = images.size;
+      } else if (images.size) keys = [...images].map(([key, image]) => at(key, image));
+      else if (outlines.length) keys = outlines;
       else {
         loose.push(label);
         continue;
       }
-      const together = keys.size > 1 ? keys.size : images.length > 1 && !lines.length ? images.length : 0;
-      keys.forEach(key => at(key).values.push(together ? { ...label, value: `${label.value} (${together} images together)` } : label));
+      keys = [...new Set(keys)];
+      together ||= keys.length;
+      keys.forEach(key => parts.get(key)!.values.push(together > 1 ? { ...label, value: `${label.value} (${together} images together)` } : label));
     }
-    // A value without a place belongs to the group's line if there is exactly one place.
-    if (loose.length || !parts.size) (parts.size === 1 ? [...parts.values()][0] : at('no place')).values.push(...loose);
-    all.push(...parts.values());
+    // A value without a place belongs to the group's line if there is exactly one place. It never
+    // goes to the line of another group, though the lesion be the same: that may be of another date.
+    if (loose.length || !parts.size) {
+      const key = parts.size === 1 ? [...parts.keys()][0] : at('no place', undefined, onSegmentation ? 'Measured on a segmentation' : undefined);
+      parts.get(key)!.values.push(...loose);
+    }
+    const remarks = items.map(i => remarkOf(i, childrenOf)).filter(Boolean) as Label[];
+    for (const { values, lines, image, place } of parts.values()) {
+      const drawn = lines.filter(hasPoints);
+      entries.push({
+        labels: [...values, ...remarks],
+        lines: drawn.map(line => forEngine(line, underLine(line))),
+        image,
+        place: lines.length > drawn.length && !drawn.length && !image ? 'Its line can’t be read' : place,
+      });
+    }
   }
-  // Values given in a group of their own go to the lesion's line, if it has exactly one.
-  const kept = all.filter(part => {
-    const placed = part.key === 'no place' && part.lesion ? all.filter(p => p.lesion === part.lesion && p.lines.length) : [];
-    if (placed.length !== 1) return true;
-    placed[0].values.push(...part.values);
-    placed[0].remarks = [...placed[0].remarks, ...part.remarks.filter(r => !placed[0].remarks.some(o => o.label === r.label && o.value === r.value))];
-    return false;
-  });
-  const count = (item: any): number => list(item?.ContentSequence).reduce((n, i) => n + (i?.ValueType === 'NUM' ? 1 : 0) + count(i), 0);
-  return {
-    entries: kept.map(({ values, remarks, lines, image }) => ({ labels: [...values, ...remarks], lines: lines.map(forEngine), image: lines.length ? undefined : image })),
-    unread: count(root) - read,
-  };
+  /** Outside the groups; what only describes the report as a whole (who, how, which images) is not counted. */
+  let remarks = 0;
+  const values = new Set<any>();
+  const walk = (item: any, inGroup: boolean) =>
+    list(item?.ContentSequence).forEach(i => {
+      if (i?.ValueType === 'NUM') values.add(i);
+      if (!inGroup && ['TEXT', 'CODE'].includes(i?.ValueType) && i.RelationshipType === 'CONTAINS') remarks++;
+      if (codeOf(i) !== LIBRARY) walk(i, inGroup || codeOf(i) === GROUP);
+    });
+  walk(root, false);
+  return { entries, unread: [...values].filter(v => !read.has(v)).length, remarks };
 }
 
 /** The entries as a report the engine can read: only lines, one group for each entry, in order. */

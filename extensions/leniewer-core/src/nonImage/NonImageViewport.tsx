@@ -150,7 +150,10 @@ function MeasurementReport({ Component, ds, servicesManager, ...props }: any) {
     };
     readReport(ds).then(check, e => {
       console.warn('Reading a measurement report failed', e);
-      if (live) setState(new OpenProblem('failed', 'The report could not be read.'));
+      if (!live) return;
+      if (!ds.measurements?.length) return setState(new OpenProblem('failed', 'The report could not be read.'));
+      setNotes(reportState(ds, displaySetService).notes);
+      setState(new OpenProblem('unsupported', 'Its lines could not be drawn. Its values are listed above.'));
     });
     // The images may belong to a study that is still being opened; the engine looks for them in the same event.
     const { unsubscribe } = displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, () => queueMicrotask(() => ds.isLoaded && check()));

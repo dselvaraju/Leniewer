@@ -17,7 +17,7 @@ async function open(page: Page, groups: { uid: string; top?: { points: number[];
     const ContentSequence = groups.map((g: any) => ({
       ValueType: 'CONTAINER', ConceptNameCodeSequence: code('125007'),
       ContentSequence: [
-        { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: 'Lesion' },
+        { ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: '' },
         { ValueType: 'UIDREF', ConceptNameCodeSequence: code('112040'), UID: g.uid },
         ...(g.top ?? []).map((t: any) => ({
           ValueType: 'SCOORD', ConceptNameCodeSequence: code(t.name ?? '111030'), GraphicType: t.type ?? 'POLYLINE', GraphicData: t.points,
@@ -140,4 +140,17 @@ test('more labels than fit give way to their numbers, never over each other', as
   seen.forEach((a, i) => seen.slice(i + 1).forEach(b => expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true)));
   await page.screenshot({ path: '/tmp/crowd.png' });
   await expect(list(page)).toHaveCount(40);
+});
+
+test('a line that the engine can not take: the values are still listed, also after trying again', async ({ page }) => {
+  test.skip(!seg, 'Set LENIEWER_SEG_STUDY');
+  const pane = await open(page, [{ uid: '1.5', items: [{ name: 'Long axis', value: 21, points: [30, 50, 70, 50] }, { name: 'Bad', value: 7, points: [30, 50, 70, 50], slice: 9, type: 'NO SUCH LINE' }] }]);
+  for (let n = 0; n < 2; n++) {
+    await expect(list(page)).toHaveCount(2);
+    await expect(list(page).first()).toContainText('1. Long axis: 21 mm Image 6');
+    await expect(list(page).last()).toContainText('2. Bad: 7 mm Image 10');
+    const again = pane.getByRole('button', { name: /again/i });
+    if (await again.count()) await again.click();
+    await page.waitForTimeout(500);
+  }
 });

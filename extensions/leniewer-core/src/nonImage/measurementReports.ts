@@ -1,3 +1,4 @@
+import { annotation } from '@cornerstonejs/tools';
 import { classes } from '@ohif/core';
 import { imagePosition } from '../layout/imagePosition';
 import { labelLines, numberLabels } from '../rendering/reportLabels';
@@ -43,10 +44,12 @@ export function ownLines({ measurement }: { measurement: any }) {
 const isReport = (ds: any) => ds?.Modality === 'SR' && ds.isImagingMeasurementReport && typeof ds.load === 'function';
 const wrapped = new WeakSet<object>();
 /** Values that stand in a part of the report that is not read here. */
-const unreadValues = new WeakMap<object, number>();
+const unreadValues = new WeakMap<object, { unread: number; remarks: number }>();
+/** Reports whose lines the engine could not take: asking again gives the same. */
+const undrawable = new WeakMap<object, Error>();
 /** Reads the report; however many ask, it is read once, as every reading adds its lines again. */
 export const readReport = async (ds: any): Promise<void> => {
-  if (!ds.isLoaded) await ds.load();
+  await ds.load();
 };
 
 /**
@@ -75,7 +78,7 @@ export function installMeasurementReports({ services }: any) {
       let reading: Promise<unknown> | undefined;
       const readOnce = async () => {
         const stored = ds.instance;
-        const { entries, unread } = readContent(stored);
+        const { entries, unread, remarks } = readContent(stored);
         let done: Promise<unknown>;
         ds.instance = Object.create(stored, { ContentSequence: { value: linesOnly(entries), enumerable: true } });
         try {
@@ -84,17 +87,29 @@ export function installMeasurementReports({ services }: any) {
         } finally {
           ds.instance = stored;
         }
-        await done;
-        if (ds.measurements?.length !== entries.length) throw new Error('Not every measurement of the report was read');
+        unreadValues.set(ds, { unread, remarks });
+        try {
+          await done;
+          if (ds.measurements?.length !== entries.length) throw new Error('Not every line of the report was read');
+        } catch (e) {
+          // Not read at all, such as for want of a connection: that can be tried again.
+          if (!ds.isLoaded) throw e;
+          // Lines the engine can't take. None are shown then, but what the report says still is.
+          (ds.measurements ?? []).forEach((m: any) => annotation.state.removeAnnotation(m.TrackingUniqueIdentifier));
+          ds.measurements = entries.map(({ labels, image }) => ({ labels, image, coords: [], loaded: true, place: image ? undefined : 'Line not drawn' }));
+          undrawable.set(ds, e as Error);
+          throw e;
+        }
         // The lines are the engine's, the words are the report's. In place: the drawn lines hold the same list.
-        entries.forEach(({ labels, image }, n) => {
+        entries.forEach(({ labels, image, place }, n) => {
           const m = ds.measurements[n];
           m.labels.splice(0, m.labels.length, ...labels);
           m.image = image;
+          m.place = place;
         });
-        unreadValues.set(ds, unread);
       };
       ds.load = async () => {
+        if (undrawable.has(ds)) throw undrawable.get(ds);
         if (ds.isLoaded && !reading) return;
         reading ??= readOnce().finally(() => (reading = undefined));
         await reading;
@@ -114,14 +129,17 @@ export function shownMeasurements(ds: any): any[] {
 
 const imagesOf = (m: any, displaySetService: any) => (m.displaySetInstanceUID ? displaySetService.getDisplaySetByUID(m.displaySetInstanceUID) : undefined);
 
-/** Where a value belongs that has no line. */
-function imageOnly({ image }: any, displaySetService: any): string {
-  if (!image) return 'No place given';
+/** Where a value belongs that has no line drawn. */
+function imageOnly({ image, place }: any, displaySetService: any): string {
+  if (!image) return place ?? 'No place given';
   for (const ds of displaySetService.getActiveDisplaySets()) {
-    const at = ds.isDerivedDisplaySet ? undefined : ds.instances?.some((i: any) => i.SOPInstanceUID === image.uid) && imagePosition(ds.instances, image.uid, image.frame);
-    if (at) return `Image ${at} of ${[ds.Modality, ds.SeriesDescription].filter(Boolean).join(' ') || 'a series'}, no line given`;
+    const instance = ds.isDerivedDisplaySet ? undefined : ds.instances?.find((i: any) => i.SOPInstanceUID === image.uid);
+    if (!instance) continue;
+    const name = [ds.Modality, ds.SeriesDescription].filter(Boolean).join(' ') || 'a series';
+    if (!image.frame && Number(instance.NumberOfFrames) > 1) return `All of ${name}, no line shown`;
+    return `Image ${imagePosition(ds.instances, image.uid, image.frame ?? 1)} of ${name}, no line shown`;
   }
-  return 'Its image is not open, no line given';
+  return 'Its image is not open, no line shown';
 }
 
 /** Every measurement of a report, in words: what the picture can't show stands here all the same. */
@@ -139,7 +157,11 @@ export function reportValues(ds: any, displaySetService: any): { m: any; number:
           ? `${image} of ${[images.Modality, images.SeriesDescription].filter(Boolean).join(' ') || 'another series'}`
           : m.coords.some((c: any) => c.GraphicType === 'MULTIPOINT')
             ? `${image}, points not drawn`
-            : image;
+            : m.coords[0].ValueType === 'SCOORD3D'
+              ? 'Its line is given in space and is not drawn'
+              : m.image?.frames
+                ? `${image}, the first of ${m.image.frames} frames`
+                : image;
     return { m, number: n + 1, values: labelLines(m.labels), where, here: here.has(m) };
   });
 }
@@ -153,8 +175,9 @@ export function reportState(ds: any, displaySetService: any): { shown: boolean; 
   if (placed.length && !imageSet(all[0])) ds.measurements = [...placed, ...all.filter(m => !imageSet(m))];
   numberLabels(ds.measurements ?? []);
   const notes: string[] = [];
-  const unread = unreadValues.get(ds);
+  const { unread = 0, remarks = 0 } = unreadValues.get(ds) ?? {};
   if (unread) notes.push(`This report holds ${unread} more ${unread === 1 ? 'value' : 'values'} in a part that Leniewer does not read.`);
+  if (remarks) notes.push(`This report also holds ${remarks} ${remarks === 1 ? 'remark' : 'remarks'} outside its measurements, not shown here.`);
   const left = all.length - shownMeasurements(ds).length;
   if (placed.length && left) {
     const one = left === 1;

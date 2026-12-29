@@ -2,12 +2,12 @@ import { test, expect } from '@playwright/test';
 import { asStated, readContent } from '../../extensions/leniewer-core/src/nonImage/reportContent';
 
 /** Report layouts that lost a value, or put it on another image, when the engine read them. */
-const code = (CodeValue: string, CodeMeaning = CodeValue) => ({ CodeValue, CodingSchemeDesignator: 'DCM', CodeMeaning });
+const code = (CodeValue: string, CodeMeaning = CodeValue, CodingSchemeDesignator = 'DCM') => ({ CodeValue, CodingSchemeDesignator, CodeMeaning });
 const image = (uid: string, frame?: number) => ({ ValueType: 'IMAGE', ReferencedSOPSequence: { ReferencedSOPClassUID: 'ct', ReferencedSOPInstanceUID: uid, ...(frame && { ReferencedFrameNumber: frame }) } });
 const line = (uid: string, name?: string) => ({ ValueType: 'SCOORD', ...(name && { ConceptNameCodeSequence: code(name) }), GraphicType: 'POLYLINE', GraphicData: [1, 2, 3, 4], ContentSequence: image(uid) });
 const num = (name: string, value: any, unit: string | undefined, ...ContentSequence: any[]) => ({
   ValueType: 'NUM', ConceptNameCodeSequence: code(name),
-  MeasuredValueSequence: { NumericValue: value, ...(unit && { MeasurementUnitsCodeSequence: code(unit) }) },
+  MeasuredValueSequence: { NumericValue: value, ...(unit && { MeasurementUnitsCodeSequence: code(unit, unit, 'UCUM') }) },
   ...(ContentSequence.length && { ContentSequence }),
 });
 const said = (name: string, value: string) => ({ ValueType: 'CODE', ConceptNameCodeSequence: code(name), ConceptCodeSequence: code(value) });
@@ -25,11 +25,17 @@ const cases: [string, any[], string[]][] = [
   ['a value with only a derivation', [group(num('SUV', 7, 'g/ml', said('Derivation', 'Mean')), num('Long axis', 31, 'mm', line('six')))], ['Long axis: 31 mm; SUV (Mean): 7 g/ml @ six']],
   ['a value with only an image', [group(num('Volume', 999, 'mm3', image('ten')), num('Long axis', 21, 'mm', line('six')))], ['Volume: 999 mm3 @ on ten', 'Long axis: 21 mm @ six']],
   ['a value on a frame', [group(num('Volume', 999, 'mm3', image('us', 17)))], ['Volume: 999 mm3 @ on us']],
-  ['mean and maximum are told apart', [group(line('six', 'o'), num('Attenuation', 40, '[hnsf\'U]', said('Derivation', 'Mean')), num('Attenuation', 90, 'HU', said('Derivation', 'Maximum')))], ['Attenuation (Mean): 40 HU; Attenuation (Maximum): 90 HU @ six']],
+  ['mean and maximum are told apart', [group(line('six', 'o'), num('Attenuation', 40, '[hnsf\'U]', said('Derivation', 'Mean')), num('Attenuation', 90, '[hnsf\'U]', said('Derivation', 'Maximum')))], ['Attenuation (Mean): 40 HU; Attenuation (Maximum): 90 HU @ six']],
   ['the text position is not the line', [group({ ...line('six', 'TextPosition'), GraphicType: 'POINT' }, line('six', 'outline'), num('Area', 500, 'mm2'))], ['Area: 500 mm2 @ six']],
   ['one volume of outlines on two images', [group(line('six', 'o'), line('ten', 'o'), num('Volume', 88, 'mm3'))], ['Volume: 88 mm3 (2 images together) @ six', 'Volume: 88 mm3 (2 images together) @ ten']],
   ['no unit, no number, nought', [group(num('A', 5, undefined), num('Ratio', 0, '1'), { ...num('B', undefined, 'mm'), MeasuredValueSequence: [], NumericValueQualifierCodeSequence: code('Failed') })], ['A: 5 (unit not stated); Ratio: 0; B: not stated (Failed) @ -']],
-  ['values of one lesion in two groups', [group(uid('1'), num('Long axis', 31, 'mm', line('six'))), group(uid('1'), num('Volume', 9, 'ml'))], ['Long axis: 31 mm; Volume: 9 ml @ six']],
+  ['the values of another date stay off the line of this one', [group(uid('1'), said('Time', 'Now'), num('Volume', 400, 'mm3', line('six'))), group(uid('1'), said('Time', 'Baseline'), num('Volume', 900, 'mm3'))], ['Volume: 400 mm3; Time: Now @ six', 'Volume: 900 mm3; Time: Baseline @ -']],
+  ['compound units', [group(num('Slope', 5, "[hnsf'U]/s"), num('Variance', 250, "[hnsf'U]2"), num('SUV', 7, '{SUVbw}g/ml'), num('R', 2, '{a}/{b}'), num('N', 3, '{count}'))], ["Slope: 5 [hnsf'U]/s; Variance: 250 [hnsf'U]2; SUV: 7 g/ml SUVbw; R: 2 {a}/{b}; N: 3 count @ -"]],
+  ['the side of a site, and the name of the lesion', [group({ ValueType: 'TEXT', ConceptNameCodeSequence: code('112039'), TextValue: 'Lesion 3' }, num('A', 5, 'mm'), { ...said('Site', 'Kidney'), ContentSequence: [said('Laterality', 'Left')] })], ['A: 5 mm; Name: Lesion 3; Site: Kidney (Left) @ -']],
+  ['lines in space are kept apart', [group(num('A', 5, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }), num('B', 6, 'mm', { ...line('six'), ValueType: 'SCOORD3D' }))], ['A: 5 mm @ six', 'B: 6 mm @ six']],
+  ['a line without points', [group(num('A', 5, 'mm', { ...line('six'), GraphicData: undefined }), num('B', 6, 'mm', line('ten')))], ['A: 5 mm @ on six', 'B: 6 mm @ ten']],
+  ['a value that names two images', [group(num('A', 5, 'mm', image('six'), image('six'), image('ten')))], ['A: 5 mm (2 images together) @ on six', 'A: 5 mm (2 images together) @ on ten']],
+  ['a line that points to its image', [group(num('A', 5, 'mm', { ...line('x'), ContentSequence: { ReferencedContentItemIdentifier: [1, 1, 2] } })), image('ten')], ['A: 5 mm @ ten']],
   ['finding and site', [group(num('A', 5, 'mm', line('six')), said('121071', 'Nodule'), said('363698007', 'Lung'))], ['A: 5 mm; 121071: Nodule; 363698007: Lung @ six']],
   ['a line that is pointed to', [group(line('six', 'outline')), group(num('A', 5, 'mm', { ReferencedContentItemIdentifier: [1, 1, 1, 1] }))], ['No values @ six', 'A: 5 mm @ six']],
 ];
