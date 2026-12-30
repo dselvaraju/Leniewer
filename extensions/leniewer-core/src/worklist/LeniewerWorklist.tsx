@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, RELATION_LABEL, whoText } from './patientMatch';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
@@ -101,7 +101,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all'
   );
   const filters = useMemo(() => ({ text, modalities, range }), [text, modalities, range]);
-  const { studies: found, loading, error, refresh } = useStudySearch(dataSource, filters);
+  const { studies: found, loading, error, limited, failed, waiting, key: answered, refresh, hurry } = useStudySearch(dataSource, filters);
   const opened = useOpened();
   const savedLists = useSavedLists();
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -131,7 +131,6 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     () => (selected ? others.map(o => ({ ...o, match: matchStudies(selected.study, o.study) })) : []),
     [selected, others]
   );
-  const [priorUids, setPriorUids] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
@@ -140,12 +139,14 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     return () => document.body.classList.remove('bg-background', 'overflow-hidden');
   }, []);
 
-  // One prior at most is ticked by itself; everything else is the reader's choice.
-  useEffect(() => {
+  // One prior at most is ticked by itself; everything else is the reader's choice, for this study only.
+  const suggested = useMemo(() => {
     const ranked = selected ? rankPriors(selected.study, matched.map(o => ({ ...o.study, uid: o.studyInstanceUid, relation: o.match.relation })), o => o.relation) : [];
-    setPriorUids(ranked.slice(0, 1).map(o => o.uid));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [others]);
+    return ranked.slice(0, 1).map(o => o.uid);
+  }, [selected, matched]);
+  const [ticked, setTicked] = useState<{ others: unknown; uids: string[] }>();
+  const priorUids = ticked?.others === others ? ticked.uids : suggested;
+  const setPriorUids = (change: (uids: string[]) => string[]) => setTicked({ others, uids: change(priorUids) });
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -157,7 +158,12 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     }
   }, [studies, selectedUid]);
 
+  // The answer to a new search starts at its first study.
+  useLayoutEffect(() => setSelectedUid(studies[0]?.studyInstanceUid ?? null), [answered]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const open = (study: WorklistStudy | null, withPriors = priorUids) => {
+    // Until a search is answered, the studies listed are not what was asked for.
+    if (waiting) return hurry();
     if (!study) return;
     markOpened([study.studyInstanceUid]);
     const uids = [study.studyInstanceUid, ...withPriors].join(',');
@@ -231,8 +237,8 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               clearListIfEdited();
               setText(e.target.value);
             }}
-            placeholder="Search name, MRN or accession"
-            aria-label="Search name, MRN or accession"
+            placeholder="Name, ID, accession or description"
+            aria-label="Search by name, ID, accession or description"
             data-cy="leniewer-worklist-search"
           />
           <kbd className="lw-kbd">/</kbd>
@@ -332,11 +338,17 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </Chip>
             ))}
             <span className="lw-wl-total">
-              {loading ? 'Searching…' : error ? 'Search failed' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
+              {loading || waiting ? 'Searching…' : error ? 'Search failed' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
             </span>
           </div>
 
-          <div className="lw-wl-table-wrap">
+          {!waiting && (limited || failed.length > 0) && (
+            <div className="lw-wl-note" role="status" data-cy="lw-wl-note">
+              {failed.length > 0 && `The search by ${failed.join(' and ')} failed. A study may be missing. `}
+              {limited && 'There may be more studies, and newer ones may be missing. Narrow the dates or the search.'}
+            </div>
+          )}
+          <div className="lw-wl-table-wrap" aria-busy={waiting}>
             <table className="lw-wl-table">
               <thead>
                 <tr>
@@ -399,7 +411,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                 })}
               </tbody>
             </table>
-            {!loading && !studies.length && (
+            {!loading && !waiting && !studies.length && (
               <div className="lw-wl-empty">
                 {error ? `Archive search failed: ${error}` : unreadOnly ? 'Every study here has been opened.' : 'No studies match these filters.'}
               </div>
@@ -482,10 +494,11 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   size="lg"
                   className="lw-w-full"
                   shortcut="Enter"
+                  disabled={waiting}
                   onClick={() => open(selected)}
                   data-cy="leniewer-worklist-open"
                 >
-                  {openLabel(matched.filter(o => priorUids.includes(o.studyInstanceUid)).map(o => o.match.relation))}
+                  {waiting ? 'Searching' : openLabel(matched.filter(o => priorUids.includes(o.studyInstanceUid)).map(o => o.match.relation))}
                 </Button>
               </div>
             </>

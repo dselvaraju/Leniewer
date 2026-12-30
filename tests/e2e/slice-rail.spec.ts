@@ -23,9 +23,9 @@ async function drawLine(page: Page, i = 0) {
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
 }
 
-test('safety: a press as soon as the rail is there goes to the image pressed, not to the last', async ({ page }) => {
-  // The size observer reports late, as on a busy computer.
-  await page.addInitScript(() => {
+/** The size observer reports late, as on a busy computer. */
+const lateSize = (page: Page) =>
+  page.addInitScript(() => {
     const Real = window.ResizeObserver;
     window.ResizeObserver = class extends Real {
       constructor(tell: ResizeObserverCallback) {
@@ -33,10 +33,30 @@ test('safety: a press as soon as the rail is there goes to the image pressed, no
       }
     };
   });
+
+test('safety: a press as soon as the rail is there goes to the image pressed, not to the last', async ({ page }) => {
+  await lateSize(page);
   await open(page);
   const box = (await rails(page).first().boundingBox())!;
   await page.mouse.click(box.x + 11, box.y + box.height / 2);
   await expect(number(page)).toHaveText(/^10[01] \/ 200$/);
+});
+
+test('safety: a press and a drag just after the rail changed its height go to the image pressed', async ({ page }) => {
+  await lateSize(page);
+  await open(page);
+  const tall = (await rails(page).first().boundingBox())!.height;
+  await page.waitForTimeout(3500);
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: height - 250 });
+  await expect.poll(async () => (await rails(page).first().boundingBox())!.height, { intervals: [50] }).toBeLessThan(tall - 200);
+  const box = (await rails(page).first().boundingBox())!;
+  await page.mouse.move(box.x + 11, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(number(page)).toHaveText(/^10[01] \/ 200$/, { timeout: 1000 });
+  await page.mouse.move(box.x + 11, box.y + box.height - 14);
+  await expect(number(page)).toHaveText('200 / 200', { timeout: 1000 });
+  await page.mouse.up();
 });
 
 test('the rail stands beside the image: click, drag and keys move through the stack', async ({ page }) => {

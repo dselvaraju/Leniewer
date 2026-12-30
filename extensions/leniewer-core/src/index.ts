@@ -100,7 +100,7 @@ const leniewerCoreExtension = {
     stopMarkingUneven?.();
     stopMarkingUneven = markSeries(services.displaySetService);
     stopReports?.();
-    stopReports = installMeasurementReports({ services });
+    stopReports = installMeasurementReports({ services, extensionManager });
     stopStudyHanging?.();
     stopStudyHanging = installStudyHanging({ servicesManager });
     guardCommands({ servicesManager, commandsManager });

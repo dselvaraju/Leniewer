@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { asStated, readContent } from '../../extensions/leniewer-core/src/nonImage/reportContent';
+import { asStated, fetchLines, readContent } from '../../extensions/leniewer-core/src/nonImage/reportContent';
+import { labelRows } from '../../extensions/leniewer-core/src/rendering/labelRows';
 
 /** Report layouts that lost a value, or put it on another image, when the engine read them. */
 const code = (CodeValue: string, CodeMeaning = CodeValue, CodingSchemeDesignator = 'DCM') => ({ CodeValue, CodingSchemeDesignator, CodeMeaning });
@@ -16,7 +17,7 @@ const uid = (UID: string) => ({ ValueType: 'UIDREF', ConceptNameCodeSequence: co
 const section = (...ContentSequence: any[]) => ({ ValueType: 'CONTAINER', ConceptNameCodeSequence: code('126010'), ContentSequence });
 const brief = (...sections: any[]) => {
   const { entries, unread } = readContent({ ContentSequence: sections });
-  return [...entries.map(e => [e.labels.map(l => [l.label, l.value].filter(Boolean).join(': ')).join('; '), e.lines.map(l => l.ContentSequence.ReferencedSOPSequence?.ReferencedSOPInstanceUID).join() || (e.image ? `on ${e.image.uid}` : '-')].join(' @ ')), ...(unread ? [`unread ${unread}`] : [])];
+  return [...entries.map(e => [e.labels.map(l => [l.label, l.value].filter(Boolean).join(': ').replace(/\u00a0/g, ' ')).join('; '), e.lines.map(l => l.ContentSequence.ReferencedSOPSequence?.ReferencedSOPInstanceUID).join() || (e.image ? `on ${e.image.uid}` : '-')].join(' @ ')), ...(unread ? [`unread ${unread}`] : [])];
 };
 
 const cases: [string, any[], string[]][] = [
@@ -65,4 +66,30 @@ test('the stored report is left as it is', () => {
   const before = JSON.stringify(root);
   readContent(root).entries[0].lines[0].GraphicType = 'x';
   expect(JSON.stringify(root)).toBe(before);
+});
+
+test('safety: lines the archive sends apart are checked once they are there', async () => {
+  const sent: Record<string, any> = {
+    good: new Float32Array([30.5, 50, 70, 50.25]).buffer, empty: new ArrayBuffer(0), odd: new Float32Array([1, 2, 3]).buffer, few: new Float32Array([1, 2]).buffer,
+    torn: new ArrayBuffer(17), nan: new Float32Array([1, 2, NaN, 4]).buffer, nothing: undefined, bytes: new Uint8Array([1, 2, 3, 4]),
+  };
+  const apart = (BulkDataURI: string) => ({ ...line('six'), GraphicData: { BulkDataURI } });
+  const root = { ContentSequence: [section(...Object.keys(sent).map(key => group(num(key, 5, 'mm', apart(key)))), group(num('two', 6, 'mm', apart('empty'), line('six'))))] };
+  const before = JSON.stringify(root);
+  const { entries } = readContent(root);
+  await fetchLines(entries, async uri => sent[uri]);
+  expect(entries.map(e => [e.lines.map(l => [...l.GraphicData]), e.missing])).toEqual([[[[30.5, 50, 70, 50.25]], 0], ...Array(7).fill([[], 1]), [[[1, 2, 3, 4]], 1]]);
+  expect(JSON.stringify(root), 'the stored report').toBe(before);
+  await expect(fetchLines(readContent(root).entries, () => Promise.reject(new Error('no connection')))).rejects.toThrow('no connection');
+});
+
+test('the rows of a label: eight at most after wrapping, whole values only, a number with its unit', () => {
+  const [{ labels }] = readContent({ ContentSequence: [section(group(num('Long axis', 42, 'mm')))] }).entries;
+  expect(labelRows([`Long axis: ${labels[0].value}`], 13)).toEqual(['Long axis:', '42 mm']);
+  expect(labelRows(['a: 1', 'b: 2'])).toEqual(['a: 1', 'b: 2']);
+  const eight = Array.from({ length: 8 }, (_, n) => `v${n}`);
+  expect(labelRows(eight)).toEqual(eight);
+  expect(labelRows([...eight, 'v8'])).toEqual([...eight.slice(0, 7), 'more in the list above']);
+  expect(labelRows(['one two', 'one two', 'one two', 'one two six'], 4)).toEqual(['one', 'two', 'one', 'two', 'one', 'two', 'more in the list above']);
+  expect(labelRows(['a b c d e f g h i j'], 1)).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'more in the list above']);
 });

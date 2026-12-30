@@ -832,18 +832,11 @@ One small change of code came after it (6d426fb, passed gate 4 and approved at g
 image (`layout/SliceRail.tsx`). It showed as a test that failed on two of the automatic runs. Its height is now
 measured before the rail is on screen.
 
-Open, should-fix, before any reading use:
+The three faults that were open here before any reading use, and the slice rail, are fixed in the build after the merge
+of slice 1: lines sent as bulk data are fetched and checked before the engine sees them (`fetchLines`), which also closes
+the case of images that arrive later; labels are measured again when their words change, their rows counted after
+wrapping, and a number stays with its unit; the rail reads its height at each press.
 
-1. **A broken line that the archive sends as bulk data** is not checked once it is fetched. An empty point can keep the
-   good lines of the same report from being drawn while the list says only "Image 6"; an outline without enough points,
-   or with an odd count, shows no proper line and nothing says so. A wrong point count can leave a report with its
-   values and none of its lines. The values stay right. Fix: fetch first, then apply `canDraw`.
-2. **The same kind of line, with images that arrive after the report was opened,** breaks off the event: a second,
-   healthy report then says that its images are not open. Fix: as above, and catch errors in that step.
-3. **A very long label name** (about 85 letters in 2x2, 150 in 1x1) with its line in a corner still covers corner text;
-   the identity stands in the side panel too. Cause: the engine measures the wrapped label with its old background.
-
-Open, minor: a rail that is already open keeps its old height until the browser reports the new one, so a press in that
-moment can miss (never seen without a forced delay; read the height at the press); the limit of eight lines in a label is counted before wrapping; text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
+Open, minor: a report whose bulk data can never be fetched lists no values; text in a container inside a group, and names of persons, are not counted; the date of a measurement is in
 the list, not on the label; the note on another patient needs another study; report lines are drawn in the engine's
 green; the report chip is clipped at 390 px; Sync does not say why current and prior do not scroll together (slice 4).

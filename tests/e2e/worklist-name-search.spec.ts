@@ -9,9 +9,9 @@ test('worklist: patient name search matches fragments, any case', async ({ page 
   const rows = page.locator('[data-cy=leniewer-worklist-row]');
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });
 
-  // The mismatched-identity fixture is Other^Person: a lower-case fragment finds it
+  // The mismatched-identity fixture is Other^Person: lower-case fragments find it
   await page.keyboard.press('/');
-  await page.keyboard.type('othe');
+  await page.keyboard.type('othe pers');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('Other');
 

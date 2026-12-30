@@ -36,6 +36,8 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   if ((await ctChip.getAttribute('aria-pressed')) === 'true') {
     await ctChip.click(); // turn the chip back off
   }
+  // Enter opens nothing until the list answers the filters
+  await expect(page.locator('.lw-wl-total')).toHaveText('3 studies');
 
   // Same MRN with a different name/DOB is listed but flagged, never pre-ticked
   await expect(page.locator('[data-cy=leniewer-prior-mismatch]')).toHaveCount(1);

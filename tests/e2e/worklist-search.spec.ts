@@ -1,0 +1,105 @@
+import { expect, Page, test } from '@playwright/test';
+
+/** What is typed finds the study, and only what was found can be opened. */
+test.skip(!process.env.LENIEWER_CURRENT_STUDY, 'Set LENIEWER_CURRENT_STUDY (synthetic fixtures loaded)');
+
+const rows = (page: Page) => page.locator('[data-cy=leniewer-worklist-row]');
+const total = (page: Page) => page.locator('.lw-wl-total');
+async function open(page: Page) {
+  await page.goto('/');
+  await expect(rows(page).first()).toBeVisible({ timeout: 30_000 });
+}
+async function search(page: Page, text: string) {
+  await page.locator('[data-cy=leniewer-worklist-search]').fill(text);
+  await expect(total(page)).toHaveText('Searching…');
+  await expect(total(page)).not.toHaveText('Searching…');
+}
+
+test('safety: Enter before a search is answered does not open the study chosen before it', async ({ page }) => {
+  await open(page);
+  let slow = false;
+  await page.route(/\/studies\?/, async route => {
+    if (slow) await new Promise(r => setTimeout(r, 1500));
+    await route.continue().catch(() => {});
+  });
+  const before = rows(page).filter({ hasNotText: 'Other' }).first();
+  await before.click();
+  slow = true;
+  await page.keyboard.press('/');
+  await page.keyboard.type('Other^Person');
+  for (let n = 0; n < 4; n++) {
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+  }
+  await before.dblclick({ timeout: 2000 }).catch(() => {});
+  await expect(page.locator('[data-cy=leniewer-worklist-open]')).toBeDisabled();
+  expect(page.url()).not.toContain('/reading');
+  await expect(rows(page)).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.locator('.lw-wl-preview-name')).toContainText('Other');
+  await page.locator('[data-cy=leniewer-worklist-search]').press('Enter');
+  await expect(page).toHaveURL(/\/reading\?StudyInstanceUIDs=/);
+  await expect(page.locator('body')).toContainText('Other');
+});
+
+test('safety: the priors of one study are never opened with another', async ({ page }) => {
+  await open(page);
+  await search(page, 'LENIEWER-SYN-001');
+  await expect(page.locator('[data-cy=leniewer-worklist-priors] input:checked')).toHaveCount(1);
+  // The other studies of the next one come late; opening it must leave out those of this one.
+  await page.route(/\/studies\?.*(00100020|PatientID)/, async route => {
+    await new Promise(r => setTimeout(r, 3000));
+    await route.continue().catch(() => {});
+  });
+  await rows(page).nth(1).click();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/reading\?StudyInstanceUIDs=[\d.]+$/);
+});
+
+test('an ID with letters, part of an ID, and a name in either order find the study', async ({ page }) => {
+  await open(page);
+  await search(page, 'leniewer-syn-001');
+  await expect(rows(page)).toHaveCount(3);
+  await search(page, 'SYN-001');
+  expect(await rows(page).count()).toBeGreaterThanOrEqual(3);
+  for (const typed of ['Other, Person', 'person other', 'Other^Person']) {
+    await search(page, typed);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText('Other');
+  }
+});
+
+test('two modalities together list the studies of both', async ({ page }) => {
+  await open(page);
+  const chip = (name: string) => page.locator('.lw-filter').getByText(name, { exact: true });
+  const count = async (...names: string[]) => {
+    for (const n of names) await chip(n).click();
+    await expect(total(page)).toHaveText(/^\d+ stud/);
+    const n = await rows(page).count();
+    for (const n of names) await chip(n).click();
+    await expect(total(page)).toHaveText(/^\d+ stud/);
+    return n;
+  };
+  const [ct, mr] = [await count('CT'), await count('MR')];
+  expect(ct).toBeGreaterThan(0);
+  const both = await count('CT', 'MR');
+  expect(both).toBeGreaterThanOrEqual(Math.max(ct, mr));
+  expect(both).toBeLessThanOrEqual(ct + mr);
+});
+
+test('a question the archive refuses is named, and what was found stays', async ({ page }) => {
+  await open(page);
+  await page.route(/\/studies\?.*AccessionNumber/, route => route.fulfill({ status: 500, body: '' }));
+  await search(page, 'LENIEWER-SYN-001');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('The search by accession failed. A study may be missing.');
+});
+
+test('an answer of 200 studies says that there may be more', async ({ page }) => {
+  await page.route(/\/studies\?/, async route => {
+    const all = await (await route.fetch()).json();
+    const many = Array.from({ length: 200 }, (_, n) => ({ ...all[0], '0020000D': { vr: 'UI', Value: [`1.2.3.${n}`] } }));
+    await route.fulfill({ json: many });
+  });
+  await open(page);
+  await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('There may be more studies, and newer ones may be missing.');
+});

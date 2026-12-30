@@ -1,6 +1,7 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { withoutKeyObjectModality } from '../keyImages/hideKeyObjects';
 import { displayName, fromInstance, Study } from './patientMatch';
+import { fits, hasModality, nameFits, questionsFor } from './searchText';
 
 /** A study as the archive lists it. `study` is what the patient rule reads. */
 export type WorklistStudy = {
@@ -77,6 +78,42 @@ export async function searchStudies(dataSource: any, params: any): Promise<Workl
   // An answer cut short, or a sign-in page in its place, is not an empty list.
   if (!Array.isArray(rows)) throw new Error('the archive did not send a list');
   return rows.map(fromArchive);
+}
+
+/** The most that one question asks for. */
+const LIMIT = 200;
+export type Found = { studies: WorklistStudy[]; /** An answer was as long as asked for, so there may be more. */ limited: boolean; /** What could not be asked. */ failed: string[] };
+
+/** The studies that fit all filters. Throws when nothing could be asked. */
+export async function findStudies(dataSource: any, text: string, modalities: string[], range: { startDate?: string; endDate?: string }): Promise<Found> {
+  const base = { ...range, limit: LIMIT };
+  // Open files and the static demo have no search of their own: they hand over all they have.
+  if (!query(dataSource, {}) || dataSource.getConfig?.()?.staticWado) {
+    const all = await searchStudies(dataSource, { limit: 5000 });
+    return { studies: all.filter(s => fits(s, text, range) && hasModality(s, modalities)), limited: false, failed: [] };
+  }
+  const asked = questionsFor(text);
+  const questions = asked.length
+    ? asked
+    : // One question for each modality: archives differ on lists.
+      (modalities.length ? modalities : [undefined]).map(m => ({ what: m ?? 'studies', params: { modalitiesInStudy: m } }));
+  const answers = await Promise.allSettled(
+    questions.map(({ what, params }) => {
+      const answer = searchStudies(dataSource, { ...base, ...params });
+      // Some archives find an ID only as a whole.
+      return ['ID', 'accession'].includes(what) && !(params as any).disableWildcard ? answer.catch(() => searchStudies(dataSource, { ...base, ...params, disableWildcard: true })) : answer;
+    })
+  );
+  const failed = questions.filter((_, i) => answers[i].status === 'rejected').map(q => q.what);
+  if (failed.length === questions.length) throw (answers[0] as PromiseRejectedResult).reason;
+  const byUid = new Map<string, WorklistStudy>();
+  let limited = false;
+  answers.forEach((answer, i) => {
+    if (answer.status === 'rejected') return;
+    limited ||= answer.value.length >= LIMIT;
+    answer.value.filter(s => questions[i].what !== 'name' || nameFits(s, text)).forEach(s => byUid.set(s.studyInstanceUid, s));
+  });
+  return { studies: [...byUid.values()].filter(s => hasModality(s, modalities)), limited, failed: [...new Set(failed)] };
 }
 
 const MOST = 500;

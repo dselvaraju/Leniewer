@@ -1,5 +1,6 @@
 import { drawing, state, utilities } from '@cornerstonejs/tools';
 import type { Label } from '../nonImage/reportContent';
+import { labelRows } from './labelRows';
 
 /**
  * Labels of a report's measurements on the image. The engine's own could cover
@@ -8,26 +9,12 @@ import type { Label } from '../nonImage/reportContent';
 type Box = { x: number; y: number; width: number; height: number };
 
 const GAP = 8;
-/** More lines than this in one label would hide the image. */
-const MOST_LINES = 8;
 /** With more labels than this on one image, the rest are numbers, so that the image can still be seen. */
 const MOST = 8;
 const numbers = new WeakMap<object, number>();
 
 /** Every value with its name. */
 export const labelLines = (labels: Label[] = []): string[] => labels.map(({ label, value }) => [label, value].filter(Boolean).join(': ')).filter(Boolean);
-
-/** Lines too long for the pane go on in the next row. */
-const wrap = (lines: string[], most: number) =>
-  lines.flatMap(line => {
-    const rows = [''];
-    for (const word of line.split(' ')) {
-      const row = rows[rows.length - 1];
-      if (row && row.length + word.length + 1 > most) rows.push(word);
-      else rows[rows.length - 1] = row ? `${row} ${word}` : word;
-    }
-    return rows;
-  });
 
 /** Each label carries the number that its measurement has in the report's list, if there is more than one. */
 export function numberLabels(measurements: any[]) {
@@ -57,7 +44,6 @@ export function installReportLabels() {
     const number = numbers.get(labels);
     if (number) lines[0] = `${number}. ${lines[0] ?? ''}`.trim();
     if (!lines.length) return;
-    if (lines.length > MOST_LINES) lines.splice(MOST_LINES - 1, lines.length, 'more in the list above');
     const outline = typeof adapt === 'function' ? adapt(points) : points;
     // A new helper for every drawing of a pane: the labels drawn with it so far.
     const boxes = drawn.get(helper) ?? [];
@@ -66,7 +52,15 @@ export function installReportLabels() {
     words.set(helper, corners);
     const taken = [...corners, ...boxes];
     const style = { ...this.getLinkedTextBoxStyle(styleSpecifier, annotation), color: options.color };
-    const draw = (at: any): Box => drawing.drawLinkedTextBox(helper, annotation.annotationUID, '1', lines, at, points as any, {}, style) as any;
+    let rows = labelRows(lines);
+    const drawOnce = (at: any): Box => drawing.drawLinkedTextBox(helper, annotation.annotationUID, '1', rows, at, points as any, {}, style) as any;
+    let measured: string[] | undefined;
+    const draw = (at: any): Box => {
+      // The engine measures new words on the background of those before, and only then fits it to them.
+      if (measured !== rows) drawOnce(at);
+      measured = rows;
+      return drawOnce(at);
+    };
     const { clientWidth, clientHeight } = viewport.canvas;
     const first = utilities.drawing.getTextBoxCoordsCanvas(outline as any);
     /** The nearest free place: beside the outline, else down or up from there, else in the next column. */
@@ -77,21 +71,21 @@ export function installReportLabels() {
       const y0 = Math.max(0, Math.min(box.y, clientHeight - height));
       const inside = (b: Box) => b.x >= 0 && b.y >= 0 && b.x + width <= clientWidth && b.y + height <= clientHeight;
       const columns = [x0, ...taken.flatMap(b => [b.x + b.width + GAP + 1, b.x - width - GAP - 1])];
-      const rows = [y0, ...taken.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
+      const heights = [y0, ...taken.flatMap(b => [b.y + b.height + GAP + 1, b.y - height - GAP - 1])];
       const free = columns
-        .flatMap(x => rows.map(y => ({ x, y, width, height })))
+        .flatMap(x => heights.map(y => ({ x, y, width, height })))
         .filter(inside)
         .sort((a, b) => Math.hypot(a.x - x0, a.y - y0) - Math.hypot(b.x - x0, b.y - y0))
         .find(b => !taken.some(o => meet(b, o)));
       return { box, at: free ?? (boxes.length || number ? undefined : { x: x0, y: y0 }) };
     };
-    if (number && boxes.length >= MOST) lines = [`${number}`];
+    if (number && boxes.length >= MOST) rows = [`${number}`];
     const natural = draw(first);
-    if (natural.width > 0.7 * clientWidth) lines = wrap(lines, Math.floor((Math.max(...lines.map(l => l.length)) * 0.7 * clientWidth) / natural.width));
+    if (natural.width > 0.7 * clientWidth) rows = labelRows(lines, Math.floor((Math.max(...rows.map(r => r.length)) * 0.7 * clientWidth) / natural.width));
     let { box, at } = place();
     if (!at && number) {
       // No room for all of it: its number, which the list above the image explains.
-      lines = [`${number}`];
+      rows = [`${number}`];
       ({ box, at } = place());
     }
     // No room even for that: out of sight, rather than over another value.
