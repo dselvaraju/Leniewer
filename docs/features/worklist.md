@@ -31,6 +31,13 @@ opened `Probe, ECG`: a **wrong patient defect**, to be fixed in this slice at th
 
 **Step 1 is built** (`searchText.ts`, `archiveSearch.ts`, `useStudySearch.ts`): S1 to S3, 19b, the limit and a partly failed search,
 in the present layout, with the ticked priors tied to their study. Tests: `worklist-search.spec.ts`, `unit/search-text.spec.ts`.
+Both gates returned 36ad69d: a double-click or a second Enter could open another study when the list changed in between, and some searches
+missed studies without saying so. Now one study is opened from the page and no more, both clicks must be on the same study in the same list,
+and an Enter within 0.4 s of the list choosing a study itself does nothing.
+
+**Open after step 1 (minor or for later steps):** an archive that cuts its answer below 200 with a QIDO `Warning` header is not noticed; names are found
+with the accents the archive accepts; repeated Enter during a slow search opens the first result shortly after it appears; `*`, `?` and `\` are dropped without a word;
+"Cannot destructure property 'viewport'" can appear in the console when reading is left quickly.
 
 **MedDream.** [Search](https://meddream.com/documentation/user-guide/search-of-studies/) by ID, name, accession, modality, description, date, source AE
 and report status, with sorting. [Opening](https://meddream.com/documentation/user-guide/opening-studies/) from the list, several in one window, or

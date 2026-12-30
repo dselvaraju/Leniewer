@@ -36,6 +36,7 @@ test('safety: Enter before a search is answered does not open the study chosen b
   expect(page.url()).not.toContain('/reading');
   await expect(rows(page)).toHaveCount(1, { timeout: 10_000 });
   await expect(page.locator('.lw-wl-preview-name')).toContainText('Other');
+  await page.waitForTimeout(500);
   await page.locator('[data-cy=leniewer-worklist-search]').press('Enter');
   await expect(page).toHaveURL(/\/reading\?StudyInstanceUIDs=/);
   await expect(page.locator('body')).toContainText('Other');
@@ -102,4 +103,74 @@ test('an answer of 200 studies says that there may be more', async ({ page }) =>
   });
   await open(page);
   await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('There may be more studies, and newer ones may be missing.');
+});
+
+test('safety: a double-click opens nothing when the list changes between its clicks', async ({ page }) => {
+  await open(page);
+  let slow = true;
+  await page.route(/\/studies\?/, async route => {
+    if (slow) await new Promise(r => setTimeout(r, 1000));
+    await route.continue().catch(() => {});
+  });
+  const name = (n: number) => rows(page).nth(n).locator('.lw-wl-patient').innerText();
+  const before = await name(0);
+  await page.locator('[data-cy=leniewer-worklist-search]').fill('Other^Person');
+  const box = (await rows(page).first().boundingBox())!;
+  const at = [box.x + 200, box.y + 10] as const;
+  await page.mouse.click(...at, { clickCount: 1 });
+  await expect(rows(page)).toHaveCount(1, { timeout: 10_000 });
+  expect(await name(0)).not.toBe(before);
+  await page.mouse.move(...at);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(500);
+  expect(page.url()).not.toContain('/reading');
+  // A real double-click on it does open it.
+  slow = false;
+  await page.mouse.dblclick(...at);
+  await expect(page).toHaveURL(/\/reading/);
+});
+
+for (const gap of [0, 15, 40, 120])
+  test(`safety: Enter pressed twice, ${gap} ms apart, opens and marks one study`, async ({ page }) => {
+    await open(page);
+    await page.locator('[data-cy=lw-list-unread]').click();
+    await rows(page).nth(1).click();
+    const name = await page.locator('.lw-wl-preview-name').innerText();
+    await page.evaluate(async gap => {
+      for (let n = 0; n < 3; n++) {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        if (gap) await new Promise(r => setTimeout(r, gap));
+      }
+    }, gap);
+    await expect(page).toHaveURL(/\/reading/);
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('leniewer.opened.v1')!)).length)).toBe(1);
+    await expect(page.locator('body')).toContainText(name);
+  });
+
+test('Refresh asks again for priors that could not be checked', async ({ page }) => {
+  await open(page);
+  let broken = true;
+  await page.route(/\/studies\?.*limit=500/, route => (broken ? route.fulfill({ status: 500, body: '' }) : route.continue()));
+  await search(page, 'LENIEWER-SYN-001');
+  await expect(page.locator('[data-cy=lw-wl-no-others]')).toHaveText('Could not check for priors');
+  broken = false;
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.locator('[data-cy=leniewer-worklist-priors] li')).toHaveCount(2);
+});
+
+test('studies without a stated modality stay, and a refused part search is said', async ({ page }) => {
+  await open(page);
+  await page.route(/\/studies\?/, async route => {
+    if (decodeURIComponent(route.request().url()).includes('00100020=*')) return route.fulfill({ status: 500, body: '' });
+    const all = await (await route.fetch()).json();
+    all.forEach((s: any) => ['00080060', '00080061'].forEach(t => delete s[t]));
+    await route.fulfill({ json: all });
+  });
+  await page.locator('.lw-filter').getByText('CT', { exact: true }).click();
+  await expect(total(page)).toHaveText(/^[1-9]\d* stud/);
+  await search(page, 'LENIEWER-SYN-001');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('The search by part of the ID failed.');
 });

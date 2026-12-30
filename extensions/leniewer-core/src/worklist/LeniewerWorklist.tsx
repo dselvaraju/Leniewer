@@ -132,6 +132,9 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     [selected, others]
   );
   const searchRef = useRef<HTMLInputElement>(null);
+  const leaving = useRef(false);
+  /** The rows of the last two clicks, and the list they were in. */
+  const clicks = useRef<{ uid: string; list: unknown }[]>([]);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   useEffect(() => {
@@ -148,23 +151,31 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   const priorUids = ticked?.others === others ? ticked.uids : suggested;
   const setPriorUids = (change: (uids: string[]) => string[]) => setTicked({ others, uids: change(priorUids) });
 
+  // A study chosen by the list, not by the reader, can't be opened before it could be seen:
+  // an Enter on its way was meant for the one before.
+  const movedAt = useRef(0);
+  const choose = (uid: string | null) => {
+    if (uid !== selectedUid) movedAt.current = performance.now();
+    setSelectedUid(uid);
+  };
+
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
   // study panel empty (and Enter doing nothing).
-  useEffect(() => {
-    if (!studies.length) return;
-    if (!studies.some(s => s.studyInstanceUid === selectedUid)) {
-      setSelectedUid(studies[0].studyInstanceUid);
-    }
-  }, [studies, selectedUid]);
+  useLayoutEffect(() => {
+    if (!studies.length || leaving.current) return;
+    if (!studies.some(s => s.studyInstanceUid === selectedUid)) choose(studies[0].studyInstanceUid);
+  }, [studies, selectedUid]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The answer to a new search starts at its first study.
-  useLayoutEffect(() => setSelectedUid(studies[0]?.studyInstanceUid ?? null), [answered]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => choose(studies[0]?.studyInstanceUid ?? null), [answered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (study: WorklistStudy | null, withPriors = priorUids) => {
     // Until a search is answered, the studies listed are not what was asked for.
     if (waiting) return hurry();
-    if (!study) return;
+    // One study is opened from here, and then the page changes.
+    if (!study || leaving.current) return;
+    leaving.current = true;
     markOpened([study.studyInstanceUid]);
     const uids = [study.studyInstanceUid, ...withPriors].join(',');
     navigate(`/reading?StudyInstanceUIDs=${uids}`);
@@ -204,6 +215,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
       }
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (e.repeat || (!waiting && performance.now() - movedAt.current < 400)) return;
         open(selected);
       }
     };
@@ -378,8 +390,12 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                     <tr
                       key={s.studyInstanceUid}
                       ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
-                      onClick={() => setSelectedUid(s.studyInstanceUid)}
-                      onDoubleClick={() => open(s, [])}
+                      onClick={() => {
+                        clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: found }];
+                        setSelectedUid(s.studyInstanceUid);
+                      }}
+                      // Both clicks on this study: the list may have changed under the pointer.
+                      onDoubleClick={() => clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === found) && open(s, [])}
                       aria-selected={isSel}
                       data-opened={seen}
                       data-cy="leniewer-worklist-row"
@@ -419,7 +435,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           </div>
         </div>
 
-        <aside className="lw-wl-preview" data-cy="leniewer-worklist-preview">
+        <aside className="lw-wl-preview" aria-busy={waiting} data-cy="leniewer-worklist-preview">
           {selected ? (
             <>
               <div className="lw-wl-preview-id">

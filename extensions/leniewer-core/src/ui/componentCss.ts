@@ -482,7 +482,7 @@ ${B} .lw-wl-preview-foot { padding: 12px; border-top: 1px solid var(--lw-line); 
 ${B} .lw-w-full { width: 100%; }
 ${B} .lw-wl-foot { display: flex; align-items: center; gap: 16px; height: 26px; padding: 0 12px; flex-shrink: 0; background: var(--lw-surface-2); border-top: 1px solid var(--lw-line); font-size: 12px; color: var(--lw-text-mid); }
 ${B} .lw-wl-note { padding: 6px 12px; color: var(--lw-warning); font-size: 12.5px; }
-${B} .lw-wl-table-wrap[aria-busy='true'] tbody { opacity: .55; }
+${B} .lw-wl-table-wrap[aria-busy='true'] tbody, ${B} .lw-wl-preview[aria-busy='true'] :is(.lw-wl-preview-id, .lw-wl-preview-body) { opacity: .4; }
 ${B} .lw-ok-dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--lw-ok); vertical-align: middle; }
 ${B} .lw-wl-reg { margin-left: auto; color: var(--lw-warning); white-space: nowrap; }
 ${B} .lw-wl-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

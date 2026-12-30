@@ -77,19 +77,21 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
   return { ...answer, loading, waiting: answer.key !== key, refresh: run, hurry };
 }
 
-type Details = { uid: string; series: WorklistSeries[]; seriesCheck: ArchiveCheck; others: WorklistStudy[]; check: ArchiveCheck };
-const nothingYet = (uid: string): Details => ({ uid, series: [], seriesCheck: 'searching', others: [], check: 'searching' });
+type Details = { study: WorklistStudy | null; series: WorklistSeries[]; seriesCheck: ArchiveCheck; others: WorklistStudy[]; check: ArchiveCheck };
+const nothingYet = (study: WorklistStudy | null): Details => ({ study, series: [], seriesCheck: 'searching', others: [], check: 'searching' });
 
-/** Series of the selected study, and the other studies filed under the same ID. Never those of the study before. */
+/** Series of the selected study, and the other studies filed under the same ID. Never those of the study before; asked again with every new list. */
 export function useStudyDetails(dataSource, study: WorklistStudy | null) {
-  const uid = study?.studyInstanceUid ?? '';
-  const [details, setDetails] = useState<Details>(nothingYet(''));
+  const [details, setDetails] = useState<Details>(nothingYet(null));
 
   useEffect(() => {
-    setDetails(nothingYet(uid));
+    setDetails(nothingYet(study));
     if (!dataSource || !study) return;
-    const add = (part: Partial<Details>) => setDetails(d => (d.uid === uid ? { ...d, ...part } : d));
-    dataSource.query.series.search(uid).then(
+    let current = true;
+    const uid = study.studyInstanceUid;
+    const add = (part: Partial<Details>) => current && setDetails(d => ({ ...d, ...part }));
+    // Open files answer at once, without a promise.
+    Promise.resolve(dataSource.query.series.search(uid)).then(
       // Every study has a series: an empty list means that the answer could not be read.
       (s: WorklistSeries[] | undefined) => add({ series: s ?? [], seriesCheck: s?.length ? 'done' : 'failed' }),
       () => add({ seriesCheck: 'failed' })
@@ -98,7 +100,10 @@ export function useStudyDetails(dataSource, study: WorklistStudy | null) {
       others => add({ others, check: 'done' }),
       () => add({ check: 'failed' })
     );
-  }, [dataSource, uid]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      current = false;
+    };
+  }, [dataSource, study]);
 
-  return useMemo(() => (details.uid === uid ? details : nothingYet(uid)), [details, uid]);
+  return useMemo(() => (details.study === study ? details : nothingYet(study)), [details, study]);
 }

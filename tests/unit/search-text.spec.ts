@@ -16,8 +16,15 @@ test('a name of several words is asked in both orders', () => {
 
 test('a name fits with all its words, in any order, script and name group', () => {
   const s = study({ Alphabetic: 'Müller^Ann Marie', Ideographic: '山田^太郎' });
-  for (const typed of ['ann müller', 'Muller, Marie', '太郎', 'marie ann mull']) expect(nameFits(s, typed), typed).toBe(true);
+  for (const typed of ['ann müller', 'Muller, Marie', 'ann ann', '太郎', 'marie ann mull']) expect(nameFits(s, typed), typed).toBe(true);
   for (const typed of ['ann smith', 'Mullerr']) expect(nameFits(s, typed), typed).toBe(false);
+});
+
+test('letters without a plain form are found too, and signs alone find nothing', () => {
+  expect(nameFits(study('Łukasz^Søren Groß'), 'lukasz soren gross')).toBe(true);
+  expect(questionsFor(' , ')).toEqual([]);
+  expect(fits(study('One^Ann'), ',', {})).toBe(false);
+  expect(hasModality(study('One^Ann', { modalities: '' }), ['CT'])).toBe(true);
 });
 
 test('open files are searched the same way', () => {

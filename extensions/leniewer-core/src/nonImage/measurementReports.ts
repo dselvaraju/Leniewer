@@ -3,6 +3,7 @@ import { classes } from '@ohif/core';
 import { imagePosition } from '../layout/imagePosition';
 import { labelLines, numberLabels } from '../rendering/reportLabels';
 import { fetchLines, linesOnly, readContent } from './reportContent';
+import { within } from '../worklist/within';
 import { fromInstance, isSamePatient } from '../worklist/patientMatch';
 
 /**
@@ -82,7 +83,7 @@ export function installMeasurementReports({ services, extensionManager }: any) {
         const { entries, unread, remarks } = readContent(stored);
         // Before the engine sees them: it takes a broken line, and then stops at it. If this fails, it can be tried again.
         const { StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID } = stored;
-        await fetchLines(entries, BulkDataURI => extensionManager.getDataSources()[0].retrieve.bulkDataURI({ BulkDataURI, StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID }));
+        await fetchLines(entries, BulkDataURI => within(20_000, extensionManager.getDataSources()[0].retrieve.bulkDataURI({ BulkDataURI, StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID })));
         // A newer report came into the series meanwhile.
         if (ds.instance !== stored) return readOnce();
         let done: Promise<unknown>;

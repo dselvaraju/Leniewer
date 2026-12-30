@@ -1,7 +1,8 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { withoutKeyObjectModality } from '../keyImages/hideKeyObjects';
 import { displayName, fromInstance, Study } from './patientMatch';
-import { fits, hasModality, nameFits, questionsFor } from './searchText';
+import { cleanText, fits, hasModality, nameFits, questionsFor } from './searchText';
+import { within } from './within';
 
 /** A study as the archive lists it. `study` is what the patient rule reads. */
 export type WorklistStudy = {
@@ -82,6 +83,7 @@ export async function searchStudies(dataSource: any, params: any): Promise<Workl
 
 /** The most that one question asks for. */
 const LIMIT = 200;
+const PATIENCE = 15_000;
 export type Found = { studies: WorklistStudy[]; /** An answer was as long as asked for, so there may be more. */ limited: boolean; /** What could not be asked. */ failed: string[] };
 
 /** The studies that fit all filters. Throws when nothing could be asked. */
@@ -93,27 +95,38 @@ export async function findStudies(dataSource: any, text: string, modalities: str
     return { studies: all.filter(s => fits(s, text, range) && hasModality(s, modalities)), limited: false, failed: [] };
   }
   const asked = questionsFor(text);
+  if (cleanText(text) && !asked.length) return { studies: [], limited: false, failed: [] };
+  const failed: string[] = [];
   const questions = asked.length
     ? asked
     : // One question for each modality: archives differ on lists.
       (modalities.length ? modalities : [undefined]).map(m => ({ what: m ?? 'studies', params: { modalitiesInStudy: m } }));
   const answers = await Promise.allSettled(
     questions.map(({ what, params }) => {
-      const answer = searchStudies(dataSource, { ...base, ...params });
+      const ask = (more = {}) => within(PATIENCE, searchStudies(dataSource, { ...base, ...params, ...more }));
+      if (!['ID', 'accession'].includes(what) || (params as any).disableWildcard) return ask();
       // Some archives find an ID only as a whole.
-      return ['ID', 'accession'].includes(what) && !(params as any).disableWildcard ? answer.catch(() => searchStudies(dataSource, { ...base, ...params, disableWildcard: true })) : answer;
+      return ask().catch(async () => {
+        const whole = await ask({ disableWildcard: true });
+        failed.push(`part of the ${what}`);
+        return whole;
+      });
     })
   );
-  const failed = questions.filter((_, i) => answers[i].status === 'rejected').map(q => q.what);
-  if (failed.length === questions.length) throw (answers[0] as PromiseRejectedResult).reason;
+  const lost = questions.filter((_, i) => answers[i].status === 'rejected').map(q => q.what);
+  if (lost.length === questions.length) throw (answers[0] as PromiseRejectedResult).reason;
   const byUid = new Map<string, WorklistStudy>();
   let limited = false;
   answers.forEach((answer, i) => {
     if (answer.status === 'rejected') return;
     limited ||= answer.value.length >= LIMIT;
-    answer.value.filter(s => questions[i].what !== 'name' || nameFits(s, text)).forEach(s => byUid.set(s.studyInstanceUid, s));
+    answer.value
+      // The archive has checked two words of a name. What it makes of an "&" is not to be relied on.
+      .filter(s => (text.includes('&') ? fits(s, text, {}) : questions[i].what !== 'name' || nameFits(s, text, 2)))
+      .forEach(s => byUid.set(s.studyInstanceUid, s));
   });
-  return { studies: [...byUid.values()].filter(s => hasModality(s, modalities)), limited, failed: [...new Set(failed)] };
+  // Without a text the archive was asked for the modalities itself.
+  return { studies: [...byUid.values()].filter(s => !asked.length || hasModality(s, modalities)), limited, failed: [...new Set([...lost, ...failed])] };
 }
 
 const MOST = 500;
