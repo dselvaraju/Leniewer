@@ -15,6 +15,16 @@ function store<T>(key: string, fallback: T) {
     value = fallback;
   }
   const listeners = new Set<() => void>();
+  // Another tab of this workstation wrote: this one must not overwrite it with what it had.
+  window.addEventListener('storage', e => {
+    if (e.key !== key || !e.newValue) return;
+    try {
+      value = { ...fallback, ...JSON.parse(e.newValue) };
+      listeners.forEach(l => l());
+    } catch {
+      // Not ours to read.
+    }
+  });
   return {
     get: () => value,
     set(next: T) {

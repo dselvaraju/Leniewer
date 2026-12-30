@@ -139,7 +139,7 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   const paged = windowWidth < 1000;
   const compact = view === 'compact' && !paged;
   /** The compact table takes the width; the preview folds to a bar, and opens over it. */
-  const folded = compact && windowWidth < 1240;
+  const folded = compact && windowWidth < 1340;
   const [unfolded, setUnfolded] = useState(false);
 
   const pictures = useMemo(() => {
@@ -195,10 +195,34 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
       window.clearTimeout(timer);
     };
   }, [settled, moves]);
-  useLayoutEffect(() => {
+  // Whose the rows are and where they stand, scrolling aside: a line that comes or goes above them,
+  // or a longer description, puts another study under the pointer as surely as a new list does.
+  const places = useRef('');
+  const stopPlacing = useRef(() => {});
+  const place = () => {
+    const scroller = rowsRef.current;
+    if (!scroller) return;
+    const scrolled = scroller.scrollTop + (scroller.parentElement?.scrollTop ?? 0);
+    const tops = [...scroller.querySelectorAll('[data-uid]')].map(r => Math.round(r.getBoundingClientRect().top + scrolled));
+    const now = `${order} ${tops.join(' ')}`;
+    if (now === places.current) return;
+    places.current = now;
     listedAt.current = Infinity;
-    return onceShown(() => (listedAt.current = performance.now()));
-  }, [order]);
+    stopPlacing.current();
+    stopPlacing.current = onceShown(() => (listedAt.current = performance.now()));
+  };
+  const placing = useRef(place);
+  placing.current = place;
+  useLayoutEffect(place);
+  useEffect(() => {
+    // What moves them without a new drawing: the window, a font that arrives.
+    const watch = new ResizeObserver(() => placing.current());
+    if (rowsRef.current) watch.observe(rowsRef.current);
+    return () => {
+      watch.disconnect();
+      stopPlacing.current();
+    };
+  }, []);
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -258,6 +282,12 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
 
   /** On a narrow window the preview is a page: the browser's own back returns to the list. */
   const page = paged && !!selectedUid && (location.state as any)?.preview === selectedUid && !!selected;
+  const wasPage = useRef(false);
+  useLayoutEffect(() => {
+    if (page) settle();
+    else if (wasPage.current && document.activeElement === document.body) rowsRef.current?.focus({ preventScroll: true });
+    wasPage.current = page;
+  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   const showPage = (uid: string) => {
     settle();
     navigate(location.pathname + location.search, { state: { preview: uid } });
@@ -275,7 +305,9 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
     clicks.current.length === 2 &&
     clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === order && c.at - listedAt.current >= UNSEEN) &&
     open(s, []);
-  const onMenu = (s: WorklistStudy, at: { x: number; y: number }) => !waiting && setMenu({ study: s, ...at });
+  // Like a click: not on a row that has just come to be there.
+  const onMenu = (s: WorklistStudy, at: { x: number; y: number }) =>
+    !waiting && seen() && (window.event?.timeStamp ?? performance.now()) - listedAt.current >= UNSEEN && setMenu({ study: s, ...at });
   // The rows are drawn once; what they call is always of now.
   const calls = useRef({ onPress, onDouble, onMenu });
   calls.current = { onPress, onDouble, onMenu };
@@ -460,12 +492,6 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
           </div>
           <div className="lw-wl-scan">{loading && <ScanLine label="Searching the archive" />}</div>
           {files.status}
-          {deleted && (
-            <div className="lw-local-status" role="status">
-              “{deleted.name}” deleted
-              <button type="button" className="lw-link" onClick={() => { deleted.undo(); setDeleted(null); }} data-cy="lw-list-undo">Undo</button>
-            </div>
-          )}
 
           <WorklistFilters
             width={listWidth}
@@ -474,6 +500,7 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
             unopenedOnly={unreadOnly}
             unopened={unopened}
             plain={plain}
+            deleted={deleted && { name: deleted.name, undo: () => { deleted.undo(); setDeleted(null); } }}
             onAll={() => applyList(null)}
             onUnopened={() => edit(() => setUnreadOnly(u => !u))}
             onList={applyList}

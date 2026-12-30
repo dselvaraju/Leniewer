@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Button, Icon, Kbd, ScanLine } from '../ui';
 import { clock } from '../ui/dates';
 import type { WorklistStudy } from './archiveSearch';
@@ -20,6 +20,9 @@ function BigPicture({ study, series, chosen }: { study: WorklistStudy; series: W
   const none = empty ? '' : chosen ? undefined : withoutImages(study.modalities);
   const asked = none === undefined ? { study: study.studyInstanceUid, series: chosen?.seriesInstanceUid, size: 1024 } : null;
   const picture = usePicture(asked, true, true);
+  // Choosing a study whose picture failed tries it once more, in its row too.
+  const again = () => [160, 1024].forEach(size => asked && pictures?.retry({ ...asked, size }));
+  useEffect(again, [study.studyInstanceUid]); // eslint-disable-line react-hooks/exhaustive-deps
   // The row's own picture until the large one is here: the same series of the same study.
   const small = usePicture(asked && { ...asked, size: 160 }, false);
   const shown = picture.kind === 'shown' ? picture : small.kind === 'shown' && picture.kind !== 'failed' ? small : null;
@@ -46,7 +49,7 @@ function BigPicture({ study, series, chosen }: { study: WorklistStudy; series: W
           <Icon name="image-off" size={32} />
           <strong>The picture did not load</strong>
           <span>{picture.reason}</span>
-          <Button variant="secondary" onClick={() => pictures?.retry(asked!)}>Try again</Button>
+          <Button variant="secondary" onClick={again}>Try again</Button>
         </div>
       ) : picture.kind === 'off' ? (
         <div className="lw-pv-say">

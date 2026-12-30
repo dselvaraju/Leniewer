@@ -37,6 +37,10 @@ and nothing opens (Enter, button or double-click) within 0.4 s of the list putti
 because a row chosen by click or arrow just after the rows had moved could still be opened; such a choice now waits 0.4 s too.
 Gate 4 passed 94bd2b0 and gate 5 returned it: the 0.4 s ran from when the list was computed, and a long list on a slow computer is on screen later than that.
 It now runs from the first frame that shows the change, and a refresh that brings the same studies in the same order starts no wait.
+Both gates returned aa11eaf: rows that moved without a new order (a line above them going away, a longer description) and the right-click menu got past the wait,
+and the compact table left no room for descriptions near 1280 px. The wait now starts whenever a row stands elsewhere on screen or belongs to another study
+(`place` in `LeniewerWorklist.tsx`), for every way of opening, and the preview folds under 1340 px. Tests: `worklist-defects.spec.ts`.
+**Open:** after opening local files the worklist lists those until the page is loaded again (as before).
 
 **Open after step 1 (minor or for later steps):** an archive that cuts its answer below 200 with a QIDO `Warning` header is not noticed; names are found
 with the accents the archive accepts; repeated Enter during a slow search opens the first result shortly after it appears; `*`, `?` and `\` are dropped without a word;

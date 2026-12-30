@@ -46,6 +46,8 @@ type Props = {
   unopened: number;
   /** Nothing is filtered: all studies are listed. */
   plain: boolean;
+  /** The list just deleted; for a few seconds it can be had back. */
+  deleted: { name: string; undo: () => void } | null;
   onAll: () => void;
   onUnopened: () => void;
   onList: (l: SavedList) => void;
@@ -82,7 +84,7 @@ function DatesDialog({ open, range, onClose, onRange }: { open: boolean; range: 
           e.preventDefault();
           if (wrong || !(from || to)) return;
           const plain = (d: string) => d.replace(/-/g, '');
-          onRange({ from: plain(from || '1900-01-01'), to: plain(to || new Date().toLocaleDateString('sv')) });
+          onRange({ from: plain(from || '1900-01-01'), to: plain(to || [from, new Date().toLocaleDateString('sv')].sort()[1]) });
           onClose();
         }}
       >
@@ -107,6 +109,12 @@ export function WorklistFilters(p: Props) {
   const allOn = p.active === null && !p.unopenedOnly && p.plain;
   const active = p.lists.find(l => l.id === p.active);
   const dialog = dates && <DatesDialog open range={p.range} onClose={() => setDates(false)} onRange={p.onRange} />;
+  const undo = p.deleted && (
+    <span className="lw-wl-undo" role="status">
+      <span>“{p.deleted.name}” deleted</span>
+      <button type="button" className="lw-link" onClick={p.deleted.undo} data-cy="lw-list-undo">Undo</button>
+    </span>
+  );
   const unopenedOn = p.active === null && p.unopenedOnly;
 
   if (p.width < 720) {
@@ -145,6 +153,7 @@ export function WorklistFilters(p: Props) {
             {[...COMMON, ...REST].map(m => <MenuCheckItem key={m} checked={p.modalities.includes(m)} onSelect={e => { e.preventDefault(); toggle(m); }}>{m}</MenuCheckItem>)}
           </MenuContent>
         </Menu>
+        {undo}
         {dialog}
       </div>
     );
@@ -196,6 +205,7 @@ export function WorklistFilters(p: Props) {
           </Menu>
         )}
         <button type="button" className="lw-wpill" disabled={p.plain && !p.unopenedOnly} onClick={p.onSave} data-cy="lw-save-list"><Icon name="plus" size={16} />Save list</button>
+        {undo}
       </Group>
       <div className="lw-wl-filters">
         <Group role="group" aria-label="Study date">

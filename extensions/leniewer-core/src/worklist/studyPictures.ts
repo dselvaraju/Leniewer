@@ -44,7 +44,9 @@ async function imageType(blob: Blob): Promise<string | undefined> {
   return a === 0xff && b === 0xd8 ? 'image/jpeg' : a === 0x89 && b === 0x50 ? 'image/png' : a === 0x47 && b === 0x49 ? 'image/gif' : undefined;
 }
 
-class Refused extends Error {
+/** Said to the reader as it is. */
+class Told extends Error {}
+class Refused extends Told {
   constructor(readonly status: number) {
     super(status === 401 || status === 403 ? 'The archive did not accept your sign-in.' : `The archive could not draw it (${status}).`);
   }
@@ -64,6 +66,7 @@ export class StudyPictures {
   private refused = new Set<string>();
   private answered = false;
   private stopped = false;
+  private disposed = false;
   /** For tests: the most that ran at once. */
   most = 0;
 
@@ -124,6 +127,7 @@ export class StudyPictures {
   }
 
   dispose() {
+    this.disposed = true;
     this.stop();
     this.pictures.forEach(p => p.kind === 'shown' && URL.revokeObjectURL(p.url));
     this.pictures.clear();
@@ -157,10 +161,11 @@ export class StudyPictures {
       this.draw(job, job.stop.signal)
         .catch((e): Picture => {
           if (job.stop!.signal.aborted) return IDLE;
-          return { kind: 'failed', reason: e instanceof Refused ? e.message : e?.name === 'TimeoutError' ? 'The archive took too long.' : 'The archive did not answer.' };
+          return { kind: 'failed', reason: e instanceof Told ? e.message : e?.name === 'TimeoutError' ? 'The archive took too long.' : 'The archive did not answer.' };
         })
         .then(picture => {
           this.running--;
+          if (this.disposed) return void (picture.kind === 'shown' && URL.revokeObjectURL(picture.url));
           job.stop = undefined;
           const wasOff = this.off;
           this.set(key, picture);
@@ -203,7 +208,12 @@ export class StudyPictures {
       const value = (row: any, tag: string) => row?.[tag]?.Value?.[0];
       list = this.fetch(`${study}/series?includefield=0008103E`, 'application/dicom+json')
         .then(r => r.json())
-        .then((rows: any[]) => rows.map(r => ({ uid: value(r, '0020000E'), modality: value(r, '00080060') ?? '', number: Number(value(r, '00200011') ?? 1e9), name: String(value(r, '0008103E') ?? '') })));
+        .then((rows: any[]) => {
+          // Every study has a series: an empty list is no answer.
+          if (!Array.isArray(rows) || !rows.length) throw new Told('The archive sent no list of series.');
+          return rows;
+        })
+        .then(rows => rows.map(r => ({ uid: value(r, '0020000E'), modality: value(r, '00080060') ?? '', number: Number(value(r, '00200011') ?? 1e9), name: String(value(r, '0008103E') ?? '') })));
       list.catch(() => this.lists.delete(study));
       this.lists.set(study, list);
     }
