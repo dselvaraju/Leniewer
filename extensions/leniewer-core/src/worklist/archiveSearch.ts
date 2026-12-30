@@ -2,7 +2,7 @@ import { DicomMetadataStore } from '@ohif/core';
 import { withoutKeyObjectModality } from '../keyImages/hideKeyObjects';
 import { displayName, fromInstance, Study } from './patientMatch';
 import { cleanText, fits, hasModality, nameFits, questionsFor } from './searchText';
-import { within } from './within';
+import { NoAnswer, within } from './within';
 
 /** A study as the archive lists it. `study` is what the patient rule reads. */
 export type WorklistStudy = {
@@ -106,7 +106,8 @@ export async function findStudies(dataSource: any, text: string, modalities: str
       const ask = (more = {}) => within(PATIENCE, searchStudies(dataSource, { ...base, ...params, ...more }));
       if (!['ID', 'accession'].includes(what) || (params as any).disableWildcard) return ask();
       // Some archives find an ID only as a whole.
-      return ask().catch(async () => {
+      return ask().catch(async error => {
+        if (error instanceof NoAnswer) throw error;
         const whole = await ask({ disableWildcard: true });
         failed.push(`part of the ${what}`);
         return whole;

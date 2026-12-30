@@ -127,6 +127,7 @@ test('safety: a double-click opens nothing when the list changes between its cli
   expect(page.url()).not.toContain('/reading');
   // A real double-click on it does open it.
   slow = false;
+  await page.waitForTimeout(500);
   await page.mouse.dblclick(...at);
   await expect(page).toHaveURL(/\/reading/);
 });
@@ -173,4 +174,58 @@ test('studies without a stated modality stay, and a refused part search is said'
   await search(page, 'LENIEWER-SYN-001');
   await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('The search by part of the ID failed.');
+});
+
+for (const wait of [0, 100, 250])
+  test(`safety: the Open button opens nothing ${wait} ms after the list put another study there`, async ({ page }) => {
+    await open(page);
+    await rows(page).filter({ hasText: 'Synthetic, Leniewer' }).first().click();
+    const name = await page.locator('.lw-wl-preview-name').innerText();
+    const button = (await page.locator('[data-cy=leniewer-worklist-open]').boundingBox())!;
+    const pressOnceChanged = async () => {
+      await page.waitForFunction(n => document.querySelector('.lw-wl-preview-name')?.textContent !== n, name, { polling: 5 });
+      await page.waitForTimeout(wait);
+      await page.mouse.click(button.x + 40, button.y + 10);
+      await page.waitForTimeout(500);
+      expect(page.url()).not.toContain('/reading');
+    };
+    // A refresh that no longer holds the study.
+    await page.route(/\/studies\?/, async route => {
+      const all = await (await route.fetch()).json();
+      await route.fulfill({ json: all.filter((s: any) => (s['00100010']?.Value?.[0]?.Alphabetic ?? '').includes('Mammo')) });
+    });
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await pressOnceChanged();
+    await page.locator('[data-cy=leniewer-worklist-open]').click();
+    await expect(page).toHaveURL(/\/reading/);
+  });
+
+test('safety: a double-click whose first click was on no row opens nothing', async ({ page }) => {
+  await open(page);
+  await search(page, 'nobody-has-this');
+  await expect(rows(page)).toHaveCount(0);
+  const table = (await page.locator('.lw-wl-table-wrap').boundingBox())!;
+  const at = [table.x + 200, table.y + 50] as const;
+  await page.mouse.click(...at);
+  await page.locator('[data-cy=leniewer-worklist-search]').fill('LENIEWER-SYN-001');
+  await expect(rows(page)).toHaveCount(3);
+  await page.waitForTimeout(500);
+  await page.mouse.move(...at);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(500);
+  expect(page.url()).not.toContain('/reading');
+});
+
+test('priors ticked by the reader stay ticked after Refresh', async ({ page }) => {
+  await open(page);
+  await search(page, 'LENIEWER-SYN-001');
+  const ticks = page.locator('[data-cy=leniewer-worklist-priors] li [role=checkbox], [data-cy=leniewer-worklist-priors] li input[type=checkbox]');
+  await expect(ticks).toHaveCount(2);
+  for (let n = 0; n < 2; n++) if (!(await ticks.nth(n).isChecked())) await ticks.nth(n).click();
+  const again = page.waitForResponse(/\/studies\?.*limit=500/);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await again;
+  await expect(ticks).toHaveCount(2);
+  for (let n = 0; n < 2; n++) await expect(ticks.nth(n)).toBeChecked();
 });

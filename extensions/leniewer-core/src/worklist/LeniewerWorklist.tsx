@@ -71,6 +71,9 @@ function sortStudies(list: WorklistStudy[], key: SortKey, asc: boolean) {
   return asc ? sorted : sorted.reverse();
 }
 
+/** ms in which a study that the list has just put there can't be opened. */
+const UNSEEN = 400;
+
 /**
  * Leniewer worklist: one search box, quick date ranges, modality chips, a dense
  * sortable-by-date table, and a study panel with series and priors to pick
@@ -133,8 +136,8 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   );
   const searchRef = useRef<HTMLInputElement>(null);
   const leaving = useRef(false);
-  /** The rows of the last two clicks, and the list they were in. */
-  const clicks = useRef<{ uid: string; list: unknown }[]>([]);
+  /** The last two clicks on rows: the row, the list it was in, and when. */
+  const clicks = useRef<{ uid: string; list: unknown; at: number }[]>([]);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
 
   useEffect(() => {
@@ -147,17 +150,33 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     const ranked = selected ? rankPriors(selected.study, matched.map(o => ({ ...o.study, uid: o.studyInstanceUid, relation: o.match.relation })), o => o.relation) : [];
     return ranked.slice(0, 1).map(o => o.uid);
   }, [selected, matched]);
-  const [ticked, setTicked] = useState<{ others: unknown; uids: string[] }>();
-  const priorUids = ticked?.others === others ? ticked.uids : suggested;
-  const setPriorUids = (change: (uids: string[]) => string[]) => setTicked({ others, uids: change(priorUids) });
+  // Ticks stay when a refresh finds the same studies, matched the same way.
+  const offered = JSON.stringify([selectedUid, selected?.mrn, matched.map(o => [o.studyInstanceUid, o.match.relation])]);
+  const [ticked, setTicked] = useState<{ offered: string; uids: string[] }>();
+  const priorUids = ticked?.offered === offered ? ticked.uids : suggested;
+  const setPriorUids = (change: (uids: string[]) => string[]) => setTicked({ offered, uids: change(priorUids) });
 
   // A study chosen by the list, not by the reader, can't be opened before it could be seen:
-  // an Enter on its way was meant for the one before.
-  const movedAt = useRef(0);
+  // an Enter or a click on its way was meant for the one before.
+  const movedAt = useRef(-UNSEEN);
+  const [settled, setSettled] = useState(true);
   const choose = (uid: string | null) => {
-    if (uid !== selectedUid) movedAt.current = performance.now();
+    if (uid !== selectedUid) {
+      movedAt.current = performance.now();
+      setSettled(false);
+    }
     setSelectedUid(uid);
   };
+  useEffect(() => {
+    if (settled) return;
+    const timer = window.setTimeout(() => setSettled(true), UNSEEN);
+    return () => window.clearTimeout(timer);
+  }, [settled, selectedUid]);
+  // The same for the rows under the pointer.
+  const listedAt = useRef(-UNSEEN);
+  useLayoutEffect(() => {
+    listedAt.current = performance.now();
+  }, [studies]);
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -175,6 +194,8 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     if (waiting) return hurry();
     // One study is opened from here, and then the page changes.
     if (!study || leaving.current) return;
+    // The time of the key or click itself: on a slow computer it can be handled much later.
+    if ((window.event?.timeStamp ?? performance.now()) - movedAt.current < UNSEEN) return;
     leaving.current = true;
     markOpened([study.studyInstanceUid]);
     const uids = [study.studyInstanceUid, ...withPriors].join(',');
@@ -215,8 +236,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (e.repeat || (!waiting && performance.now() - movedAt.current < 400)) return;
-        open(selected);
+        if (!e.repeat) open(selected);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -390,12 +410,16 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                     <tr
                       key={s.studyInstanceUid}
                       ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
-                      onClick={() => {
-                        clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: found }];
+                      onClick={e => {
+                        clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: studies, at: e.timeStamp }];
                         setSelectedUid(s.studyInstanceUid);
                       }}
                       // Both clicks on this study: the list may have changed under the pointer.
-                      onDoubleClick={() => clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === found) && open(s, [])}
+                      onDoubleClick={() =>
+                        clicks.current.length === 2 &&
+                        clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === studies && c.at - listedAt.current >= UNSEEN) &&
+                        open(s, [])
+                      }
                       aria-selected={isSel}
                       data-opened={seen}
                       data-cy="leniewer-worklist-row"
@@ -510,7 +534,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   size="lg"
                   className="lw-w-full"
                   shortcut="Enter"
-                  disabled={waiting}
+                  disabled={waiting || !settled}
                   onClick={() => open(selected)}
                   data-cy="leniewer-worklist-open"
                 >
