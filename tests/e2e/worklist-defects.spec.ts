@@ -127,3 +127,84 @@ test('days from a future one on are asked for the right way round', async ({ pag
   await page.locator('[data-cy=lw-dates-set]').click();
   await asked;
 });
+
+/** Opens nothing in any of the quick ways, and the row that is there a moment later. */
+async function pressAtOnce(page: Page, at: readonly [number, number]) {
+  await page.keyboard.down('Control');
+  await page.mouse.click(...at);
+  await page.keyboard.up('Control');
+  await page.mouse.click(...at);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  expect(page.context().pages()).toHaveLength(1);
+  await expect(page).not.toHaveURL(/reading/);
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/reading/);
+}
+const MANY = Array.from({ length: 40 }, (_, i) => i + 1);
+const LONG = { '00081030': { vr: 'LO', Value: ['A long description of this study. '.repeat(12)] } };
+const topOf = (page: Page, uid: string) => page.evaluate(id => document.getElementById(id)!.getBoundingClientRect().top, `lw-row-${uid}`);
+const moved = (page: Page, uid: string, from: number) =>
+  page.waitForFunction(([id, y]) => Math.abs(document.getElementById(id as string)!.getBoundingClientRect().top - (y as number)) > 5, [`lw-row-${uid}`, from], { polling: 5 });
+
+for (const view of ['cards', 'compact'])
+  for (const what of ['a shorter last row', 'a taller window'])
+    test(`safety: at the end of the list of ${view}, ${what} moves the rows; a click just then opens nothing`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 760 });
+      await page.addInitScript(v => localStorage.setItem('leniewer.worklistView.v1', JSON.stringify({ kind: v })), view);
+      let long = true;
+      await archive(page, () => MANY);
+      await page.route(/\/dicom-web\/studies\?/, r => r.fulfill({ json: MANY.map(n => (n === 40 && long ? { ...study(n), ...LONG } : study(n))) }));
+      await page.getByRole('button', { name: 'Refresh' }).click();
+      await page.waitForTimeout(700);
+      await page.locator('.lw-wl-rows').evaluate(el => (el.scrollTop = el.scrollHeight));
+      await page.waitForTimeout(700);
+      const y = await topOf(page, '1.38');
+      const at = [500, y + 8] as const;
+      if (what === 'a taller window') await page.setViewportSize({ width: 1440, height: 800 });
+      else {
+        long = false;
+        await page.getByRole('button', { name: 'Refresh' }).click();
+        await page.mouse.move(...at);
+      }
+      await moved(page, '1.38', y);
+      await pressAtOnce(page, at);
+    });
+
+test('safety: at the end of the list, the folded bar gets lower and moves the rows; what follows opens nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 760 });
+  await page.addInitScript(() => localStorage.setItem('leniewer.worklistView.v1', '{"kind":"compact"}'));
+  await archive(page, () => MANY);
+  const name = { '00100010': { vr: 'PN', Value: [{ Alphabetic: 'WWWWWWWWW WWWWWWWWWW WWWWWWWWWWW^WWWWWWWWWW WWWWWWWWW WWWWWWWWWW' }] } };
+  await page.route(/\/dicom-web\/studies\?/, r => r.fulfill({ json: MANY.map(n => (n === 38 ? { ...study(n), ...name } : study(n))) }));
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.waitForTimeout(700);
+  await page.locator('.lw-wl-rows').evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.locator('#lw-row-1\\.38').click();
+  await page.waitForTimeout(700);
+  await page.locator('.lw-wl-rows').evaluate(el => (el.scrollTop = el.scrollHeight));
+  await page.waitForTimeout(700);
+  const y = await topOf(page, '1.36');
+  const at = [500, y + 4] as const;
+  await page.mouse.click(...at);
+  await moved(page, '1.36', y);
+  await pressAtOnce(page, at);
+});
+
+for (const view of ['cards', 'compact'])
+  test(`safety: a font that arrives late moves the rows of the ${view}; a click just then opens nothing`, async ({ page }) => {
+    await page.addInitScript(v => localStorage.setItem('leniewer.worklistView.v1', JSON.stringify({ kind: v })), view);
+    await archive(page, () => [1, 2, 3, 4, 5, 6]);
+    const y = await topOf(page, '1.4');
+    const at = [500, y + 6] as const;
+    await page.mouse.move(...at);
+    // What a font does: the rows get higher, and nothing is drawn anew by the program.
+    await page.evaluate(() => {
+      const css = document.createElement('style');
+      css.textContent = '.lw-wl-rows [data-uid] { line-height: 2.4 !important; } .lw-wl-rows [data-uid] * { line-height: inherit !important; }';
+      document.head.append(css);
+    });
+    await moved(page, '1.4', y);
+    await pressAtOnce(page, at);
+  });

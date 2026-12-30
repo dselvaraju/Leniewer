@@ -199,13 +199,29 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   // or a longer description, puts another study under the pointer as surely as a new list does.
   const places = useRef('');
   const stopPlacing = useRef(() => {});
+  const sizes = useRef<ResizeObserver>();
+  const sized = useRef(new Set<Element>());
+  const scrolledTo = useRef(new Map<Element, number>());
   const place = () => {
     const scroller = rowsRef.current;
-    if (!scroller) return;
-    const scrolled = scroller.scrollTop + (scroller.parentElement?.scrollTop ?? 0);
+    const list = scroller?.parentElement;
+    if (!scroller || !list) return;
+    // At its end, a list that gets shorter or a window that gets taller makes the browser scroll back
+    // by itself: every row moves though none has another place in the list.
+    let cutBack = false;
+    for (const el of [scroller, list]) {
+      if ((scrolledTo.current.get(el) ?? 0) > el.scrollHeight - el.clientHeight + 1) cutBack = true;
+      scrolledTo.current.set(el, el.scrollTop);
+    }
+    // Any of these can change size without a new drawing: a font that arrives, the window.
+    const parts = new Set<Element>([list, ...list.children, ...scroller.children, ...scroller.querySelectorAll('[data-uid]')]);
+    for (const el of sized.current) if (!parts.has(el)) sizes.current?.unobserve(el);
+    for (const el of parts) if (!sized.current.has(el)) sizes.current?.observe(el);
+    sized.current = parts;
+    const scrolled = scroller.scrollTop + list.scrollTop;
     const tops = [...scroller.querySelectorAll('[data-uid]')].map(r => Math.round(r.getBoundingClientRect().top + scrolled));
     const now = `${order} ${tops.join(' ')}`;
-    if (now === places.current) return;
+    if (now === places.current && !cutBack) return;
     places.current = now;
     listedAt.current = Infinity;
     stopPlacing.current();
@@ -213,16 +229,20 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   };
   const placing = useRef(place);
   placing.current = place;
-  useLayoutEffect(place);
-  useEffect(() => {
-    // What moves them without a new drawing: the window, a font that arrives.
-    const watch = new ResizeObserver(() => placing.current());
-    if (rowsRef.current) watch.observe(rowsRef.current);
+  useLayoutEffect(() => {
+    const again = () => placing.current();
+    const list = rowsRef.current?.parentElement;
+    sizes.current = new ResizeObserver(again);
+    sized.current = new Set();
+    // Scroll events don't bubble; this hears both the list's and the rows'.
+    list?.addEventListener('scroll', again, { capture: true, passive: true });
     return () => {
-      watch.disconnect();
+      sizes.current?.disconnect();
+      list?.removeEventListener('scroll', again, { capture: true });
       stopPlacing.current();
     };
   }, []);
+  useLayoutEffect(place);
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -313,9 +333,10 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   calls.current = { onPress, onDouble, onMenu };
   const rowCalls = useMemo(
     () => ({
-      onPress: (s: WorklistStudy, e: React.MouseEvent) => calls.current.onPress(s, e),
-      onDouble: (s: WorklistStudy) => void calls.current.onDouble(s),
-      onMenu: (s: WorklistStudy, at: { x: number; y: number }) => void calls.current.onMenu(s, at),
+      // Rows that moved just now, and were not measured yet, are measured before a press counts.
+      onPress: (s: WorklistStudy, e: React.MouseEvent) => (placing.current(), calls.current.onPress(s, e)),
+      onDouble: (s: WorklistStudy) => void (placing.current(), calls.current.onDouble(s)),
+      onMenu: (s: WorklistStudy, at: { x: number; y: number }) => void (placing.current(), calls.current.onMenu(s, at)),
     }),
     []
   );

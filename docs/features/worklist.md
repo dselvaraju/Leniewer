@@ -40,6 +40,11 @@ It now runs from the first frame that shows the change, and a refresh that bring
 Both gates returned aa11eaf: rows that moved without a new order (a line above them going away, a longer description) and the right-click menu got past the wait,
 and the compact table left no room for descriptions near 1280 px. The wait now starts whenever a row stands elsewhere on screen or belongs to another study
 (`place` in `LeniewerWorklist.tsx`), for every way of opening, and the preview folds under 1340 px. Tests: `worklist-defects.spec.ts`.
+Both gates returned acdba31: at the end of the list the browser scrolls back by itself when the list gets shorter, the window taller or the folded bar lower,
+and a font that arrived late moved rows with no new drawing; neither started the wait. `place` now also notices a scroll position that was cut back, and watches the
+size of every row and of all that stands above them. Tests: "at the end of the list" and "a font that arrives late".
+**Open:** the list of priors moves down when the series arrive after it, so a tick can land on the neighbouring prior (it shows; as before). A 160-character description
+makes a very tall compact row near 1340 px. Changing the view changes it in other open tabs too.
 **Open:** after opening local files the worklist lists those until the page is loaded again (as before).
 
 **Open after step 1 (minor or for later steps):** an archive that cuts its answer below 200 with a QIDO `Warning` header is not noticed; names are found
