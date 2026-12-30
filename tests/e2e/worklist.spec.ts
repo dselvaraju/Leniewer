@@ -50,7 +50,7 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
 
   await expect(page).toHaveURL(new RegExp(`/reading\\?StudyInstanceUIDs=${current},${prior}`));
   await expect(page.locator('[data-viewportid]')).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.locator('[data-cy=leniewer-patient-banner]')).toContainText('1 prior');
+  await expect(page.locator('[data-cy=leniewer-prior-chip]')).toHaveAttribute('aria-label', '1 prior');
 
   await page.getByRole('button', { name: 'Worklist' }).click();
   await expect(rows.first()).toBeVisible({ timeout: 30_000 });

@@ -1,4 +1,12 @@
 import { leniewerOverlayCustomizations } from '@leniewer/extension-core/src/overlays/cornerOverlays';
+import {
+  CANNOT_SHOW_HANDLER,
+  NON_IMAGE_HANDLER,
+  NON_IMAGE_VIEWPORT,
+} from '@leniewer/extension-core/src/nonImage/sopClassHandler';
+import { HotkeysManager } from '@ohif/core';
+import { styleCrosshair } from '@leniewer/extension-core/src/overlays/planes';
+import { leniewerHotkeys } from '@leniewer/extension-core/src/toolbar/keys';
 import { id } from './id';
 import longitudinalMode, {
   extensionDependencies as longitudinalDependencies,
@@ -24,6 +32,10 @@ export const readingLayout = {
   id: `${LENIEWER_CORE}.layoutTemplateModule.leniewerLayout`,
   props: {
     ...longitudinalInstance.props,
+    viewports: [
+      { namespace: NON_IMAGE_VIEWPORT, displaySetsToDisplay: [NON_IMAGE_HANDLER, CANNOT_SHOW_HANDLER] },
+      ...longitudinalInstance.props.viewports,
+    ],
     rightPanels: [
       ...longitudinalInstance.props.rightPanels,
       `${LENIEWER_CORE}.panelModule.keyImages`,
@@ -45,12 +57,13 @@ function onModeEnter(this: any, args: withAppTypes) {
   // firstImageMs covers everything the radiologist waits for.
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
-  // Mode scope (reset on every mode enter): Leniewer corner overlays, fused-layer
-  // badge and the right-click tool menu.
+  styleCrosshair(args.servicesManager.services);
+  // Mode scope (reset on every mode enter): corner text, Leniewer's keys
+  // and the right-click tool menu.
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
     'ohif.hotkeyBindings': {
-      $push: [{ commandName: 'leniewerToggleKeyImage', label: 'Key image', keys: ['k'], isEditable: true }],
+      $push: leniewerHotkeys(def => HotkeysManager.prototype.generateHash(def)),
     },
     // Right-click opens the Leniewer tool menu (annotation menu on annotations);
     // left-click anywhere closes it.
@@ -72,6 +85,11 @@ export const modeInstance = {
   displayName: 'Reading',
   extensions: extensionDependencies,
   routes: [readingRoute],
+  // Leniewer's own handler takes ECG, PDF and video, ahead of the image handlers.
+  sopClassHandlers: [
+    NON_IMAGE_HANDLER,
+    ...longitudinalModeInstance.sopClassHandlers.filter(h => !/\.(dicom-video|dicom-pdf|DicomEcgSopClassHandler)$/.test(h)),
+  ],
   // Leniewer's protocols, best match wins: modality-specific layouts
   // (mammography, radiographs, MR) outrank current vs prior; the engine's
   // default single viewport is the fallback.

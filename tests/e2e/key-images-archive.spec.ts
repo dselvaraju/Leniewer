@@ -1,4 +1,5 @@
 import { APIRequestContext, expect, Page, test } from '@playwright/test';
+import { openCard } from './dock';
 
 const study = process.env.LENIEWER_CURRENT_STUDY;
 
@@ -26,7 +27,7 @@ async function openStudy(page: Page) {
   await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, {
     timeout: 30_000,
   });
-  await page.locator('[data-cy=keyImages-btn]').click();
+  await openCard(page, 'keyImages');
   return page.locator('[data-cy=leniewer-key-images-panel]');
 }
 
@@ -45,7 +46,7 @@ test('key images are saved to the archive as a KOS and read back on another work
   // Flag the first and the last image
   await page.keyboard.press('k');
   await page.keyboard.press('End');
-  await expect(pane).toContainText(/I:\d+ \((\d+)\/\1\)/);
+  await expect(pane).toContainText(/(\d+) \/ \1/);
   await page.keyboard.press('k');
   await expect(panel).toContainText('Key images (2)');
   await expect(status).toHaveText('Not saved to the archive yet.');

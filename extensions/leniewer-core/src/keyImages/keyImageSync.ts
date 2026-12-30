@@ -1,4 +1,6 @@
+import { frameOf, isLocal, pictureKey as imageKey, placeOf } from './frames';
 import { DicomMetadataStore } from '@ohif/core';
+import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
 import {
   buildKeyObjectSelection,
@@ -46,16 +48,11 @@ function setSynced(studyUid: string, kosUid: string, time: number, refs: KosRefe
   listeners.forEach(l => l());
 }
 
-const frameOf = (imageId: string) => Number(/\/frames\/(\d+)/.exec(imageId)?.[1] ?? 0) || undefined;
-
-/** One image: the instance, plus the frame when it is not the first (multi-frame). */
-const imageKey = (sopInstanceUid: string, frame?: number) => `${sopInstanceUid}#${frame && frame > 1 ? frame : ''}`;
-
 /** Order-independent identity of a study's key images. */
 function signature(studyUid: string) {
   return keyImageStore
     .list([studyUid])
-    .map(k => imageKey(k.sopInstanceUid, frameOf(k.imageId)))
+    .map(k => imageKey(k.sopInstanceUid, k.frame ?? frameOf(k.imageId)))
     .sort()
     .join('|');
 }
@@ -99,32 +96,32 @@ function getInstance(k: KeyImage) {
   return DicomMetadataStore.getInstance(k.studyInstanceUid, k.seriesInstanceUid, k.sopInstanceUid);
 }
 
-/** Saves the key images of each given study to the archive. Returns the studies saved. */
+/** Saves the key images of each given study to the archive. Returns the studies saved, or undefined when the reader chose not to. */
 export async function saveKeyImagesToArchive({ extensionManager }, studyUids: string[]) {
   const [dataSource] = extensionManager.getActiveDataSource();
   if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept saved objects.');
   }
+  const due = studyUids.filter(uid => keyImageSync.state(uid) === 'unsaved');
+  const tags = await tagsForSaving(due, 'key images');
+  if (!tags) return undefined;
   const saved: string[] = [];
-  for (const studyUid of studyUids) {
-    if (keyImageSync.state(studyUid) !== 'unsaved') continue;
+  for (const studyUid of due) {
     const items = keyImageStore.list([studyUid]);
     const refs: KosReference[] = [];
-    let study: any;
     for (const k of items) {
       const inst: any = getInstance(k);
       if (!inst?.SOPClassUID) continue;
-      study ??= inst;
       const multiFrame = Number(inst.NumberOfFrames ?? 1) > 1;
       refs.push({
         seriesInstanceUid: k.seriesInstanceUid,
         sopInstanceUid: k.sopInstanceUid,
         sopClassUid: inst.SOPClassUID,
-        ...(multiFrame && frameOf(k.imageId) ? { frameNumber: frameOf(k.imageId) } : {}),
+        ...(multiFrame ? { frameNumber: k.frame ?? frameOf(k.imageId) ?? 1 } : {}),
       });
     }
     if (!refs.length) continue;
-    const dataset = buildKeyObjectSelection({ ...study, StudyInstanceUID: studyUid }, refs);
+    const dataset = buildKeyObjectSelection({ ...tags.get(studyUid), StudyInstanceUID: studyUid }, refs);
     await dataSource.store.dicom(toPart10(dataset));
     setSynced(studyUid, dataset.SOPInstanceUID, kosTime(dataset), refs);
     saved.push(studyUid);
@@ -155,7 +152,19 @@ export function startKeyImageImport({ servicesManager }) {
     }
   };
 
+  /** Files of this device have other ids in every visit: flags kept from an earlier one follow their file. */
+  const follow = () => {
+    const sets = displaySetService.getActiveDisplaySets();
+    const found = new Map<KeyImage, Partial<KeyImage>>();
+    for (const k of keyImageStore.list().filter(k => isLocal(k.imageId))) {
+      const place = placeOf(sets, k.seriesInstanceUid, k.sopInstanceUid, k.frame ?? frameOf(k.imageId));
+      if (place && place.imageId !== k.imageId) found.set(k, { imageId: place.imageId, imageIndex: place.index, displaySetInstanceUID: place.ds.displaySetInstanceUID });
+    }
+    keyImageStore.relocate(found);
+  };
+
   const resolve = () => {
+    follow();
     for (const [studyUid, p] of pending) {
       const entries: KeyImage[] = [];
       let missing = false;
@@ -167,16 +176,14 @@ export function startKeyImageImport({ servicesManager }) {
           missing = true;
           break;
         }
-        const index = ds.images.findIndex(
-          (i: any) =>
-            i.SOPInstanceUID === r.sopInstanceUid && (!r.frameNumber || frameOf(i.imageId) === r.frameNumber)
-        );
-        if (index < 0) continue; // referenced image no longer in the archive
-        const img = ds.images[index];
+        const place = placeOf(displaySetService.getActiveDisplaySets(), r.seriesInstanceUid, r.sopInstanceUid, r.frameNumber);
+        if (!place) continue; // referenced image no longer in the archive
+        const { instance: img, index } = place;
         entries.push({
-          imageId: img.imageId,
+          imageId: place.imageId,
           imageIndex: index,
-          displaySetInstanceUID: ds.displaySetInstanceUID,
+          ...(place.frame ? { frame: place.frame } : {}),
+          displaySetInstanceUID: place.ds.displaySetInstanceUID,
           studyInstanceUid: studyUid,
           seriesInstanceUid: r.seriesInstanceUid,
           sopInstanceUid: r.sopInstanceUid,

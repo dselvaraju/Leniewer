@@ -8,7 +8,7 @@ on:
 jobs:
   build-and-perf:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # Playwright uses the runner's Chrome; its own browser download is not needed.
       CHROME_PATH: /usr/bin/google-chrome
@@ -35,13 +35,15 @@ jobs:
         run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
       - name: Product rule, no OHIF UI in Leniewer code
         run: pnpm check:no-ohif
+      - name: Unit tests
+        run: pnpm test:unit
       - name: Production build
         run: |
           pnpm build
           cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-pr"
       # Perf is judged against main built on the same runner: hosted runners vary
       # too much for an absolute budget. Main's app sources are swapped in, built
-      # with the same OHIF pin and installed dependencies, then restored.
+      # with the same OHIF pin and main's own dependencies, then restored.
       - name: Build main for performance comparison
         if: github.event_name == 'pull_request'
         run: |
@@ -51,11 +53,13 @@ jobs:
             rm -rf "$d" && cp -a "$RUNNER_TEMP/base-src/$d" "$d"
           done
           node scripts/link-ohif.mjs
+          pnpm -C ohif install --no-frozen-lockfile
           pnpm build
           cp -r ohif/platform/app/dist "$RUNNER_TEMP/dist-main"
           git checkout HEAD -- extensions modes config
           git clean -fdq extensions modes config
           node scripts/link-ohif.mjs
+          pnpm -C ohif install --no-frozen-lockfile
           echo "PERF_BASELINE_URL=http://localhost:3001" >> "$GITHUB_ENV"
       - name: Record-only performance on main
         if: github.event_name != 'pull_request'
@@ -67,20 +71,36 @@ jobs:
           scripts/load-dicom.sh fixtures-out
           echo "LENIEWER_CURRENT_STUDY=$(grep current= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           echo "LENIEWER_PRIOR_STUDY=$(grep prior= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_OTHER_PATIENT_STUDY=$(grep mismatch= fixtures.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          # Small pairs of studies for the patient matching rule
+          python3 tests/fixtures/generate_ct.py fixtures-match --match-pairs | tee fixtures-match.txt
+          scripts/load-dicom.sh fixtures-match
+          echo "LENIEWER_MATCH_STUDIES=$(grep match= fixtures-match.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # A separate PET/CT patient for the fusion, MPR and MIP flows
           python3 tests/fixtures/generate_ct.py fixtures-pet --slices 80 --patient-id LENIEWER-SYN-PET | tee fixtures-pet.txt
           scripts/load-dicom.sh fixtures-pet
           echo "LENIEWER_PETCT_STUDY=$(grep current= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_PETCT_PRIOR_STUDY=$(grep prior= fixtures-pet.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # Small CT full of identifying attributes, for the de-identification check
           python3 tests/fixtures/generate_identifiable.py fixtures-ident | tee fixtures-ident.txt
           scripts/load-dicom.sh fixtures-ident
           echo "LENIEWER_IDENT_STUDY=$(grep ident= fixtures-ident.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          # A small CT with a segmentation and contours
+          python3 tests/fixtures/generate_seg.py fixtures-seg | tee fixtures-seg.txt
+          scripts/load-dicom.sh fixtures-seg
+          echo "LENIEWER_SEG_STUDY=$(grep seg= fixtures-seg.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # Mammography, chest X-ray and MR studies for the hanging protocols
           python3 tests/fixtures/generate_hanging.py fixtures-hp | tee fixtures-hp.txt
           scripts/load-dicom.sh fixtures-hp
-          for k in mg mg_prior cr cr_prior mr; do
+          for k in mg mg_prior cr cr_prior cr_other mr; do
             echo "LENIEWER_$(echo $k | tr a-z A-Z)_STUDY=$(grep "^$k=" fixtures-hp.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           done
+          # ECG, PDF, video and unsupported objects (video clips need ffmpeg)
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 tests/fixtures/generate_nonimage.py fixtures-nonimage | tee fixtures-nonimage.txt
+          scripts/load-dicom.sh fixtures-nonimage
+          echo "LENIEWER_NONIMAGE_STUDY=$(grep "^nonimage=" fixtures-nonimage.txt | cut -d= -f2)" >> "$GITHUB_ENV"
+          echo "LENIEWER_NONIMAGE_OTHER_STUDY=$(grep "^nonimage_other=" fixtures-nonimage.txt | cut -d= -f2)" >> "$GITHUB_ENV"
       # Measure the shipped bundle, not a dev server that compiles on first request.
       - name: Serve production builds
         run: |
@@ -102,6 +122,7 @@ jobs:
             "http://localhost:3000/pacs/dicom-web/studies/$LENIEWER_CURRENT_STUDY/series/$SERIES/instances/$INSTANCE/frames/1" > /dev/null
           echo "warm-up done"
       - name: Performance smoke test
+        id: perf
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
           # On PRs: fail if >20 % slower than main on this runner (PERF_BASELINE_URL).
@@ -112,7 +133,14 @@ jobs:
           PERF_MAX_FULL_REGRESSION: '0.25'
           PERF_MIN_FULL_REGRESSION_MS: '1500'
         run: pnpm test:perf
+      - name: Where the time went, when the speed test failed
+        if: failure() && steps.perf.outcome == 'failure'
+        env:
+          PERF_PROFILE: '1'
+        run: npx playwright test --config tests/perf/playwright.config.ts tests/perf/profile.spec.ts
+      # Also after a slow run: the flows say something else.
       - name: End-to-end flows
+        if: success() || steps.perf.outcome == 'failure'
         run: pnpm test:e2e
       - if: failure()
         run: tail -100 serve.log

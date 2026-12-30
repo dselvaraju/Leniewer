@@ -42,9 +42,28 @@ const median = (xs: number[]) => {
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 };
 
+/** What happened up to the first image, in ms from opening the study: long tasks, and requests by kind. */
+function steps(): string {
+  const { modeEnteredAt, firstImageMs } = (window as any).__LENIEWER_PERF__;
+  const at = (t: number) => Math.round(t - modeEnteredAt);
+  const until = modeEnteredAt + firstImageMs + 50;
+  const kinds = new Map<string, string[]>();
+  for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+    if (e.responseEnd < modeEnteredAt - 100 || e.startTime > until) continue;
+    const kind = ['/metadata', '/frames', '/studies', '.woff2', '.js', '.css'].find(k => e.name.includes(k)) ?? 'other';
+    kinds.set(kind, [...(kinds.get(kind) ?? []), `${at(e.startTime)}-${at(e.responseEnd)}`]);
+  }
+  const long = ((window as any).__LONG__ ?? []).filter(([start]: number[]) => start > modeEnteredAt - 100 && start < until);
+  return `first ${firstImageMs}; ${[...kinds].map(([k, v]) => `${k} ${v.slice(0, 8).join(' ')}`).join('; ')}; long tasks ${long.map(([s, d]: number[]) => `${at(s)}+${d}`).join(' ')}`;
+}
+
 async function coldLoad(browser, baseURL: string | undefined): Promise<Sample> {
   const context = await browser.newContext({ baseURL, viewport: { width: 1920, height: 1080 } });
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    const long: number[][] = ((window as any).__LONG__ = []);
+    new PerformanceObserver(l => l.getEntries().forEach(e => long.push([e.startTime, Math.round(e.duration)]))).observe({ type: 'longtask', buffered: true });
+  });
   try {
     await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
     // Current vs prior hanging protocol: two viewports side by side
@@ -60,6 +79,7 @@ async function coldLoad(browser, baseURL: string | undefined): Promise<Sample> {
       );
     }
     const p: Perf = await page.evaluate(() => (window as any).__LENIEWER_PERF__);
+    console.log(`${baseURL ?? 'this build'}: ${await page.evaluate(steps)}`);
     return {
       firstImageMs: p.firstImageMs ?? Infinity,
       lastImageLoadedMs: p.lastImageLoadedMs ?? Infinity,

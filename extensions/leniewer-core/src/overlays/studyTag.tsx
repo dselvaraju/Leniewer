@@ -1,40 +1,31 @@
 import React from 'react';
+import { Icon } from '../ui';
+import { RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
+import { useStudyMatch } from './useStudyRelation';
+
+/** Said by shape as well as by colour. */
+export const RELATION_ICON: Record<StudyRelation, string> = {
+  current: 'current',
+  prior: 'prior',
+  newer: 'newer',
+  'same-day': 'same-day',
+  undated: 'undated',
+  unconfirmed: 'warning',
+  different: 'warning',
+  unknown: 'undated',
+};
 
 /**
- * Top-right viewport tag that says which study the viewport shows: Current in
- * Iris, Prior in the prior colour. Shown only when more than one study is open,
- * so a comparison can never be read the wrong way round.
+ * Says which study a pane shows. Shown as soon as anything but the study being
+ * read is open, so a comparison can never be read the wrong way round.
  */
-/**
- * Right-breast mammograms hang chest wall on the right of the pane, so the
- * top-right corner is over tissue: there the tag moves to the top-left, over air.
- */
-const isRightBreast = (ri: any) =>
-  ri?.Modality === 'MG' && String(ri?.ImageLaterality ?? ri?.Laterality ?? '').toUpperCase() === 'R';
-
-function tag({ referenceInstance, servicesManager }) {
-  const studyUid = referenceInstance?.StudyInstanceUID;
-  if (!studyUid) return null;
-  const { displaySetService } = servicesManager.services;
-  const studies = new Set(displaySetService.getActiveDisplaySets().map(ds => ds.StudyInstanceUID));
-  if (studies.size < 2) return null;
-  const current = new URLSearchParams(window.location.search).get('StudyInstanceUIDs')?.split(',')[0];
-  const isPrior = !!current && studyUid !== current;
+export function StudyTag({ instance, servicesManager }: { instance: any; servicesManager: any }) {
+  const relation = useStudyMatch(servicesManager, instance)?.relation;
+  if (!relation) return null;
   return (
-    <span className="lw-vp-tag" data-prior={isPrior} data-cy="lw-viewport-study-tag">
-      {isPrior ? 'Prior' : 'Current'}
+    <span className="lw-vp-tag" data-relation={relation} data-cy="lw-viewport-study-tag">
+      <Icon name={RELATION_ICON[relation]} size={13} />
+      {RELATION_LABEL[relation]}
     </span>
   );
 }
-
-export const studyTagItem = {
-  id: 'LeniewerStudyTag',
-  title: 'Current or prior study',
-  contentF: props => (isRightBreast(props.referenceInstance) ? null : tag(props)),
-};
-
-export const studyTagLeftItem = {
-  id: 'LeniewerStudyTagLeft',
-  title: 'Current or prior study',
-  contentF: props => (isRightBreast(props.referenceInstance) ? tag(props) : null),
-};

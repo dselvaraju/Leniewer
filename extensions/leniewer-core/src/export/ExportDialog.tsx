@@ -1,8 +1,10 @@
-import React, { useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { Button, Dialog, Select, Switch } from '../ui';
+import { seriesNotLoaded } from '../errors/studyLoad';
+import { pictureState } from '../nonImage/imageState';
 import { exportViewportImage } from './imageExport';
-import { burnedInWarnings, canExportDicom, downloadBlob, exportDicomZip, instancesInScope } from './dicomExport';
+import { burnedInWarnings, canExportDicom, downloadBlob, exportDicomZip, instancesInScope, mixesPeople, TWO_PEOPLE_EXPORT } from './dicomExport';
 
 /**
  * Export window: the image on screen (PNG/JPEG), or the original DICOM files
@@ -47,6 +49,13 @@ function activeContext(servicesManager) {
 
 function ExportWindow({ servicesManager, extensionManager, close }) {
   const { viewport, ds } = activeContext(servicesManager);
+  // Images keep arriving, or failing, while this window is open.
+  const [, look] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const timer = window.setInterval(look, 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  const picture = pictureState(viewport);
   const notify = (message: string, type = 'error') =>
     servicesManager.services.uiNotificationService?.show({ title: 'Export', message, type, duration: 4000 });
 
@@ -67,6 +76,8 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
     : undefined;
   const count = target ? instancesInScope(target).length : 0;
   const warnings = target ? burnedInWarnings(target) : [];
+  const { failed: seriesFailed, loading: seriesLoading } = scope === 'study' && studyUid ? seriesNotLoaded(studyUid) : { failed: 0, loading: 0 };
+  const mixed = !!target && mixesPeople(target, deidentify);
   const dicomAllowed = canExportDicom(extensionManager);
 
   const exportImage = async () => {
@@ -140,9 +151,14 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
         <Row label="Patient and study label" hint="Off by default: exported images tend to travel.">
           <Switch checked={studyLabel} onCheckedChange={setStudyLabel} aria-label="Patient and study label" data-cy="lw-export-label" />
         </Row>
+        {picture.warnings.length > 0 && (
+          <p className="lw-set-hint" role="alert" style={{ color: 'var(--lw-warning)' }} data-cy="lw-export-incomplete">
+            {picture.warnings.join(' ')} This warning is written on the exported picture.
+          </p>
+        )}
         <div className="lw-dialog-foot">
-          <span />
-          <Button variant="primary" onClick={exportImage} disabled={!viewport || !!progress} data-cy="lw-export-image">
+          <span className="lw-set-hint" data-cy="lw-export-refused">{picture.refuse}</span>
+          <Button variant="primary" onClick={exportImage} disabled={!!picture.refuse || !!progress} data-cy="lw-export-image">
             Export image
           </Button>
         </div>
@@ -189,7 +205,15 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
             )}
             <div className="lw-dialog-foot">
               <span className="lw-set-hint" data-cy="lw-export-progress">
-                {progress ? `Exporting ${progress.done} of ${progress.total}…` : ''}
+                {progress
+                  ? `Exporting ${progress.done} of ${progress.total}…`
+                  : seriesFailed
+                    ? `${seriesFailed} series of this study could not be loaded, so the whole study cannot be exported. Retry it first.`
+                    : seriesLoading
+                      ? 'This study is still loading. The whole study can be exported when every series is here.'
+                      : mixed
+                        ? `${TWO_PEOPLE_EXPORT}.`
+                        : ''}
               </span>
               <div className="lw-row-gap">
                 {progress && (
@@ -197,7 +221,7 @@ function ExportWindow({ servicesManager, extensionManager, close }) {
                     Cancel
                   </Button>
                 )}
-                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress} data-cy="lw-export-dicom">
+                <Button variant="primary" onClick={exportDicom} disabled={!count || !!progress || seriesFailed + seriesLoading > 0 || mixed} data-cy="lw-export-dicom">
                   Export DICOM
                 </Button>
               </div>

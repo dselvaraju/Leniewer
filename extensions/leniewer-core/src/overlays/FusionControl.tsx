@@ -1,25 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { useSystem } from '@ohif/core';
 import { Enums as csEnums, eventTarget } from '@cornerstonejs/core';
+import { overlayColours, overlayWindow, setOverlayColours, setOverlayTop } from './petColours';
+import { hasSuv, isUptake, uptakeText } from './windowText';
 import { Menu, MenuContent, MenuLabel, MenuCheckItem, MenuSeparator, MenuTrigger, Tip } from '../ui';
 
 /**
- * Fusion control (Darkroom): on a fused view (for example PET over CT) a corner
+ * Fusion control: on a fused view (for example PET over CT) a corner
  * chip shows the overlay's modality and blend, "PT 50%". It opens a small
  * menu with an opacity slider and the overlay colour map. Replaces the
  * engine's colour-bar and opacity corner menus.
- *
- * Registered as the toolbar component `leniewer.fusionControl`.
+ * It stands in the corner text, under the relation tag (CornerText).
  */
 
 const COLORMAPS = [
+  { name: 'hot_iron', label: 'Blue to white' },
   { name: 'hsv', label: 'Rainbow' },
-  { name: 'hot_iron', label: 'Hot iron' },
   { name: 'Black-Body Radiation', label: 'Black body' },
   { name: 'Grayscale', label: 'Grayscale' },
 ];
 
-type Layer = { volumeId: string; modality: string; base: string };
+type Layer = { volumeId: string; modality: string; base: string; uptake: boolean; suv: boolean };
 
 function findLayer(servicesManager, viewportId: string): Layer | null {
   const { viewportGridService, displaySetService, cornerstoneViewportService } = servicesManager.services;
@@ -31,18 +32,7 @@ function findLayer(servicesManager, viewportId: string): Layer | null {
   const vp = cornerstoneViewportService.getCornerstoneViewport(viewportId);
   const actor = vp?.getActors?.().find(a => String(a.referencedId ?? a.uid).includes(fg.displaySetInstanceUID));
   if (!actor) return null;
-  return { volumeId: actor.referencedId ?? actor.uid, modality: fg.Modality, base: sets[0]?.Modality ?? '' };
-}
-
-function readProps(vp, volumeId: string): { opacity: number; colormap: string | undefined } {
-  try {
-    const props = vp.getProperties(volumeId) ?? {};
-    const op = props.colormap?.opacity;
-    const opacity = typeof op === 'number' ? op : Array.isArray(op) ? (op[op.length - 1]?.opacity ?? 1) : 1;
-    return { opacity, colormap: props.colormap?.name };
-  } catch {
-    return { opacity: 1, colormap: undefined };
-  }
+  return { volumeId: actor.referencedId ?? actor.uid, modality: fg.Modality, base: sets[0]?.Modality ?? '', uptake: isUptake(fg), suv: hasSuv(fg) };
 }
 
 export default function FusionControl({ viewportId }: { viewportId: string }) {
@@ -50,6 +40,7 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
   const [layer, setLayer] = useState<Layer | null>(null);
   const [opacity, setOpacity] = useState(1);
   const [colormap, setColormap] = useState<string | undefined>();
+  const [, redraw] = useState(0);
 
   useEffect(() => {
     const { cornerstoneViewportService, viewportGridService, displaySetService } = servicesManager.services;
@@ -58,9 +49,9 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
       setLayer(l);
       const vp = cornerstoneViewportService.getCornerstoneViewport(viewportId);
       if (l && vp) {
-        const p = readProps(vp, l.volumeId);
-        setOpacity(p.opacity);
-        setColormap(p.colormap);
+        const colours = overlayColours(vp, l.volumeId);
+        setOpacity(colours.opacity);
+        setColormap(colours.name);
       }
     };
     const subs = [
@@ -80,15 +71,21 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
 
   if (!layer) return null;
 
-  const apply = (next: { opacity?: number; colormap?: string }) => {
+  const apply = (next: { opacity?: number; name?: string }) => {
     const vp = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
     if (!vp) return;
-    const name = next.colormap ?? colormap ?? 'hsv';
-    const op = next.opacity ?? opacity;
-    vp.setProperties({ colormap: { name, opacity: op } }, layer.volumeId);
-    vp.render();
-    setOpacity(op);
-    setColormap(name);
+    setOverlayColours(vp, layer.volumeId, next);
+    const colours = overlayColours(vp, layer.volumeId);
+    setOpacity(colours.opacity);
+    setColormap(colours.name);
+  };
+
+  const viewport = servicesManager.services.cornerstoneViewportService.getCornerstoneViewport(viewportId);
+  const { now, opened } = layer.uptake && viewport ? overlayWindow(viewport, layer.volumeId) : { now: undefined, opened: undefined };
+  const step = opened ? (opened.upper - opened.lower) / 10 : 0;
+  const moveTop = (upper: number) => {
+    setOverlayTop(viewport, layer.volumeId, upper);
+    redraw(n => n + 1);
   };
 
   const pct = Math.round(opacity * 100);
@@ -118,10 +115,30 @@ export default function FusionControl({ viewportId }: { viewportId: string }) {
           />
           <span>{layer.modality}</span>
         </div>
+        {now && opened && step > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>{layer.modality} window</MenuLabel>
+            <div className="lw-fusion-slider" onKeyDown={e => e.stopPropagation()}>
+              <input
+                type="range"
+                min={opened.lower + step}
+                max={opened.lower + 40 * step}
+                step={step}
+                value={now.upper}
+                onChange={e => moveTop(Number(e.target.value))}
+                aria-label={`Top of the ${layer.modality} window`}
+                aria-valuetext={uptakeText(now, layer.suv)}
+                data-cy="lw-fusion-top"
+              />
+              <span className="lw-mono">{uptakeText(now, layer.suv)}</span>
+            </div>
+          </>
+        )}
         <MenuSeparator />
         <MenuLabel>Colour map</MenuLabel>
         {COLORMAPS.map(c => (
-          <MenuCheckItem key={c.name} checked={colormap === c.name} onSelect={() => apply({ colormap: c.name })}>
+          <MenuCheckItem key={c.name} checked={colormap === c.name} onSelect={() => apply({ name: c.name })}>
             {c.label}
           </MenuCheckItem>
         ))}

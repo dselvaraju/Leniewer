@@ -5,7 +5,7 @@ import * as RadixDialog from '@radix-ui/react-dialog';
 import { Icon } from './icons';
 
 /**
- * Leniewer's own interface components (Darkroom). Headless Radix primitives
+ * Leniewer's own interface components. Headless Radix primitives
  * for behaviour and accessibility, our own styles (lw-* classes in
  * componentCss.ts) for every pixel. Leniewer code uses these, never the
  * engine's component library.
@@ -56,7 +56,7 @@ export function Tip({
 }) {
   return (
     <RadixTooltip.Provider delayDuration={400} skipDelayDuration={200}>
-      <RadixTooltip.Root>
+      <RadixTooltip.Root open={content ? undefined : false}>
         <RadixTooltip.Trigger asChild>{children}</RadixTooltip.Trigger>
         <RadixTooltip.Portal>
           <RadixTooltip.Content side={side} sideOffset={6} className="lw-tooltip" data-cy="lw-tooltip">
@@ -74,11 +74,12 @@ export const MenuTrigger = RadixMenu.Trigger;
 export function MenuContent({
   children,
   align = 'start',
+  side,
   ...rest
 }: React.ComponentProps<typeof RadixMenu.Content>) {
   return (
     <RadixMenu.Portal>
-      <RadixMenu.Content align={align} sideOffset={6} className="lw-menu" {...rest}>
+      <RadixMenu.Content align={align} side={side} sideOffset={6} className="lw-menu" {...rest}>
         {children}
       </RadixMenu.Content>
     </RadixMenu.Portal>
@@ -152,7 +153,7 @@ export function Dialog({
         <RadixDialog.Overlay className="lw-dialog-overlay" />
         <RadixDialog.Content
           className={['lw-dialog', className].filter(Boolean).join(' ')}
-          style={{ width: `min(${width}px, calc(100vw - 32px))` }}
+          style={{ width: `min(${width}px, calc(100vw - var(--lw-column, 0px) - 32px))` }}
           {...rest}
         >
           <div className="lw-dialog-head">

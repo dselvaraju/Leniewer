@@ -1,4 +1,8 @@
+import { toggleCard, toggleFocus, toggleStrip } from '../layout/screen';
 import { Enums } from '@cornerstonejs/core';
+import { fusionPartner } from './fusion';
+import { volumeRefusal } from './volumeTools';
+import { prefs } from '../settings/prefs';
 import { viewportMenuStore, whenRightClickReleased } from '../contextMenu/viewportMenuStore';
 
 /**
@@ -44,6 +48,12 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
 
     leniewerCloseViewportMenu: () => viewportMenuStore.close(),
 
+    leniewerToggleStrip: () => toggleStrip(),
+    leniewerToggleCard: () => toggleCard(),
+    leniewerToggleFocus: () => toggleFocus(),
+
+    leniewerToggleCornerText: () => prefs.set({ cornerText: !prefs.get().cornerText }),
+
     /** Toggle MIP with a thick slab on the active volume (MPR) view. */
     leniewerToggleMip: ({ slabThickness = 20 } = {}) => {
       const { viewport } = activeViewport();
@@ -81,17 +91,18 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
       }
 
       const base = inView[0];
-      const forUid = base?.instances?.[0]?.FrameOfReferenceUID ?? base?.FrameOfReferenceUID;
-      const pet = displaySetService
-        .getActiveDisplaySets()
-        .find(
-          ds =>
-            ds.Modality === 'PT' &&
-            ds.displaySetInstanceUID !== base?.displaySetInstanceUID &&
-            (ds.instances?.[0]?.FrameOfReferenceUID ?? ds.FrameOfReferenceUID) === forUid
-        );
+      const { pet, refused } = fusionPartner(displaySetService, base);
+      if (refused) {
+        notify('Fusion', refused, 'warning');
+        return;
+      }
       if (!base || !pet) {
         notify('Fusion', 'No PET series on the same frame of reference as this view.');
+        return;
+      }
+      const reason = volumeRefusal(servicesManager, viewportId);
+      if (reason) {
+        notify('Fusion', reason, 'warning');
         return;
       }
       commandsManager.runCommand('addDisplaySetAsLayer', {

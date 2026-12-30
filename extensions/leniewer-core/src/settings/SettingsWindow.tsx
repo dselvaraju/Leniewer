@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSystem, hotkeys as hotkeysModule } from '@ohif/core';
-import { Button, Select, Switch, THEME_LABELS, THEME_NAMES, ThemeName, getLeniewerTheme, setLeniewerTheme } from '../ui';
+import { Button, Select, Switch, THEME_LABELS, THEME_NAMES, ThemeName, getLeniewerTheme, setLeniewerTheme, themeFrom } from '../ui';
 import { ShortcutField } from './ShortcutField';
 import i18n from '@ohif/i18n';
 import pkg from '../../package.json';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { prefs, LeniewerPrefs, DateRangePref } from './prefs';
+import { sharedKeys } from '../toolbar/keys';
+import { noteCornerKey } from '../toolbar/labels';
+import { getPerfSnapshot } from '../perf/perfTelemetry';
 
 export type SettingsTab = 'general' | 'viewing' | 'shortcuts' | 'about';
 
@@ -17,9 +20,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
 ];
 
 /** Inherited segmentation shortcuts that Leniewer does not expose yet. */
-const HIDDEN_COMMANDS = new Set([
-  'nextStage',
-  'previousStage',
+const NOT_OFFERED = new Set([
   'acceptPreview',
   'interpolateScrollForMarkerLabelmap',
   'increaseBrushSize',
@@ -27,6 +28,9 @@ const HIDDEN_COMMANDS = new Set([
   'addNewSegment',
 ]);
 const HIDDEN_LABELS = new Set(['Brush', 'Eraser']);
+const offered = (d: any) => !NOT_OFFERED.has(d.commandName) && !HIDDEN_LABELS.has(d.label);
+/** Offered with other tools, but not in this list; still named when another shortcut takes its key. */
+const NOT_LISTED: Record<string, string> = { nextStage: 'Next arrangement', previousStage: 'Previous arrangement' };
 
 const RANGES: { id: DateRangePref | 'site'; label: string }[] = [
   { id: 'site', label: 'Site default' },
@@ -58,6 +62,23 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+/** How the study that is open came in. */
+function LoadTimes() {
+  const [perf, setPerf] = useState(getPerfSnapshot());
+  useEffect(() => {
+    const id = window.setInterval(() => setPerf(getPerfSnapshot()), 500);
+    return () => window.clearInterval(id);
+  }, []);
+  if (perf.modeEnteredAt === null) return null;
+  return (
+    <Row label="Study that is open">
+      <span className="lw-set-hint" data-cy="settings-load-times">
+        {perf.imagesLoaded} images loaded{perf.firstImageMs !== null && `. First image after ${perf.firstImageMs} ms`}
+      </span>
+    </Row>
+  );
+}
+
 /**
  * Leniewer Settings: one window for workstation preferences, shortcuts and
  * product information. Replaces the inherited preferences and about dialogs.
@@ -78,8 +99,13 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   const sortedHotkeys = useMemo(
     () =>
       Object.entries(hotkeys)
-        .filter(([, d]: [string, any]) => !HIDDEN_COMMANDS.has(d.commandName) && !HIDDEN_LABELS.has(d.label))
+        .filter(([, d]: [string, any]) => offered(d) && !NOT_LISTED[d.commandName])
         .sort(([, a], [, b]) => String(a.label).localeCompare(String(b.label))),
+    [hotkeys]
+  );
+
+  const shared = useMemo(
+    () => sharedKeys(Object.fromEntries(Object.entries(hotkeys).filter(([, d]) => offered(d)).map(([id, d]: [string, any]) => [id, { ...d, label: NOT_LISTED[d.commandName] ?? d.label }]))),
     [hotkeys]
   );
 
@@ -96,6 +122,9 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
     prefs.replace(draft);
     if (room !== getLeniewerTheme()) setLeniewerTheme(room);
     hotkeysManager.setHotkeys(hotkeys);
+    // The engine lets go of a changed key without asking who else has it, so all are taken up again.
+    Object.values(hotkeysManager.hotkeyDefinitions).forEach((d: any) => hotkeysManager._bindHotkeys(d.commandName, d.commandOptions, d.context, d.keys));
+    noteCornerKey(hotkeysManager);
     hotkeysModule.stopRecord?.();
     hotkeysModule.unpause?.();
     if (language !== i18n.currentLanguage().value) {
@@ -113,7 +142,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
   // Reset only the draft; nothing changes until Save.
   const reset = () => {
     setDraft(prefs.defaults());
-    setRoom(((window as any).config?.leniewer?.theme as ThemeName) ?? 'reading');
+    setRoom(themeFrom((window as any).config?.leniewer?.theme) ?? 'tide');
     const defaults = {};
     (hotkeysManager.hotkeyDefaults ?? []).forEach(def => {
       defaults[hotkeysManager.generateHash(def)] = def;
@@ -143,13 +172,13 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
         <div className="lw-settings-body">
           {tab === 'general' && (
             <>
-              <Section title="Room light">
-                <Row label="Interface brightness" hint="Images always stay on black. Remembered on this workstation.">
+              <Section title="Look">
+                <Row label="Interface look" hint="Tide is dark, for reading. Studio is light, for bright offices. Images always stay on black.">
                   <Select
                     value={room}
                     onValueChange={v => setRoom(v as ThemeName)}
                     options={THEME_NAMES.map(n => ({ value: n, label: THEME_LABELS[n].label }))}
-                    aria-label="Room light"
+                    aria-label="Look"
                     data-cy="settings-room-light"
                   />
                 </Row>
@@ -188,12 +217,12 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                   aria-label="Corner text on images"
                 />
               </Row>
-              <Row label="Tool names in the ribbon" hint="Turn off for an icon-only ribbon on small screens.">
+              <Row label="Tool names under the icons" hint="Turn off for smaller buttons. The names then show when you point at them.">
                 <Switch
                   data-cy="settings-ribbon-labels"
                   checked={draft.ribbonLabels}
                   onCheckedChange={v => setDraft(d => ({ ...d, ribbonLabels: !!v }))}
-                  aria-label="Tool names in the ribbon"
+                  aria-label="Tool names under the icons"
                 />
               </Row>
             </Section>
@@ -211,6 +240,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                     label={def.label}
                     value={def.keys}
                     hotkeys={hotkeysModule}
+                    sharedWith={shared[id]}
                     onChange={keys => setHotkeys(h => ({ ...h, [id]: { ...h[id], keys } }))}
                   />
                 ))}
@@ -229,8 +259,9 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
               </div>
               <Section title="This workstation">
                 <Row label="Image archive">
-                  <span className="lw-set-hint">{dataSource?.friendlyName ?? 'Not connected'}</span>
+                  <span className="lw-set-hint">{dataSource?.friendlyName ?? extensionManager.activeDataSourceName ?? 'Not connected'}</span>
                 </Row>
+                <LoadTimes />
                 <Row label="Browser">
                   <span className="lw-set-hint lw-truncate" style={{ display: 'block', maxWidth: 300 }} title={navigator.userAgent}>
                     {navigator.userAgent}

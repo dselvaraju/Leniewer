@@ -31,6 +31,7 @@ export interface KosStudy {
   StudyInstanceUID: string;
   PatientName?: unknown;
   PatientID?: string;
+  IssuerOfPatientID?: string;
   PatientBirthDate?: string;
   PatientSex?: string;
   StudyDate?: string;
@@ -78,6 +79,7 @@ export function buildKeyObjectSelection(
     // Patient and study: same as the images, so the archive files it in the same study.
     PatientName: study.PatientName ?? '',
     PatientID: study.PatientID ?? '',
+    ...(study.IssuerOfPatientID ? { IssuerOfPatientID: study.IssuerOfPatientID } : {}),
     PatientBirthDate: study.PatientBirthDate ?? '',
     PatientSex: study.PatientSex ?? '',
     StudyInstanceUID: study.StudyInstanceUID,

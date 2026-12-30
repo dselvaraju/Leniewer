@@ -6,7 +6,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '..',
-  testMatch: ['perf/**/*.spec.ts', 'e2e/**/*.spec.ts'],
+  testMatch: ['perf/**/*.spec.ts', 'e2e/**/*.spec.ts', 'unit/**/*.spec.ts'],
   timeout: 120_000,
   retries: 0,
   // Timings are only meaningful when nothing else loads images at the same time.

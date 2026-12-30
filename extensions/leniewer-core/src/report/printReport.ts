@@ -1,6 +1,7 @@
 import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { collectFindings, collectKeyImages } from './collect';
+import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
 
@@ -13,19 +14,21 @@ const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const date = (d?: string) => (d && /^\d{8}$/.test(d) ? `${d.slice(6, 8)}-${MONTHS[+d.slice(4, 6) - 1]}-${d.slice(0, 4)}` : '');
-const name = (pn: any) => {
-  const raw = typeof pn === 'string' ? pn : (pn?.Alphabetic ?? pn?.[0]?.Alphabetic ?? '');
-  const [family, given] = String(raw).split('^');
-  return [family, given].filter(Boolean).join(', ');
-};
+const name = (pn: unknown) => displayName(pn) || NO_NAME;
 const paragraphs = (t: string) =>
   t.trim() ? t.trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p class="none">None recorded.</p>';
+
+const IMAGE_WAIT_MS = 10_000;
 
 async function thumbnail(imageId: string): Promise<string | undefined> {
   try {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 256;
-    await utilities.loadImageToCanvas({ canvas, imageId, thumbnail: true });
+    // An image that never comes must not keep the report from printing.
+    await Promise.race([
+      utilities.loadImageToCanvas({ canvas, imageId, thumbnail: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no answer')), IMAGE_WAIT_MS)),
+    ]);
     return canvas.toDataURL('image/png');
   } catch {
     return undefined;
@@ -34,7 +37,11 @@ async function thumbnail(imageId: string): Promise<string | undefined> {
 
 export async function buildReportHtml({ servicesManager }, studyUid: string, regulatoryLabel: string) {
   const study: any = DicomMetadataStore.getStudy(studyUid) ?? {};
-  const inst: any = study.series?.[0]?.instances?.[0] ?? {};
+  const inst: any = firstInstances(study)[0] ?? {};
+  const people = peopleOf(study);
+  const patient = people[0] ?? {};
+  const [printedAs, ...others] = savingCheck(study, date).versions;
+  const referrer = displayName(inst.ReferringPhysicianName);
   const report = reportStore.get(studyUid);
   const status = reportStore.status(studyUid);
   const measurements = collectFindings(servicesManager.services.measurementService, studyUid);
@@ -43,7 +50,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const statusText =
     status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
 
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(inst.PatientName))}</title>
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(patient.name))}</title>
 <style>
   @page { margin: 16mm; }
   body { font: 11pt/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0; }
@@ -63,15 +70,17 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
 <header>
   <span class="status" data-cy="report-status">${esc(statusText)}</span>
   <h1>${esc(inst.StudyDescription || study.StudyDescription || 'Imaging report')}</h1>
+  ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
+  ${others.length ? `<p data-cy="report-details-differ"><strong>Patient details differ between series. Printed as: ${esc(printedAs)}. Other series say: ${esc(others.join('; '))}.</strong></p>` : ''}
   <dl>
-    <dt>Patient</dt><dd>${esc(name(inst.PatientName))}</dd>
-    <dt>MRN</dt><dd>${esc(inst.PatientID)}</dd>
-    <dt>Birth date</dt><dd>${esc(date(inst.PatientBirthDate))}</dd>
-    <dt>Sex</dt><dd>${esc(inst.PatientSex)}</dd>
+    <dt>Patient</dt><dd>${esc(name(patient.name))}</dd>
+    <dt>MRN</dt><dd>${esc(patient.mrn)}</dd>
+    <dt>Birth date</dt><dd>${esc(date(patient.birthDate))}</dd>
+    <dt>Sex</dt><dd>${esc(patient.sex)}</dd>
     <dt>Study date</dt><dd>${esc(date(inst.StudyDate))}</dd>
     <dt>Accession</dt><dd>${esc(inst.AccessionNumber)}</dd>
     <dt>Institution</dt><dd>${esc(inst.InstitutionName)}</dd>
-    <dt>Referring</dt><dd>${esc(name(inst.ReferringPhysicianName))}</dd>
+    ${referrer ? `<dt>Referring</dt><dd>${esc(referrer)}</dd>` : ''}
   </dl>
 </header>
 <h2>Findings</h2>${paragraphs(report.findings)}
@@ -80,7 +89,7 @@ ${measurements.length ? `<h2>Measurements</h2><ul>${measurements.map(m => `<li>$
 ${
   keyImages.length
     ? `<h2>Key images</h2><div class="images">${keyImages
-        .map((k, i) => `<figure>${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : ''}<figcaption>${esc(k.where)}</figcaption></figure>`)
+        .map((k, i) => `<figure>${thumbs[i] ? `<img src="${thumbs[i]}" alt="">` : '<p class="none">This image could not be loaded and is not printed.</p>'}<figcaption>${esc(k.where)}</figcaption></figure>`)
         .join('')}</div>`
     : ''
 }

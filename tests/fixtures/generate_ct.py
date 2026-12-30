@@ -5,9 +5,13 @@ No real patient data: a sphere "lesion" inside a cylinder "body", so the
 hanging protocol, MPR and perf tests have deterministic input.
 
 Usage: python3 tests/fixtures/generate_ct.py OUT_DIR [--slices 200] [--size 512] [--no-pet]
+       python3 tests/fixtures/generate_ct.py OUT_DIR --match-pairs
 
 The current study also gets a PET series on the same frame of reference, with
 SUV-ready tags, so PET/CT fusion can be exercised.
+
+--match-pairs writes something else: one small pair of studies for each browser
+row of the decision table in docs/features/patient-match-and-order.md.
 Requires: pip install pydicom numpy
 """
 import argparse
@@ -43,7 +47,8 @@ def make_volume(slices, size, lesion_radius_mm):
 
 
 def write_study(out_dir, slices, size, study_date, description, lesion_radius_mm,
-                patient_name="Synthetic^Leniewer", birth_date="19700101"):
+                patient_name="Synthetic^Leniewer", birth_date="19700101", *, patient_id=None,
+                issuer=None, sex="O", study_time="120000"):
     study_uid, series_uid, for_uid = generate_uid(), generate_uid(), generate_uid()
     vol = make_volume(slices, size, lesion_radius_mm)
     os.makedirs(out_dir, exist_ok=True)
@@ -55,12 +60,15 @@ def write_study(out_dir, slices, size, study_date, description, lesion_radius_mm
         ds = FileDataset(None, {}, file_meta=meta, preamble=b"\0" * 128)
         ds.SOPClassUID = CTImageStorage
         ds.SOPInstanceUID = meta.MediaStorageSOPInstanceUID
-        ds.PatientName, ds.PatientID = patient_name, PATIENT_ID
-        ds.PatientBirthDate, ds.PatientSex = birth_date, "O"
+        ds.SpecificCharacterSet = "ISO_IR 192"
+        ds.PatientName, ds.PatientID = patient_name, patient_id or PATIENT_ID
+        ds.PatientBirthDate, ds.PatientSex = birth_date, sex
+        if issuer:
+            ds.IssuerOfPatientID = issuer
         ds.StudyInstanceUID, ds.SeriesInstanceUID = study_uid, series_uid
         ds.FrameOfReferenceUID = for_uid
         ds.StudyDate = ds.SeriesDate = study_date
-        ds.StudyTime = ds.SeriesTime = "120000"
+        ds.StudyTime = ds.SeriesTime = study_time
         ds.StudyDescription, ds.SeriesDescription = description, "Axial 2.5mm"
         ds.AccessionNumber, ds.StudyID = study_date, "1"
         ds.Modality, ds.SeriesNumber, ds.InstanceNumber = "CT", 1, i + 1
@@ -132,6 +140,36 @@ def write_pet(out_dir, study_uid, for_uid, slices, ct_size, study_date, descript
         ds.save_as(os.path.join(out_dir, f"{i:04d}.dcm"), enforce_file_format=True)
 
 
+# Row of the decision table: what differs in both studies, in the one being read, in the other.
+MATCH_ROWS = {
+    1: ({}, {}, {}),
+    7: ({"birth_date": ""}, {}, {}),
+    9: ({}, {}, {"birth_date": ""}),
+    18: ({}, {}, {"patient_id": "LENIEWER-PM-18-B2", "patient_name": "Two^Bob"}),
+    21: ({}, {"issuer": "North"}, {"issuer": "South"}),
+    23: ({"patient_id": "UNKNOWN", "patient_name": "Unknown^Unknown", "birth_date": ""}, {}, {"sex": "M"}),
+    25: ({"patient_name": "=山田^太郎"}, {}, {}),
+    28: ({}, {}, {"study_date": "20261201"}),
+    30: ({}, {}, {"study_date": "20260601"}),
+    31: ({}, {}, {"study_date": ""}),
+}
+
+
+def write_match_pairs(out_dir):
+    """Prints match=ROW:READING,OTHER/ROW:... for the tests."""
+    pairs = []
+    for row, (both, reading, other) in MATCH_ROWS.items():
+        uids = []
+        for kind, date, own in (("reading", "20260601", reading), ("other", "20260101", other)):
+            tags = {"patient_id": f"LENIEWER-PM-{row:02d}", "patient_name": "One^Ann", "birth_date": "19700101", "sex": "F",
+                    "study_date": date, "study_time": "100000", **both, **own}
+            uid, _ = write_study(os.path.join(out_dir, f"match-{row:02d}-{kind}"), 5, 64, tags.pop("study_date"),
+                                 f"Row {row} {kind}", 6, **tags)
+            uids.append(uid)
+        pairs.append(f"{row}:{','.join(uids)}")
+    print(f"match={'/'.join(pairs)}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("out_dir")
@@ -144,7 +182,11 @@ def main():
     )
     p.add_argument("--no-pet", action="store_true")
     p.add_argument("--patient-id", default=PATIENT_ID)
+    p.add_argument("--match-pairs", action="store_true", help="write only the pairs for the patient matching tests")
     a = p.parse_args()
+    if a.match_pairs:
+        write_match_pairs(a.out_dir)
+        return
     globals()["PATIENT_ID"] = a.patient_id
     today = datetime.date.today()
     prior = (today - datetime.timedelta(days=180)).strftime("%Y%m%d")
@@ -155,8 +197,9 @@ def main():
         write_pet(os.path.join(a.out_dir, "current-pet"), current_uid, current_for, a.slices, a.size, current_date, "CT Chest")
     if a.mismatch_study:
         older = (today - datetime.timedelta(days=400)).strftime("%Y%m%d")
-        write_study(os.path.join(a.out_dir, "mismatch"), 10, 128, older, "CT Head (other patient)", 6,
-                    patient_name="Other^Person", birth_date="19851231")
+        mismatch_uid, _ = write_study(os.path.join(a.out_dir, "mismatch"), 10, 128, older, "CT Head (other patient)", 6,
+                                      patient_name="Other^Person", birth_date="19851231")
+        print(f"mismatch={mismatch_uid}")
     print(f"current={current_uid}\nprior={prior_uid}")
 
 

@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSystem } from '@ohif/core';
 import { segmentation as cstSegmentation } from '@cornerstonejs/tools';
 import { Icon, Tip } from '../ui';
+import { shownMeasurements } from '../nonImage/measurementReports';
+import { useChipSlot } from './chipSlot';
 
 /**
- * Derived-series badge (Darkroom): the viewport corner control for
+ * Derived-series badge: the viewport corner control for
  * segmentations, RT structure sets and structured reports. It replaces the
  * engine's load badge and navigation arrows with one Leniewer chip:
  *
@@ -82,6 +85,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
   const { servicesManager, commandsManager } = useSystem();
   const [state, setState] = useState<State>(() => readState(servicesManager, viewportId));
   const [srIndex, setSrIndex] = useState(-1);
+  const slot = useChipSlot(viewportId);
 
   useEffect(() => {
     const { segmentationService, displaySetService, viewportGridService } = servicesManager.services;
@@ -134,7 +138,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     setState(readState(servicesManager, viewportId));
   };
 
-  const srMeasurements: any[] = modality === 'SR' ? (ds?.measurements ?? []) : [];
+  const srMeasurements: any[] = modality === 'SR' ? shownMeasurements(ds) : [];
   const stepSr = (dir: number) => {
     if (!srMeasurements.length) return;
     const next = (srIndex + dir + srMeasurements.length) % srMeasurements.length;
@@ -161,7 +165,7 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     );
     step = stepSegment;
   } else if (srNav) {
-    label = <span className="lw-mono">{srIndex >= 0 ? `${srIndex + 1}/${srMeasurements.length}` : `${srMeasurements.length} findings`}</span>;
+    label = <span className="lw-mono">{srIndex >= 0 ? `${srIndex + 1}/${srMeasurements.length}` : `${srMeasurements.length} measurement${srMeasurements.length === 1 ? '' : 's'}`}</span>;
     step = stepSr;
   }
 
@@ -170,10 +174,10 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
     : segNav
       ? `${name}: step through segments`
       : srNav
-        ? `${name}: step through its findings`
+        ? `${name}: step through its measurements`
         : name;
 
-  return (
+  const chip = (
     <div className="lw-dsb" data-cy={`lw-derived-badge-${viewportId}`} data-modality={modality} data-loaded={hydrated}>
       <Tip content={tip}>
         <span className="lw-dsb-tag">{SHORT[modality] ?? modality}</span>
@@ -210,4 +214,5 @@ export default function DerivedSeriesBadge({ viewportId }: { viewportId: string 
       )}
     </div>
   );
+  return slot ? createPortal(chip, slot) : chip;
 }

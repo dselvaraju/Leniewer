@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { isSamePatient as samePatient } from './patientMatch';
+import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, RELATION_LABEL, whoText } from './patientMatch';
 import { useNavigate } from 'react-router-dom';
 import { prefs } from '../settings/prefs';
 import { utils } from '@ohif/core';
-import { Button, Dialog, Icon, RoomLightMenu, ScanLine, Tip } from '../ui';
+import { Button, Dialog, Icon, LookSwitch, ScanLine, Tip, wearWorklistLook } from '../ui';
 import { SettingsMenu } from '../settings/SettingsMenu';
 import { SavedList, deleteList, markOpened, saveList, useOpened, useSavedLists } from './worklistStores';
 import { useAppConfig } from '@state';
@@ -11,7 +11,7 @@ import { useAppConfig } from '@state';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { DateRange, WorklistStudy, useStudyDetails, useStudySearch } from './useStudySearch';
 import { LocalImportControls } from '../localImport/LocalImport';
-import { pickRelevantPrior } from './relevantPrior';
+import { shortModalities } from './modalities';
 
 const { formatDate } = utils;
 
@@ -23,9 +23,6 @@ const RANGES: { id: DateRange; label: string }[] = [
   { id: '30d', label: '30 days' },
   { id: 'all', label: 'All' },
 ];
-
-// Unicode-aware: keep letters from every script, so two different non-Latin
-// names never both normalise to '' and look identical.
 
 const fmtTime = (t: string) => (t && t.length >= 4 ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : '');
 const ageAt = (dob: string, at: string) => {
@@ -41,8 +38,17 @@ const Chip = ({ active, onClick, children }) => (
   </button>
 );
 
-/** 'CT\\PT' (DICOM multi-value) -> 'CT PT'. */
-const mods = (m?: string) => (m || '').split(/[\\,]/).filter(Boolean).join(' ');
+/** The study's modalities on one line; the rest are counted, and named in the tooltip. */
+function Modalities({ value }: { value?: string }) {
+  const { shown, more, all } = shortModalities(value);
+  const tag = (
+    <span className="lw-wl-mod" data-cy="lw-modalities">
+      {shown.join(' ')}
+      {more > 0 && ` +${more}`}
+    </span>
+  );
+  return more > 0 ? <Tip content={all.join(', ')}>{tag}</Tip> : tag;
+}
 
 type SortKey = 'date' | 'patient' | 'modality';
 const COLUMNS: { label: string; sort?: SortKey; className?: string }[] = [
@@ -120,7 +126,11 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selected = studies.find(s => s.studyInstanceUid === selectedUid) ?? null;
-  const { series, priors } = useStudyDetails(dataSource, selected);
+  const { series, seriesCheck, others, check } = useStudyDetails(dataSource, selected);
+  const matched = useMemo(
+    () => (selected ? others.map(o => ({ ...o, match: matchStudies(selected.study, o.study) })) : []),
+    [selected, others]
+  );
   const [priorUids, setPriorUids] = useState<string[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
@@ -130,22 +140,12 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     return () => document.body.classList.remove('bg-background', 'overflow-hidden');
   }, []);
 
-  // A prior is only trusted as the same patient when MRN, name and birth date
-  // all match. Mismatches are shown with a warning and never pre-selected.
-  const isSamePatient = (p: WorklistStudy) =>
-    !!selected &&
-    samePatient(
-      { mrn: selected.mrn, name: selected.patientName, birthDate: selected.patientBirthDate },
-      { mrn: p.mrn, name: p.patientName, birthDate: p.patientBirthDate }
-    );
-
-  // Default: the most recent verified prior of the same modality pre-selected,
-  // like a hanging protocol would.
+  // One prior at most is ticked by itself; everything else is the reader's choice.
   useEffect(() => {
-    const relevant = pickRelevantPrior(selected, priors, isSamePatient);
-    setPriorUids(relevant ? [relevant.studyInstanceUid] : []);
+    const ranked = selected ? rankPriors(selected.study, matched.map(o => ({ ...o.study, uid: o.studyInstanceUid, relation: o.match.relation })), o => o.relation) : [];
+    setPriorUids(ranked.slice(0, 1).map(o => o.uid));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [priors]);
+  }, [others]);
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -210,6 +210,8 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     setModalities(ms => (ms.includes(m) ? ms.filter(x => x !== m) : [...ms, m]));
   };
 
+  useEffect(wearWorklistLook, []);
+
   const builtIn = [
     { id: 'all', label: 'All studies', count: undefined as number | undefined, apply: () => applyList(null) },
   ];
@@ -240,7 +242,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           <Tip content="Refresh the worklist">
             <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
           </Tip>
-          <RoomLightMenu />
+          <LookSwitch />
           <SettingsMenu />
         </div>
       </header>
@@ -330,7 +332,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </Chip>
             ))}
             <span className="lw-wl-total">
-              {loading ? 'Searching…' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
+              {loading ? 'Searching…' : error ? 'Search failed' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
             </span>
           </div>
 
@@ -377,7 +379,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                           </Tip>
                         )}
                       </td>
-                      <td className="lw-wl-patient">{s.patientName || '—'}</td>
+                      <td className="lw-wl-patient">{s.patientName || NO_NAME}</td>
                       <td className="lw-mono lw-nowrap">{s.mrn}</td>
                       <td className="lw-wl-dim lw-nowrap">
                         {s.patientBirthDate ? `${formatDate(s.patientBirthDate)} (${ageAt(s.patientBirthDate, s.date)})` : ''}
@@ -386,7 +388,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                         {formatDate(s.date)} <span className="lw-wl-dim">{fmtTime(s.time)}</span>
                       </td>
                       <td>
-                        <span className="lw-wl-mod">{mods(s.modalities)}</span>
+                        <Modalities value={s.modalities} />
                       </td>
                       <td className="lw-wl-desc" title={s.description}>{s.description}</td>
                       <td className="lw-wl-dim lw-mono lw-nowrap">{s.accession}</td>
@@ -409,13 +411,13 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           {selected ? (
             <>
               <div className="lw-wl-preview-id">
-                <div className="lw-wl-preview-name">{selected.patientName}</div>
+                <div className="lw-wl-preview-name">{selected.patientName || NO_NAME}</div>
                 <div className="lw-wl-dim">
                   MRN <span className="lw-mono">{selected.mrn}</span>
                   {selected.patientBirthDate && ` · DOB ${formatDate(selected.patientBirthDate)} (${ageAt(selected.patientBirthDate, selected.date)})`}
                 </div>
                 <div className="lw-wl-preview-study">
-                  <span className="lw-wl-mod">{mods(selected.modalities)}</span> {selected.description}
+                  <Modalities value={selected.modalities} /> {selected.description}
                 </div>
                 <div className="lw-wl-dim">
                   {formatDate(selected.date)} {fmtTime(selected.time)} · Acc <span className="lw-mono">{selected.accession}</span>
@@ -423,7 +425,10 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
               </div>
 
               <div className="lw-wl-preview-body">
-                <div className="lw-set-title">Series ({series.length})</div>
+                <div className="lw-set-title">Series{seriesCheck === 'done' && ` (${series.length})`}</div>
+                {seriesCheck === 'failed' && (
+                  <div className="lw-wl-dim" role="alert" data-cy="lw-wl-series-failed">The series list could not be loaded</div>
+                )}
                 <ul className="lw-wl-series">
                   {series.map(se => (
                     <li key={se.seriesInstanceUid}>
@@ -435,39 +440,39 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   ))}
                 </ul>
 
-                <div className="lw-set-title">Priors to compare ({priors.length})</div>
-                {priors.length ? (
+                <div className="lw-set-title">Other studies with this ID{check === 'done' && ` (${matched.length})`}</div>
+                {matched.length ? (
                   <ul className="lw-wl-priors" data-cy="leniewer-worklist-priors">
-                    {priors.map(p => {
-                      const verified = isSamePatient(p);
-                      return (
-                        <li key={p.studyInstanceUid}>
-                          <label data-cy={verified ? 'leniewer-prior-verified' : 'leniewer-prior-mismatch'}>
-                            <input
-                              type="checkbox"
-                              checked={priorUids.includes(p.studyInstanceUid)}
-                              onChange={e =>
-                                setPriorUids(u =>
-                                  e.target.checked ? [...u, p.studyInstanceUid] : u.filter(x => x !== p.studyInstanceUid)
-                                )
-                              }
-                            />
-                            <span className="lw-nowrap">{formatDate(p.date)}</span>
-                            <span className="lw-wl-mod">{mods(p.modalities)}</span>
-                            <span className="lw-truncate">{p.description}</span>
-                          </label>
-                          {!verified && (
-                            <div className="lw-tray-mismatch-note lw-wl-mismatch">
-                              Same MRN, different name or birth date ({p.patientName || 'no name'}
-                              {p.patientBirthDate ? `, ${formatDate(p.patientBirthDate)}` : ''}). Check before comparing.
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
+                    {matched.map(({ match, ...p }) => (
+                      <li key={p.studyInstanceUid} data-relation={match.relation}>
+                        <label data-cy={needsCheck(match.relation) ? 'leniewer-prior-mismatch' : 'leniewer-prior-verified'}>
+                          <input
+                            type="checkbox"
+                            checked={priorUids.includes(p.studyInstanceUid)}
+                            onChange={e =>
+                              setPriorUids(u =>
+                                e.target.checked ? [...u, p.studyInstanceUid] : u.filter(x => x !== p.studyInstanceUid)
+                              )
+                            }
+                          />
+                          <span className="lw-nowrap">{p.date ? formatDate(p.date) : 'No date'}</span>
+                          <Modalities value={p.modalities} />
+                          <span className="lw-truncate">{p.description}</span>
+                          <span className="lw-rel" data-relation={match.relation} data-cy="lw-wl-relation">{RELATION_LABEL[match.relation]}</span>
+                        </label>
+                        {reasonText(match) && (
+                          <div className="lw-match-note lw-wl-mismatch" data-relation={match.relation} data-cy="lw-match-note">
+                            {reasonText(match)}
+                            {needsCheck(match.relation) && ` (${whoText(match, formatDate)})`}
+                          </div>
+                        )}
+                      </li>
+                    ))}
                   </ul>
                 ) : (
-                  <div className="lw-wl-dim">No other studies for this patient.</div>
+                  <div className="lw-wl-dim" data-cy="lw-wl-no-others">
+                    {{ searching: 'Looking for priors', failed: 'Could not check for priors', done: 'No other studies with this ID' }[check]}
+                  </div>
                 )}
               </div>
 
@@ -480,7 +485,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                   onClick={() => open(selected)}
                   data-cy="leniewer-worklist-open"
                 >
-                  Open{priorUids.length ? ` with ${priorUids.length} prior${priorUids.length > 1 ? 's' : ''}` : ''}
+                  {openLabel(matched.filter(o => priorUids.includes(o.studyInstanceUid)).map(o => o.match.relation))}
                 </Button>
               </div>
             </>
@@ -495,7 +500,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
           <span className="lw-ok-dot" />
           {dataSourceName}
         </span>
-        <span>/ search · ↑↓ select · Enter open · Esc clear</span>
+        <span className="lw-wl-keys">/ search · ↑↓ select · Enter open · Esc clear</span>
         <span className="lw-wl-reg">{appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}</span>
       </footer>
 

@@ -1,11 +1,12 @@
 import { Types } from '@ohif/core';
+import { studyIndex } from './common';
 
 /**
  * Current vs. most recent prior, side by side.
  *
- * Matches when the study list passes a prior (studyInstanceUIDsIndex 1). The
+ * Matches when a confirmed prior is open. The
  * left viewport shows the best current series, the right shows the matching
- * prior series. Falls back to the default single-viewport protocol otherwise.
+ * prior series. The single pane of hpCurrent.ts is used otherwise.
  */
 const imageSeriesRules = [
   {
@@ -33,13 +34,6 @@ const imageSeriesRules = [
   },
 ];
 
-const studyIndexRule = (index: number) => ({
-  attribute: 'studyInstanceUIDsIndex',
-  from: 'options',
-  required: true,
-  constraint: { equals: { value: index } },
-});
-
 const viewportFor = (displaySetId: string) => ({
   viewportOptions: {
     viewportType: 'stack',
@@ -58,20 +52,19 @@ const hpCurrentPrior: Types.HangingProtocol.Protocol = {
     {
       id: 'HasPrior',
       weight: 1000,
-      attribute: 'StudyInstanceUID',
-      from: 'prior',
+      attribute: 'leniewerHasPrior',
       required: true,
-      constraint: { notNull: true },
+      constraint: { equals: { value: true } },
     },
   ],
   toolGroupIds: ['default'],
   displaySetSelectors: {
     currentDisplaySetId: {
-      studyMatchingRules: [studyIndexRule(0)],
+      studyMatchingRules: [studyIndex(0)],
       seriesMatchingRules: imageSeriesRules,
     },
     priorDisplaySetId: {
-      studyMatchingRules: [studyIndexRule(1)],
+      studyMatchingRules: [studyIndex(1)],
       seriesMatchingRules: imageSeriesRules,
     },
   },

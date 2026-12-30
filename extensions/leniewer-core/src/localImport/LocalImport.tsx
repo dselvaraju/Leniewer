@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Icon, ScanLine } from '../ui';
+import { Button, Icon, ScanLine, wearWorklistLook } from '../ui';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -36,7 +36,8 @@ export function useLocalImport() {
       return;
     }
     setState({ kind: 'idle' });
-    navigate(`/reading/dicomlocal?StudyInstanceUIDs=${result.studyInstanceUIDs.join(',')}`);
+    // One entry for each study: a list in one entry is read as a single unknown study, and nothing opens.
+    navigate(`/reading/dicomlocal?${new URLSearchParams(result.studyInstanceUIDs.map(uid => ['StudyInstanceUIDs', uid]))}`);
   };
 
   return { state, importFiles, clearError: () => setState({ kind: 'idle' }) };
@@ -185,6 +186,7 @@ export function LocalImportControls() {
 
 /** `/local`: a Leniewer page for opening local files (replaces the engine's stock page). */
 export function LocalImportPage() {
+  useEffect(wearWorklistLook, []);
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
   const { state, importFiles, clearError } = useLocalImport();

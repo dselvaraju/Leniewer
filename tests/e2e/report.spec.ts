@@ -1,4 +1,5 @@
 import { APIRequestContext, expect, Page, test } from '@playwright/test';
+import { openCard, pick } from './dock';
 
 // The prior CT is used alone, so this spec never touches the current study's archive state.
 const study = process.env.LENIEWER_PRIOR_STUDY;
@@ -23,7 +24,7 @@ async function openReport(page: Page) {
   await page.waitForFunction(() => ((window as any).__LENIEWER_PERF__?.firstImageMs ?? null) !== null, null, {
     timeout: 30_000,
   });
-  await page.locator('[data-cy=report-btn]').click();
+  await openCard(page, 'report');
   const panel = page.locator('[data-cy=leniewer-report-panel]');
   await expect(panel).toBeVisible();
   return panel;
@@ -40,7 +41,7 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   const status = () => panel.locator('[data-cy=leniewer-report-status]');
 
   // A measurement on the image is listed in the report
-  await page.locator('[data-cy="Length"]').click();
+  await pick(page, 'Length');
   const pane = page.locator('[data-cy=viewport-pane]').first();
   const box = (await pane.boundingBox())!;
   const cx = box.x + box.width / 2;

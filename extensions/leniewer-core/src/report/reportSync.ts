@@ -1,29 +1,35 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { kosTime, toPart10 } from '../keyImages/kos';
 import { keyImageSync } from '../keyImages/keyImageSync';
+import { tagsForSaving } from '../saving/whoseStudy';
 import { collectFindings, collectKeyImages } from './collect';
+import { displayName, NO_NAME } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, readReportSr } from './reportSr';
 import { reportStore, textOf } from './reportStore';
 
-/** Any image of the study, for patient and study attributes. */
-function studyAttributes(studyUid: string) {
-  const study: any = DicomMetadataStore.getStudy(studyUid);
-  for (const s of study?.series ?? []) {
-    const inst = s.instances?.[0];
-    if (inst && !isLeniewerReport(inst)) return inst;
-  }
-  return { StudyInstanceUID: studyUid };
+/** The name on each report stored in this session, by its SOP Instance UID. Never written to this workstation. */
+const storedNames = new Map<string, string>();
+
+/** The name that the study's report has in the archive, where it is known. */
+export function storedReportName(studyUid: string): string | undefined {
+  const { savedSrUid } = reportStore.get(studyUid);
+  if (!savedSrUid) return undefined;
+  const all = DicomMetadataStore.getStudy(studyUid)?.series?.flatMap((s: any) => s.instances ?? []) ?? [];
+  const sr: any = all.find((i: any) => i.SOPInstanceUID === savedSrUid);
+  return sr ? displayName(sr.PatientName) || NO_NAME : storedNames.get(savedSrUid);
 }
 
-/** Saves the study's report to the archive as a new SR. Returns its SOP Instance UID. */
+/** Saves the study's report to the archive as a new SR. Returns its SOP Instance UID, or undefined when the reader chose not to. */
 export async function saveReport({ servicesManager, extensionManager }, studyUid: string, final: boolean) {
   if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept reports');
   }
+  const tags = await tagsForSaving([studyUid], 'report');
+  if (!tags) return undefined;
   const [dataSource] = extensionManager.getActiveDataSource();
   const report = reportStore.get(studyUid);
   const dataset = buildReportSr(
-    { ...studyAttributes(studyUid), StudyInstanceUID: studyUid },
+    { ...tags.get(studyUid), StudyInstanceUID: studyUid },
     {
       findings: report.findings,
       impression: report.impression,
@@ -33,6 +39,7 @@ export async function saveReport({ servicesManager, extensionManager }, studyUid
     }
   );
   await dataSource.store.dicom(toPart10(dataset));
+  storedNames.set(dataset.SOPInstanceUID, displayName(dataset.PatientName) || NO_NAME);
   reportStore.markSaved(studyUid, { srUid: dataset.SOPInstanceUID, at: kosTime(dataset), final });
   return dataset.SOPInstanceUID;
 }

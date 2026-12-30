@@ -1,12 +1,11 @@
-import { ANNOTATION, FONT_MONO } from '../ui/tokens';
+import { ANNOTATION, FONT_ID, ON_IMAGE } from '../ui/tokens';
 
 /**
- * Darkroom annotation style on images: measurements in warm yellow (readable
- * on any grey level and distinct from the Iris interface accent), the one
- * being edited or hovered in Iris, locked ones dimmed. Values in the mono
- * face. Replaces the engine's default yellow and green.
+ * Measurements on images: yellow, the one being edited or hovered white. The
+ * black edge that keeps both readable on white anatomy is in componentCss
+ * (.svg-layer). Replaces the engine's default yellow and green.
  */
-export function installDarkroomAnnotationStyle(extensionManager) {
+export function installAnnotationStyle(extensionManager) {
   try {
     const utilities = extensionManager.getModuleEntry('@ohif/extension-cornerstone.utilityModule.common');
     const { cornerstoneTools } = utilities.exports.getCornerstoneLibraries();
@@ -18,16 +17,21 @@ export function installDarkroomAnnotationStyle(extensionManager) {
         color: ANNOTATION.measurement,
         colorHighlighted: ANNOTATION.selected,
         colorSelected: ANNOTATION.selected,
-        colorLocked: '#8F8D88',
+        colorLocked: ON_IMAGE.textMid,
         textBoxColor: ANNOTATION.measurement,
         textBoxColorHighlighted: ANNOTATION.selected,
         textBoxColorSelected: ANNOTATION.selected,
-        textBoxColorLocked: '#8F8D88',
-        textBoxFontFamily: FONT_MONO,
+        textBoxColorLocked: ON_IMAGE.textMid,
+        textBoxFontFamily: FONT_ID,
         textBoxFontSize: '14px',
-        lineWidth: '1.5',
-        shadow: true,
-        textBoxShadow: true,
+        textBoxBackground: 'rgb(0 0 0 / .8)',
+        textBoxBorderRadius: 7,
+        textBoxMargin: 4,
+        lineWidth: '2',
+        lineWidthHighlighted: '2.5',
+        lineWidthSelected: '2.5',
+        shadow: false,
+        textBoxShadow: false,
       },
     });
   } catch {

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Icon } from '../ui';
 
 /**
- * Viewport prompt (Darkroom): the card the engine shows over one viewport when
+ * Viewport prompt: the card the engine shows over one viewport when
  * it needs an answer, for example "save these measurements before opening
  * another study?". Same contract as the engine's notification component
  * (registered as the `ui.notificationComponent` customization), drawn with

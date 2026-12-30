@@ -9,7 +9,7 @@ export interface LeniewerPrefs {
   worklistRange?: DateRangePref;
   /** Corner text on images (identity, series, W/L). */
   cornerText: boolean;
-  /** Tool names under ribbon icons. */
+  /** Tool names under the icons of the dock. */
   ribbonLabels: boolean;
 }
 
@@ -30,7 +30,7 @@ let current = typeof localStorage !== 'undefined' ? read() : { ...DEFAULTS };
 export function applyPrefsToDocument(p: LeniewerPrefs = current) {
   if (typeof document === 'undefined') return;
   document.body.classList.toggle('leniewer-no-corner-text', !p.cornerText);
-  document.body.classList.toggle('leniewer-compact-ribbon', !p.ribbonLabels);
+  document.body.classList.toggle('lw-no-tool-names', !p.ribbonLabels);
 }
 
 export const prefs = {

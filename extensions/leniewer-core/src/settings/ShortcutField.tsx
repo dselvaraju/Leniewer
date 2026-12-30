@@ -1,43 +1,13 @@
 import React, { useState } from 'react';
-
-const GLYPHS: Record<string, string> = {
-  up: '↑',
-  down: '↓',
-  left: '←',
-  right: '→',
-  pageup: 'PgUp',
-  pagedown: 'PgDn',
-  backspace: '⌫',
-  enter: 'Enter',
-  esc: 'Esc',
-  space: 'Space',
-  home: 'Home',
-  end: 'End',
-  ctrl: 'Ctrl',
-  shift: 'Shift',
-  alt: 'Alt',
-  meta: '⌘',
-};
-
-/** 'ctrl+y' → 'Ctrl+Y', 'pagedown' → 'PgDn', 'down' → '↓'. */
-export function formatKeys(keys?: string | string[]) {
-  const s = Array.isArray(keys) ? keys.join('+') : keys ?? '';
-  if (!s) return '';
-  // '+' is itself a key ('+', 'shift++'): split only on separators between keys.
-  const parts = s === '+' ? ['+'] : s.endsWith('++') ? [...s.slice(0, -2).split('+'), '+'] : s.split('+');
-  return parts
-    .map(k => {
-      if (!k) return '+';
-      return GLYPHS[k.toLowerCase()] ?? (k.length === 1 ? k.toUpperCase() : k[0].toUpperCase() + k.slice(1));
-    })
-    .join('+');
-}
+import { formatKeys } from '../toolbar/labels';
+import { Icon } from '../ui';
 
 /**
  * One shortcut row: the command name and its keys, shown as short glyphs.
- * Click the keys, then press the new combination.
+ * Click the keys, then press the new combination. Keys that do something else
+ * as well are said to.
  */
-export function ShortcutField({ label, value, onChange, hotkeys }) {
+export function ShortcutField({ label, value, onChange, hotkeys, sharedWith = [] }: { label: string; value: any; onChange: (keys: string) => void; hotkeys: any; sharedWith?: string[] }) {
   const [recording, setRecording] = useState(false);
   const start = () => {
     setRecording(true);
@@ -56,7 +26,7 @@ export function ShortcutField({ label, value, onChange, hotkeys }) {
     hotkeys?.unpause?.();
   };
   return (
-    <div className="lw-shortcut-row">
+    <div className="lw-shortcut-row" data-shared={sharedWith.length > 0}>
       <span>{label}</span>
       <button
         type="button"
@@ -68,6 +38,12 @@ export function ShortcutField({ label, value, onChange, hotkeys }) {
       >
         {recording ? 'Press keys…' : formatKeys(value) || '—'}
       </button>
+      {sharedWith.length > 0 && !recording && (
+        <span className="lw-shortcut-shared" role="alert" data-cy="settings-shortcut-shared">
+          <Icon name="warning" size={14} />
+          {`${formatKeys(value)} is also ${sharedWith.join(' and ')}. Only one of them will work.`}
+        </span>
+      )}
     </div>
   );
 }

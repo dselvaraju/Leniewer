@@ -113,6 +113,7 @@ export function buildReportSr(
     TimezoneOffsetFromUTC: tzOffset(now),
     PatientName: study.PatientName ?? '',
     PatientID: study.PatientID ?? '',
+    ...(study.IssuerOfPatientID ? { IssuerOfPatientID: study.IssuerOfPatientID } : {}),
     PatientBirthDate: study.PatientBirthDate ?? '',
     PatientSex: study.PatientSex ?? '',
     StudyInstanceUID: study.StudyInstanceUID,

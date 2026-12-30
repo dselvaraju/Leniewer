@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { openCard, pick, setLayout } from './dock';
 
 /**
- * Darkroom reading shell: series tray, inspector, layout picker and command
+ * The reading screen: film strip, findings card, layout picker and command
  * palette are Leniewer's own, and the engine's study browser, panel strip and
  * layout selector are gone.
  */
@@ -35,7 +36,7 @@ test('series tray lists current and prior; a click shows the series in the activ
   // Patient safety: another study with the same MRN but a different name or
   // birth date (the fixtures' "other patient") is flagged, never one click away.
   await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toBeVisible({ timeout: 15_000 });
-  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toContainText('different name or birth date');
+  await expect(tray.locator('[data-cy=lw-tray-mismatch]').first()).toContainText('Check before comparing: different name, different birth date');
   await expect(tray.locator('[data-cy=lw-tray-older-study]', { hasText: /other patient/i })).toHaveCount(0);
   await expect(tray.locator('[data-cy=lw-tray-mismatch] button')).toHaveCount(0);
 
@@ -49,21 +50,27 @@ test('series tray lists current and prior; a click shows the series in the activ
   await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
   await expect(tray.locator('[data-cy=lw-series-thumb]').first()).toBeVisible({ timeout: 30_000 });
 
-  // Compact mode keeps thumbnails and survives a reload.
+  // Narrow and wide hold the same text, and the choice survives a reload.
+  const words = () => tray.locator('h2, p, .lw-match-note, .lw-film-label, .lw-tray-row, .lw-tray-mismatch').evaluateAll(els => els.map(e => e.textContent));
+  const before = await words();
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) >= 1600));
   await page.locator('[data-cy=lw-tray-toggle]').click();
-  await expect(tray).toHaveAttribute('data-compact', 'true');
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600));
+  expect(await words()).toEqual(before);
   await page.reload();
-  await expect(page.locator('[data-cy=lw-series-tray]')).toHaveAttribute('data-compact', 'true', { timeout: 30_000 });
-  await page.locator('[data-cy=lw-tray-toggle]').click();
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) < 1600), { timeout: 30_000 });
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('s');
+  await expect(tray).toHaveAttribute('data-wide', String((page.viewportSize()?.width ?? 0) >= 1600));
 });
 
 test('inspector lists a new measurement and deletes it', async ({ page }) => {
   await open(page);
-  await page.locator('[data-cy=lw-rail-findings]').click();
+  await openCard(page, 'findings');
   const inspector = page.locator('[data-cy=lw-inspector]');
   await expect(inspector.locator('[data-cy=lw-findings-empty]')).toBeVisible();
 
-  await page.locator('[data-cy=Length]').click();
+  await pick(page, 'Length');
   const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.5);
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
@@ -84,16 +91,15 @@ test('inspector lists a new measurement and deletes it', async ({ page }) => {
   await expect(inspector.locator('[data-cy=lw-findings-empty]')).toBeVisible();
 
   await page.locator('[data-cy=lw-inspector-close]').click();
-  await expect(page.locator('[data-cy=lw-inspector-rail]')).toBeVisible();
+  await expect(page.locator('[data-cy=lw-findings-pill]')).toContainText('Findings0');
 });
 
 test('layout picker and command palette', async ({ page }) => {
   await open(page);
-  await page.locator('[data-cy=Layout]').click();
   // 1 × 3: three viewport panes, filled or empty depending on the series available.
-  await page.locator('[data-cy=lw-grid-1x3]').click();
+  await setLayout(page, '1x3');
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(3, { timeout: 15_000 });
-  await page.locator('[data-cy=Layout]').click();
+  await page.locator('[data-cy=lw-dock-compare]').click();
   await page.locator('[data-cy=lw-layout-1x1]').click();
   await expect(page.locator('[data-viewportid]')).toHaveCount(1, { timeout: 15_000 });
 
@@ -104,11 +110,109 @@ test('layout picker and command palette', async ({ page }) => {
   await expect(palette.locator('[data-cy=lw-command]').first()).toContainText('Ellipse');
   await page.keyboard.press('Enter');
   await expect(palette).toHaveCount(0);
-  await expect(page.locator('[data-cy=EllipticalROI]')).toHaveAttribute('data-active', 'true');
+  await expect(page.locator('[data-cy=lw-dock-region]')).toContainText('Ellipse');
+  await expect(page.locator('[data-cy=lw-dock-region]')).toHaveAttribute('data-active', 'true');
 
   // Settings opens from the palette too.
   await page.keyboard.press('Control+k');
   await page.locator('[data-cy=lw-command-input]').fill('shortcuts');
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-cy=settings-shortcuts]')).toBeVisible();
+});
+
+test('the capsule names the patient whole, says what is missing, and opens the rest', async ({ page }) => {
+  await page.route(/\/metadata/, async r => {
+    const response = await r.fetch();
+    await r.fulfill({ response, json: (await response.json()).map((row: any) => ({ ...row, '00100030': { vr: 'DA' }, '00101010': { vr: 'AS', Value: ['043Y'] } })) });
+  });
+  await open(page);
+  const who = page.locator('[data-cy=leniewer-patient-banner]');
+  await expect(who.locator('[data-cy=lw-banner-born]')).toHaveText('No birth date');
+  await expect(who.locator('[data-cy=lw-banner-age]')).toContainText('Age 43 Y');
+  await who.locator('[data-cy=lw-banner-name]').click();
+  await expect(page.locator('[data-cy=lw-banner-details]')).toContainText('Study date');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-cy=lw-banner-details]')).toHaveCount(0);
+});
+
+for (const [width, height] of [[1024, 768], [1366, 768], [1920, 1080], [3840, 2160]]) {
+  test(`${width} x ${height}: nothing over the images, label and patient on screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    // A message stands in the left column.
+    await page.evaluate(() => (window as any).services.uiNotificationService.show({ title: 'Export', message: 'Saved', type: 'success', duration: 9000 }));
+    await expect(page.locator('[data-cy=lw-notice]')).toBeVisible();
+    const seen = await page.evaluate(() => {
+      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+      const panes = box('.lw-panes');
+      const outside = (s: string) => {
+        const b = box(s);
+        return b.width > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight && (b.right <= panes.left + 1 || b.left >= panes.right - 1 || b.bottom <= panes.top + 1 || b.top >= panes.bottom - 1);
+      };
+      const scrolled = (e: Element | null): boolean => !!e && (/auto|scroll/.test(getComputedStyle(e).overflowY) || scrolled(e.parentElement));
+      return {
+        parts: ['[data-cy=lw-banner-name]', '[data-cy=leniewer-regulatory-label]', '[data-cy=leniewer-tool-palette]', '[data-cy=lw-notice]'].filter(s => !outside(s)),
+        labelScrolls: scrolled(document.querySelector('[data-cy=leniewer-regulatory-label]')),
+        wide: document.documentElement.scrollWidth > innerWidth,
+      };
+    });
+    expect(seen).toEqual({ parts: [], labelScrolls: false, wide: false });
+  });
+}
+
+test('findings card: P opens it beside the images, P or Esc closes it, rows say tool, image and value', async ({ page }) => {
+  await open(page);
+  const card = page.locator('[data-cy=lw-inspector]');
+  const pill = page.locator('[data-cy=lw-findings-pill]');
+  await expect(card).toHaveCount(0);
+  await expect(pill).toHaveAttribute('aria-label', 'Findings, 0');
+  const width = () => page.locator('.lw-panes').evaluate(e => e.clientWidth);
+  const full = await width();
+
+  // Drawn on the third image.
+  const number = page.locator('[data-cy=viewport-pane]').first().locator('[data-part=n]');
+  await expect(number).toHaveText(/^1 /);
+  await page.locator('.lw-panes').focus();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown');
+  await expect(number).toHaveText(/^3 /);
+  await pick(page, 'Length');
+  const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.5);
+  await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.5);
+  await expect(pill).toHaveAttribute('aria-label', 'Findings, 1');
+
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('p');
+  await expect(card.locator('[data-cy=lw-finding]')).toContainText(/^Length\s*Image 3\s*[\d.]+ mm$/);
+  expect(await width()).toBeLessThan(full);
+  expect(await card.evaluate(e => e.getBoundingClientRect().left >= document.querySelector('.lw-panes')!.getBoundingClientRect().right)).toBe(true);
+  await page.keyboard.press('p');
+  await expect(card).toHaveCount(0);
+  await expect.poll(width).toBe(full);
+
+  // From the button by keyboard: the keyboard goes into the card, and Esc gives it back to the images.
+  await pill.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.locator('[role=tab][aria-selected=true]')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('[data-cy=keyImages-btn]')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('.lw-panes')).toBeFocused();
+  // It opens on the last tab.
+  await page.keyboard.press('p');
+  await expect(page.locator('[data-cy=keyImages-btn]')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the findings button warns while key images are not saved', async ({ page }) => {
+  await open(page);
+  const pill = page.locator('[data-cy=lw-findings-pill]');
+  await expect(pill.locator('[data-unsaved=true]')).toHaveCount(0);
+  await expect(page.locator('[data-cy=viewport-pane]').first().locator('[data-part=n]')).toHaveText(/^1 /);
+  await page.locator('.lw-panes').focus();
+  await page.keyboard.press('k');
+  await expect(pill.locator('[data-unsaved=true]')).toBeVisible();
+  await expect(pill).toHaveAttribute('aria-label', 'Findings, 0. Not saved to the archive: key images');
+  await page.keyboard.press('k');
+  await expect(pill.locator('[data-unsaved=true]')).toHaveCount(0);
 });

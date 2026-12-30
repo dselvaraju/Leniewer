@@ -1,19 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { withoutKeyObjectModality } from '../keyImages/hideKeyObjects';
+import { ArchiveCheck } from './patientMatch';
+import { searchSameId, searchStudies, WorklistStudy } from './archiveSearch';
 
-export type WorklistStudy = {
-  studyInstanceUid: string;
-  date: string;
-  time: string;
-  accession: string;
-  mrn: string;
-  patientName: string;
-  patientBirthDate: string;
-  instances: number;
-  description: string;
-  modalities: string;
-  referringPhysicianName: string;
-};
+export type { WorklistStudy } from './archiveSearch';
 
 export type WorklistSeries = {
   seriesInstanceUid: string;
@@ -78,16 +67,19 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
           ]
         : [byName];
     try {
-      const results = await Promise.all(queries.map(q => dataSource.query.studies.search(q)));
+      const results = await Promise.all(queries.map(q => searchStudies(dataSource, q)));
       if (id !== requestId.current) return;
       const byUid = new Map<string, WorklistStudy>();
-      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, { ...s, modalities: withoutKeyObjectModality(s.modalities) }));
+      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, s));
       const sorted = [...byUid.values()].sort((a, b) =>
         `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)
       );
       setStudies(sorted);
     } catch (e) {
-      if (id === requestId.current) setError((e as Error)?.message ?? 'Search failed');
+      if (id !== requestId.current) return;
+      // What was found before is no answer to this search.
+      setStudies([]);
+      setError((e as Error)?.message ?? 'Search failed');
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -101,37 +93,43 @@ export function useStudySearch(dataSource, filters: WorklistFilters) {
   return { studies, loading, error, refresh: run };
 }
 
-/** Series of the selected study, and other studies for the same patient (priors). */
+/** Series of the selected study, and the other studies filed under the same ID. */
 export function useStudyDetails(dataSource, study: WorklistStudy | null) {
   const [series, setSeries] = useState<WorklistSeries[]>([]);
-  const [priors, setPriors] = useState<WorklistStudy[]>([]);
+  const [seriesCheck, setSeriesCheck] = useState<ArchiveCheck>('searching');
+  const [others, setOthers] = useState<WorklistStudy[]>([]);
+  const [check, setCheck] = useState<ArchiveCheck>('searching');
 
   useEffect(() => {
     let cancelled = false;
     setSeries([]);
-    setPriors([]);
+    setSeriesCheck('searching');
+    setOthers([]);
+    setCheck('searching');
     if (!dataSource || !study) return;
     dataSource.query.series
       .search(study.studyInstanceUid)
-      .then(s => !cancelled && setSeries(s))
-      .catch(() => undefined);
-    if (study.mrn) {
-      dataSource.query.studies
-        .search({ patientId: study.mrn, disableWildcard: true, limit: 50 })
-        .then((all: WorklistStudy[]) => {
+      .then(
+        // Every study has a series: an empty list means that the answer could not be read.
+        (s: WorklistSeries[] | undefined) => {
           if (cancelled) return;
-          setPriors(
-            all
-              .filter(s => s.studyInstanceUid !== study.studyInstanceUid && s.mrn === study.mrn)
-              .sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`))
-          );
-        })
-        .catch(() => undefined);
-    }
+          setSeries(s ?? []);
+          setSeriesCheck(s?.length ? 'done' : 'failed');
+        },
+        () => !cancelled && setSeriesCheck('failed')
+      );
+    searchSameId(dataSource, study.studyInstanceUid, study.mrn).then(
+      found => {
+        if (cancelled) return;
+        setOthers(found);
+        setCheck('done');
+      },
+      () => !cancelled && setCheck('failed')
+    );
     return () => {
       cancelled = true;
     };
   }, [dataSource, study]);
 
-  return { series, priors };
+  return { series, seriesCheck, others, check };
 }

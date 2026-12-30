@@ -1,6 +1,8 @@
 import { api } from 'dicomweb-client';
 import { Zip, ZipPassThrough } from 'fflate';
 import { DicomMetadataStore } from '@ohif/core';
+import { readDicomFile } from '../nonImage/data/dicomFile';
+import { holdsTwoPeople, recordsOf } from '../worklist/patientMatch';
 import { deidentifyPart10, mayHaveBurnedInText } from './deidentify';
 
 /**
@@ -63,6 +65,11 @@ export function burnedInWarnings(scope: ExportScope): string[] {
     });
 }
 
+/** Everyone in it would get one pseudonym, and so become one person. */
+export const TWO_PEOPLE_EXPORT = 'More than one patient in this study, so the whole study cannot be de-identified. Export one series at a time';
+export const mixesPeople = (scope: ExportScope, deidentify: boolean): boolean =>
+  deidentify && !scope.seriesInstanceUid && holdsTwoPeople(recordsOf(DicomMetadataStore.getStudy(scope.studyInstanceUid)));
+
 /** Whether the data source can hand out original files (static demo hosting cannot). */
 export function canExportDicom(extensionManager): boolean {
   const [ds] = extensionManager.getActiveDataSource?.() ?? [];
@@ -70,13 +77,46 @@ export function canExportDicom(extensionManager): boolean {
   return !!config.wadoRoot && !config.staticWado;
 }
 
+const NO_ANSWER_MS = 30_000;
+
 const pad = (n: number | undefined, w: number) => String(n ?? 0).padStart(w, '0');
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60);
+
+/** One original file. A file that fails or never comes ends the export, and is named. */
+async function retrieve(client: any, options: DicomExportOptions, r: Ref, which: string): Promise<ArrayBuffer> {
+  let heard = Date.now();
+  let timer = 0;
+  let onAbort = () => {};
+  const stopped = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new DOMException('Export cancelled', 'AbortError'));
+    options.signal?.addEventListener('abort', onAbort);
+    timer = window.setInterval(() => Date.now() - heard > NO_ANSWER_MS && reject(new Error('no answer')), 1_000);
+  });
+  try {
+    const parts = await Promise.race([
+      client.retrieveInstance({
+        studyInstanceUID: options.studyInstanceUid,
+        seriesInstanceUID: r.seriesInstanceUid,
+        sopInstanceUID: r.sopInstanceUid,
+        progressCallback: () => (heard = Date.now()),
+      }),
+      stopped,
+    ]);
+    return Array.isArray(parts) ? parts[0] : parts;
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw e;
+    throw new Error(`${which} could not be loaded from the archive. Nothing was exported`);
+  } finally {
+    window.clearInterval(timer);
+    options.signal?.removeEventListener('abort', onAbort);
+  }
+}
 
 export async function exportDicomZip(
   { servicesManager, extensionManager },
   options: DicomExportOptions
 ): Promise<{ blob: Blob; files: number; filename: string }> {
+  if (mixesPeople(options, options.deidentify)) throw new Error(TWO_PEOPLE_EXPORT);
   const [ds] = extensionManager.getActiveDataSource();
   const config = ds.getConfig();
   const headers = servicesManager.services.userAuthenticationService?.getAuthorizationHeader?.() ?? {};
@@ -103,12 +143,13 @@ export async function exportDicomZip(
   let done = 0;
   for (const r of refs) {
     if (options.signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
-    const parts = await client.retrieveInstance({
-      studyInstanceUID: options.studyInstanceUid,
-      seriesInstanceUID: r.seriesInstanceUid,
-      sopInstanceUID: r.sopInstanceUid,
-    });
-    let buffer: ArrayBuffer = Array.isArray(parts) ? parts[0] : parts;
+    const which = `Image ${r.instanceNumber ?? done + 1} of series ${r.seriesNumber ?? '?'}`;
+    let buffer: ArrayBuffer = await retrieve(client, options, r, which);
+    try {
+      readDicomFile(new Uint8Array(buffer), r.sopInstanceUid);
+    } catch {
+      throw new Error(`${which} came damaged or was another file. Nothing was exported`);
+    }
     if (options.deidentify) {
       buffer = deidentifyPart10(buffer, { pseudonym, keepDates: options.keepDates, uidMap });
     }

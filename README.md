@@ -13,9 +13,21 @@ project doc: *Cornerstone3D DICOM Viewer: Competitive Plan*.
 **Product rule:** Leniewer must never look like OHIF. OHIF is the engine underneath; every screen
 uses Leniewer's own layout, theme and branding (see `CLAUDE.md`).
 
-Leniewer's design language is **Darkroom**: graphite surfaces with zero hue, one violet accent (Iris),
-Atkinson Hyperlegible type, a scan line instead of spinners, and three room themes (Reading room,
-Clinic, Daylight). Its tokens, icons and components live in `extensions/leniewer-core/src/ui`.
+Leniewer has two looks, switched in one press and remembered on the workstation. **Tide** is the
+default: charcoal reading panels, a teal worklist and one mint accent. **Studio** is its light version
+for bright offices. Images, and the ground around the panels, are black in both. Type is Manrope (Tide)
+and Onest (Studio), with Atkinson Hyperlegible Next for IDs, corner text and values because its 0 and O,
+1, l and I differ; all three are bundled under the SIL Open Font License, and nothing is fetched from
+outside. A scan line stands in for spinners. Tokens, icons and components live in
+`extensions/leniewer-core/src/ui`; the measured contrast of every colour is in
+[the feature's design](docs/features/focus-reading-screen.md#tokens).
+
+The reading screen has one left column (who is on screen, the films, the "not cleared" label) and one
+dock of tools below the images; no panel lies over the anatomy. **S** narrows or widens the films, **P**
+opens and closes the card with findings, key images and report, **F** is the focus view, and **F6** moves
+between the parts.
+Windows narrower than 1024 px keep the patient on one line and open films and findings from the dock.
+
 `pnpm check:no-ohif` (in CI) fails on any import of the engine's UI components in Leniewer code, and
 `tests/e2e/no-ohif.spec.ts` checks every main screen for OHIF's name, cyan, icons and identity.
 
@@ -53,6 +65,8 @@ python3 tests/fixtures/generate_ct.py fixtures-out     # prints current/prior St
 pnpm data:load fixtures-out
 python3 tests/fixtures/generate_hanging.py fixtures-hp  # mammography, chest X-ray, MR (hanging protocols)
 pnpm data:load fixtures-hp
+python3 tests/fixtures/generate_nonimage.py fixtures-nonimage  # ECG, PDF, video, unsupported objects (needs ffmpeg)
+pnpm data:load fixtures-nonimage
 
 pnpm dev                # http://localhost:3000
 ```
@@ -96,6 +110,18 @@ on-demand compilation and are not comparable.
 Budgets are in `tests/perf/budgets.ts` (first image 1.5 s, full CT load 6 s) and can be
 overridden with `BUDGET_*` env vars. CI runs on software WebGL with looser ceilings.
 
+## End-to-end fixtures
+
+`pnpm test:e2e` skips the flows whose studies are not named in the environment. The patient matching flows
+([rule](docs/features/patient-match-and-order.md)) use:
+
+| Variable | Fixture |
+| --- | --- |
+| `LENIEWER_MATCH_STUDIES` | `generate_ct.py OUT_DIR --match-pairs`, the text after `match=`: `row:reading,other` for each pair, joined by `/` |
+| `LENIEWER_CR_OTHER_STUDY` | `generate_hanging.py OUT_DIR`, the text after `cr_other=`: an MR of the chest X-ray patient |
+
+The CI workflow (`.github/workflows/ci.yml`) shows how each of the other studies is made and loaded.
+
 ## Hosted demo
 
 Every push to `main` publishes a demo to GitHub Pages at
@@ -127,5 +153,5 @@ pnpm build && pnpm test:perf
 
 ## Status
 
-Phase 1. Not a medical device and not cleared for diagnostic use; the reading status bar says so
-until a clearance is granted.
+Phase 1. Not a medical device and not cleared for diagnostic use; the reading screen always says
+so, at every size and in focus view, until a clearance is granted.

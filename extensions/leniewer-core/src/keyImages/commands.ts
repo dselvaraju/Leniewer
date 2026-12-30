@@ -1,10 +1,17 @@
 import { metaData } from '@cornerstonejs/core';
-import { keyImageStore } from './keyImageStore';
+import { frameOf, manyFrames, placeOf } from './frames';
+import { KeyImage, keyImageStore } from './keyImageStore';
 import { saveKeyImagesToArchive } from './keyImageSync';
+import { showImage, Shown } from './showImage';
 
-export function getKeyImageActions({ servicesManager, extensionManager }) {
+export function getKeyImageActions({ servicesManager, commandsManager, extensionManager }) {
   const notify = (message: string, type = 'info') =>
-    servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500 });
+    servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500, allowDuplicates: true });
+
+  const tell = (outcome: Shown) => {
+    if (outcome === 'planes') notify('Planes show the whole series. Go back to its images to see the flagged one.');
+    if (outcome === 'late') notify('That series did not open. Try it again.', 'warning');
+  };
 
   return {
     /** Flag or unflag the image shown in the active viewport (K). */
@@ -35,6 +42,7 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
         seriesInstanceUid: inst.SeriesInstanceUID ?? ds.SeriesInstanceUID,
         sopInstanceUid: inst.SOPInstanceUID ?? imageId,
         instanceNumber: inst.InstanceNumber,
+        ...(manyFrames(inst) ? { frame: frameOf(imageId) ?? imageIndex + 1 } : {}),
         seriesDescription: ds.SeriesDescription,
         seriesNumber: ds.SeriesNumber,
         modality: ds.Modality,
@@ -54,6 +62,7 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
       ) as string[];
       try {
         const saved = await saveKeyImagesToArchive({ extensionManager }, studyUids);
+        if (!saved) return;
         if (saved.length) {
           notify(
             saved.length === 1 ? 'Key images saved to the archive.' : `Key images saved for ${saved.length} studies.`,
@@ -68,31 +77,34 @@ export function getKeyImageActions({ servicesManager, extensionManager }) {
     },
 
     /** Show a key image: load its series in the active viewport at that image. */
-    leniewerShowKeyImage: ({ imageId }: { imageId: string }) => {
-      const k = keyImageStore.list().find(x => x.imageId === imageId);
+    leniewerShowKeyImage: async ({ image }: { image: KeyImage }) => {
+      const k = image && keyImageStore.find(image);
       if (!k) return;
       const { viewportGridService, displaySetService, cornerstoneViewportService } = servicesManager.services;
-      const ds =
-        displaySetService.getDisplaySetByUID(k.displaySetInstanceUID) ??
-        displaySetService.getActiveDisplaySets().find(d => d.SeriesInstanceUID === k.seriesInstanceUid);
-      if (!ds) {
+      // The pane it was flagged in first: one series can be shown as several.
+      const flaggedIn = displaySetService.getDisplaySetByUID(k.displaySetInstanceUID);
+      const place = placeOf([flaggedIn, ...displaySetService.getActiveDisplaySets()].filter(Boolean), k.seriesInstanceUid, k.sopInstanceUid, k.frame ?? frameOf(k.imageId));
+      if (!place) {
         notify('That series is not loaded in this session.', 'warning');
         return;
       }
       const viewportId = viewportGridService.getActiveViewportId();
-      const index = Math.max(0, ds.images?.findIndex?.(i => i.imageId === k.imageId) ?? k.imageIndex);
-      // Same series already on screen: just move to the image.
-      const shown = viewportGridService.getDisplaySetsUIDsForViewport(viewportId) ?? [];
-      const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportId);
-      if (shown[0] === ds.displaySetInstanceUID && typeof viewport?.setImageIdIndex === 'function') {
-        viewport.setImageIdIndex(index);
-        return;
+      const { ds, index, imageId } = place;
+      const displaySetInstanceUIDs = [ds.displaySetInstanceUID];
+      // Cine would carry on from the flagged image at once.
+      const { cineService } = servicesManager.services;
+      const pane = cornerstoneViewportService.getCornerstoneViewport(viewportId);
+      if (pane?.element && cineService?.getState().cines?.[viewportId]?.isPlaying) {
+        cineService.stopClip(pane.element, { viewportId });
+        cineService.setCine({ id: viewportId, isPlaying: false });
       }
-      viewportGridService.setDisplaySetsForViewport({
-        viewportId,
-        displaySetInstanceUIDs: [ds.displaySetInstanceUID],
-        viewportOptions: { initialImageOptions: { index } },
-      });
+      const shown = showImage({ servicesManager, viewportId, displaySetInstanceUID: ds.displaySetInstanceUID, imageId });
+      if (viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0] !== ds.displaySetInstanceUID) {
+        // The engine opens a series where it was left; that place becomes the flagged image.
+        commandsManager.runCommand('updateStoredPositionPresentation', { viewportId, displaySetInstanceUIDs, referencedImageId: imageId });
+        await viewportGridService.setDisplaySetsForViewport({ viewportId, displaySetInstanceUIDs, viewportOptions: { initialImageOptions: { index } } });
+      }
+      tell(await shown);
     },
   };
 }

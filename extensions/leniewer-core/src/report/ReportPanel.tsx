@@ -2,9 +2,12 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Tip } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
+import { useOpenStudies } from '../overlays/useStudyRelation';
+import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { collectFindings, collectKeyImages } from './collect';
 import { reportStore } from './reportStore';
+import { storedReportName } from './reportSync';
 
 /**
  * Right panel "Report": findings and impression for the current study, with
@@ -20,6 +23,15 @@ const STATUS: Record<string, string> = {
   final: 'Saved to the archive as final (not signed).',
 };
 
+
+/** Why the report of a study that names two people is not saved, and what of one that already was. */
+function refusedText(studyUid: string): string {
+  const { savedSrUid } = reportStore.get(studyUid);
+  if (!savedSrUid) return 'More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.';
+  const name = storedReportName(studyUid);
+  const changed = reportStore.status(studyUid) === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
+  return `More than one patient in this study. The saved report is in the archive under ${name ? `the name ${name}` : 'one of their names'} and needs checking.${changed}`;
+}
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -37,7 +49,8 @@ export function useReportStudy() {
 
 export function ReportPanel() {
   const { servicesManager, commandsManager, extensionManager } = useSystem();
-  const { measurementService } = servicesManager.services;
+  const { measurementService, displaySetService } = servicesManager.services;
+  useOpenStudies(displaySetService);
   const studyUid = useReportStudy();
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
@@ -125,6 +138,13 @@ export function ReportPanel() {
           ? `${keyImages.length} key image${keyImages.length === 1 ? '' : 's'} will be attached.`
           : 'Flag key images with K to attach them.'}
       </p>
+
+      {/* Above the buttons, where notices do not cover it. */}
+      {canSave && namesTwoPeople(studyUid) && (
+        <p className="lw-match-note" data-relation="different" data-cy="lw-report-refused">
+          {refusedText(studyUid)}
+        </p>
+      )}
 
       <div className="lw-keys-foot" style={{ flexWrap: 'wrap' }}>
         <span className="lw-set-hint" data-cy="leniewer-report-status">

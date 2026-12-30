@@ -11,6 +11,8 @@ on:
     paths:
       - '.github/workflows/demo.yml'
       - 'scripts/build-demo.sh'
+      - 'scripts/brand-dist.mjs'
+      - 'scripts/link-preview.mjs'
       - 'scripts/export-static-dicomweb.py'
       - 'config/demo/**'
       - 'samples/**'
@@ -47,6 +49,7 @@ jobs:
       - name: Build demo site
         env:
           LENIEWER_DEMO_BASE: /${{ github.event.repository.name }}/
+          LENIEWER_SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: scripts/build-demo.sh
       - name: Keep the site for the publish job
         if: github.event_name != 'pull_request'

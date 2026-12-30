@@ -1,7 +1,7 @@
 /** Shared pieces of Leniewer's hanging protocols. */
+/** 0 is the study being read, 1 the prior to compare with. No other study matches either (see patientMatch.ts). */
 export const studyIndex = (index: number) => ({
-  attribute: 'studyInstanceUIDsIndex',
-  from: 'options',
+  attribute: 'leniewerStudyOrder',
   required: true,
   constraint: { equals: { value: index } },
 });
