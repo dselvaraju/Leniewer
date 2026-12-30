@@ -7,9 +7,9 @@ const ANYWHERE = 3;
 
 /** Without the signs that mean "anything" to an archive. */
 export const cleanText = (text: string): string => text.replace(/[*?\\]/g, '').trim();
-const wordsOf = (text: string): string[] => [...new Set(cleanText(text).split(/[\s,^=&]+/).filter(Boolean))].sort((a, b) => b.length - a.length);
+export const wordsOf = (text: string): string[] => [...new Set(cleanText(text).split(/[\s,^=&]+/).filter(Boolean))].sort((a, b) => b.length - a.length);
 const LETTERS: Record<string, string> = { ł: 'l', ø: 'o', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe' };
-const plain = (value: unknown): string => `${value ?? ''}`.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/[łøđßæœ]/g, l => LETTERS[l]);
+export const plain = (value: unknown): string => `${value ?? ''}`.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/[łøđßæœ]/g, l => LETTERS[l]);
 
 /** ID, accession, name and description are asked for one by one: an archive wants all of one question to fit. */
 export function questionsFor(text: string): Asked[] {

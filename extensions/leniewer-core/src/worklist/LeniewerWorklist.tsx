@@ -1,87 +1,61 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { matchStudies, needsCheck, NO_NAME, openLabel, rankPriors, reasonText, RELATION_LABEL, whoText } from './patientMatch';
-import { useNavigate } from 'react-router-dom';
-import { prefs } from '../settings/prefs';
-import { utils } from '@ohif/core';
-import { Button, Dialog, Icon, LookSwitch, ScanLine, Tip, wearWorklistLook } from '../ui';
-import { SettingsMenu } from '../settings/SettingsMenu';
-import { SavedList, deleteList, markOpened, saveList, useOpened, useSavedLists } from './worklistStores';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useHref, useLocation, useNavigate } from 'react-router-dom';
 import { useAppConfig } from '@state';
-
+import { matchStudies, NO_NAME, openLabel, rankPriors } from './patientMatch';
+import { prefs } from '../settings/prefs';
+import { Button, Dialog, Icon, Kbd, LookSwitch, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, ScanLine, Tip, wearWorklistLook } from '../ui';
+import { SettingsMenu } from '../settings/SettingsMenu';
+import { deleteList, markOpened, markUnopened, renameList, SavedList, saveList, setView, useOpened, useSavedLists, useView } from './worklistStores';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
-import { DateRange, WorklistStudy, useStudyDetails, useStudySearch } from './useStudySearch';
-import { LocalImportControls } from '../localImport/LocalImport';
-import { shortModalities } from './modalities';
-
-const { formatDate } = utils;
-
-const MODALITIES = ['CT', 'MR', 'CR', 'DX', 'US', 'MG', 'PT', 'NM', 'XA'];
-const RANGES: { id: DateRange; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: '3d', label: '3 days' },
-  { id: '7d', label: '7 days' },
-  { id: '30d', label: '30 days' },
-  { id: 'all', label: 'All' },
-];
-
-const fmtTime = (t: string) => (t && t.length >= 4 ? `${t.slice(0, 2)}:${t.slice(2, 4)}` : '');
-const ageAt = (dob: string, at: string) => {
-  if (!dob || dob.length < 8 || !at || at.length < 8) return '';
-  let y = Number(at.slice(0, 4)) - Number(dob.slice(0, 4));
-  if (at.slice(4, 8) < dob.slice(4, 8)) y -= 1;
-  return y >= 0 ? `${y}Y` : '';
-};
-
-const Chip = ({ active, onClick, children }) => (
-  <button type="button" onClick={onClick} aria-pressed={active} className="lw-filter">
-    {children}
-  </button>
-);
-
-/** The study's modalities on one line; the rest are counted, and named in the tooltip. */
-function Modalities({ value }: { value?: string }) {
-  const { shown, more, all } = shortModalities(value);
-  const tag = (
-    <span className="lw-wl-mod" data-cy="lw-modalities">
-      {shown.join(' ')}
-      {more > 0 && ` +${more}`}
-    </span>
-  );
-  return more > 0 ? <Tip content={all.join(', ')}>{tag}</Tip> : tag;
-}
-
-type SortKey = 'date' | 'patient' | 'modality';
-const COLUMNS: { label: string; sort?: SortKey; className?: string }[] = [
-  { label: '', className: 'lw-wl-status-col' },
-  { label: 'Patient', sort: 'patient' },
-  { label: 'MRN' },
-  { label: 'DOB' },
-  { label: 'Study date', sort: 'date' },
-  { label: 'Mod', sort: 'modality' },
-  { label: 'Description', className: 'lw-wl-desc' },
-  { label: 'Accession' },
-  { label: 'Referring', className: 'lw-wl-opt' },
-  { label: 'Images', className: 'lw-wl-num lw-wl-opt' },
-];
-
-function sortStudies(list: WorklistStudy[], key: SortKey, asc: boolean) {
-  const val = (s: WorklistStudy) =>
-    key === 'patient' ? (s.patientName || '').toUpperCase() : key === 'modality' ? s.modalities || '' : `${s.date}${s.time}`;
-  const sorted = [...list].sort((a, b) => val(a).localeCompare(val(b)));
-  return asc ? sorted : sorted.reverse();
-}
+import { useWorklistFiles } from '../localImport/LocalImport';
+import { DateRange, useStudyDetails, useStudySearch, WorklistStudy } from './useStudySearch';
+import { PicturesContext } from './StudyPicture';
+import { StudyPictures } from './studyPictures';
+import { RowProps, rowId, StudyCard, StudyTable } from './StudyRows';
+import { OpenButton, StudyPreview } from './StudyPreview';
+import { Group, SortMenu, WorklistFilters } from './WorklistFilters';
+import { headline, SortBy, sortStudies } from './headline';
+import { ageAndSex, bornText, rangeText } from './words';
 
 /** ms in which a study that the list has just put there can't be opened. */
 const UNSEEN = 400;
 
+/** How the list was left, for coming back from reading. In memory only: it holds what was searched for. */
+type Left = { text: string; modalities: string[]; range: DateRange; unreadOnly: boolean; activeList: string | null; sort: SortBy; uid: string | null; scroll: number };
+let left: Left | null = null;
+
+function useWindowSize() {
+  const [size, setSize] = useState({ width: window.innerWidth });
+  useEffect(() => {
+    const on = () => setSize({ width: window.innerWidth });
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return size;
+}
+
+function useWidth(): [React.RefCallback<HTMLElement>, number] {
+  const [width, setWidth] = useState(() => (window.innerWidth < 1000 ? window.innerWidth - 32 : window.innerWidth * 0.62 - 52));
+  const watch = useRef<ResizeObserver>();
+  const ref = useCallback((el: HTMLElement | null) => {
+    watch.current?.disconnect();
+    if (!el) return;
+    setWidth(el.clientWidth);
+    watch.current = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.current.observe(el);
+  }, []);
+  return [ref, width];
+}
+
 /**
- * Leniewer worklist: one search box, quick date ranges, modality chips, a dense
- * sortable-by-date table, and a study panel with series and priors to pick
- * before opening. Keyboard: / search, ↑↓ select, Enter open, Esc clear.
+ * Leniewer worklist: a sentence that says what is listed, a card for each study with its own picture, and a
+ * large preview with one button. docs/features/worklist.md
  */
-export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
+export default function LeniewerWorklist({ extensionManager, servicesManager }: withAppTypes) {
   const [appConfig] = useAppConfig();
   const navigate = useNavigate();
+  const location = useLocation();
+  const readingHref = useHref('/reading');
   const [dataSource, setDataSource] = useState<any>(null);
   // Data sources must be initialised (auth headers, clients) before querying,
   // the same way OHIF's DataSourceWrapper does for its study list.
@@ -98,47 +72,69 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   }, [extensionManager]);
   const dataSourceName = dataSource?.getConfig?.()?.friendlyName ?? 'Archive';
 
-  const [text, setText] = useState('');
-  const [modalities, setModalities] = useState<string[]>([]);
-  const [range, setRange] = useState<DateRange>(
-    prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all'
-  );
+  const siteRange = (): DateRange => prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all';
+  const back = useRef(left);
+  const [text, setText] = useState(back.current?.text ?? '');
+  const [modalities, setModalities] = useState<string[]>(back.current?.modalities ?? []);
+  const [range, setRange] = useState<DateRange>(back.current?.range ?? siteRange());
   const filters = useMemo(() => ({ text, modalities, range }), [text, modalities, range]);
   const { studies: found, loading, error, limited, failed, waiting, key: answered, refresh, hurry } = useStudySearch(dataSource, filters);
   const opened = useOpened();
   const savedLists = useSavedLists();
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const [activeList, setActiveList] = useState<string | null>(null);
-  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'date', asc: false });
-  const [savingList, setSavingList] = useState(false);
-  const [listName, setListName] = useState('');
+  const view = useView();
+  const [unreadOnly, setUnreadOnly] = useState(back.current?.unreadOnly ?? false);
+  const [activeList, setActiveList] = useState<string | null>(back.current?.activeList ?? null);
+  const [sort, setSort] = useState<SortBy>(back.current?.sort ?? 'newest');
+  const [naming, setNaming] = useState<{ rename?: SavedList; name: string } | null>(null);
+  const [deleted, setDeleted] = useState<{ name: string; undo: () => void } | null>(null);
+  const [menu, setMenu] = useState<{ study: WorklistStudy; x: number; y: number } | null>(null);
   const studies = useMemo(
-    () => sortStudies(unreadOnly ? found.filter(s => !opened[s.studyInstanceUid]) : found, sort.key, sort.asc),
+    () => sortStudies(unreadOnly ? found.filter(s => !opened[s.studyInstanceUid]) : found, sort),
     [found, unreadOnly, opened, sort]
   );
-  const unreadCount = found.filter(s => !opened[s.studyInstanceUid]).length;
+  const unopened = useMemo(() => found.filter(s => !opened[s.studyInstanceUid]).length, [found, opened]);
 
   const applyList = (l: SavedList | null) => {
     setActiveList(l?.id ?? null);
     setText(l?.text ?? '');
     setModalities(l?.modalities ?? []);
-    setRange(l?.range ?? prefs.get().worklistRange ?? appConfig.leniewer?.worklistDefaultRange ?? 'all');
+    setRange(l?.range ?? siteRange());
     setUnreadOnly(l?.unreadOnly ?? false);
   };
-  const clearListIfEdited = () => setActiveList(null);
+  /** A filter changed by hand leaves the saved list; the list itself stays as it was saved. */
+  const edit = (change: () => void) => {
+    setActiveList(null);
+    change();
+  };
 
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const selected = studies.find(s => s.studyInstanceUid === selectedUid) ?? null;
-  const { series, seriesCheck, others, check } = useStudyDetails(dataSource, selected);
+  const { series, seriesCheck, others, check, again } = useStudyDetails(dataSource, selected);
   const matched = useMemo(
     () => (selected ? others.map(o => ({ ...o, match: matchStudies(selected.study, o.study) })) : []),
     [selected, others]
   );
   const searchRef = useRef<HTMLInputElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
   const leaving = useRef(false);
   /** The last two clicks on rows: the row, the list it was in, and when. */
   const clicks = useRef<{ uid: string; list: unknown; at: number }[]>([]);
-  const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
+
+  const files = useWorklistFiles();
+  const { width: windowWidth } = useWindowSize();
+  const [listRef, listWidth] = useWidth();
+  /** The preview is a page of its own. */
+  const paged = windowWidth < 1000;
+  const compact = view === 'compact' && !paged;
+  /** The compact table takes the width; the preview folds to a bar, and opens over it. */
+  const folded = compact && windowWidth < 1240;
+  const [unfolded, setUnfolded] = useState(false);
+
+  const pictures = useMemo(() => {
+    const root = dataSource?.getConfig?.()?.wadoRoot;
+    return new StudyPictures({ root, headers: () => servicesManager?.services.userAuthenticationService?.getAuthorizationHeader?.() ?? {} });
+  }, [dataSource]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => pictures.dispose(), [pictures]);
 
   useEffect(() => {
     document.body.classList.add('bg-background', 'overflow-hidden');
@@ -163,11 +159,14 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
   const [settled, setSettled] = useState(true);
   const [moves, setMoves] = useState(0);
   const listedAt = useRef(-UNSEEN);
+  const settle = () => {
+    movedAt.current = performance.now();
+    setSettled(false);
+    setMoves(n => n + 1);
+  };
   const choose = (uid: string | null, at?: number) => {
     if (at === undefined ? uid !== selectedUid : at - listedAt.current < UNSEEN) {
-      movedAt.current = performance.now();
-      setSettled(false);
-      setMoves(n => n + 1);
+      settle();
     }
     setSelectedUid(uid);
   };
@@ -188,411 +187,369 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     if (!studies.some(s => s.studyInstanceUid === selectedUid)) choose(studies[0].studyInstanceUid);
   }, [studies, selectedUid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The answer to a new search starts at its first study.
-  useLayoutEffect(() => choose(studies[0]?.studyInstanceUid ?? null), [answered]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The answer to a new search starts at its first study; back from reading, at the one that was left.
+  useLayoutEffect(() => {
+    const was = back.current?.uid;
+    const there = !!answered && studies.some(s => s.studyInstanceUid === was);
+    choose((there ? was : studies[0]?.studyInstanceUid) ?? null);
+    if (!answered) return;
+    if (there && rowsRef.current) {
+      rowsRef.current.scrollTop = back.current!.scroll;
+      rowsRef.current.focus({ preventScroll: true });
+    }
+    back.current = null;
+  }, [answered]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (study: WorklistStudy | null, withPriors = priorUids) => {
+  const now = { text, modalities, range, unreadOnly, activeList, sort, uid: selectedUid };
+  const latest = useRef(now);
+  latest.current = now;
+  useEffect(() => {
+    const scroller = rowsRef.current;
+    let scroll = 0;
+    const on = () => (scroll = scroller?.scrollTop ?? 0);
+    scroller?.addEventListener('scroll', on, { passive: true });
+    return () => {
+      scroller?.removeEventListener('scroll', on);
+      left = { ...latest.current, scroll };
+    };
+  }, []);
+
+  /** Whether a key or click meant what is on screen now. */
+  const seen = () => (window.event?.timeStamp ?? performance.now()) - movedAt.current >= UNSEEN;
+
+  const open = (study: WorklistStudy | null, withPriors = priorUids, inNewTab = false) => {
     // Until a search is answered, the studies listed are not what was asked for.
     if (waiting) return hurry();
     // One study is opened from here, and then the page changes.
     if (!study || leaving.current) return;
     // The time of the key or click itself: on a slow computer it can be handled much later.
-    if ((window.event?.timeStamp ?? performance.now()) - movedAt.current < UNSEEN) return;
-    leaving.current = true;
-    markOpened([study.studyInstanceUid]);
+    if (!seen()) return;
     const uids = [study.studyInstanceUid, ...withPriors].join(',');
+    if (inNewTab) {
+      window.open(`${readingHref}?StudyInstanceUIDs=${uids}`, '_blank', 'noopener');
+      return markOpened([study.studyInstanceUid]);
+    }
+    leaving.current = true;
+    pictures.stop();
+    markOpened([study.studyInstanceUid]);
     navigate(`/reading?StudyInstanceUIDs=${uids}`);
   };
 
+  /** On a narrow window the preview is a page: the browser's own back returns to the list. */
+  const page = paged && !!selectedUid && (location.state as any)?.preview === selectedUid && !!selected;
+  const showPage = (uid: string) => {
+    settle();
+    navigate(location.pathname + location.search, { state: { preview: uid } });
+  };
+
+  const onPress = (s: WorklistStudy, e: React.MouseEvent) => {
+    const early = e.timeStamp - listedAt.current < UNSEEN;
+    clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: studies, at: e.timeStamp }];
+    choose(s.studyInstanceUid, e.timeStamp);
+    if (e.ctrlKey || e.metaKey) return early ? undefined : open(s, [], true);
+    if (paged) showPage(s.studyInstanceUid);
+  };
+  // Both clicks on this study: the list may have changed under the pointer.
+  const onDouble = (s: WorklistStudy) =>
+    clicks.current.length === 2 &&
+    clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === studies && c.at - listedAt.current >= UNSEEN) &&
+    open(s, []);
+  const onMenu = (s: WorklistStudy, at: { x: number; y: number }) => !waiting && setMenu({ study: s, ...at });
+  // The rows are drawn once; what they call is always of now.
+  const calls = useRef({ onPress, onDouble, onMenu });
+  calls.current = { onPress, onDouble, onMenu };
+  const rowCalls = useMemo(
+    () => ({
+      onPress: (s: WorklistStudy, e: React.MouseEvent) => calls.current.onPress(s, e),
+      onDouble: (s: WorklistStudy) => void calls.current.onDouble(s),
+      onMenu: (s: WorklistStudy, at: { x: number; y: number }) => void calls.current.onMenu(s, at),
+    }),
+    []
+  );
+
+  const reveal = (uid: string) => document.getElementById(rowId(uid))?.scrollIntoView({ block: 'nearest' });
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const inSearch = document.activeElement === searchRef.current;
-      // Keys typed into a control (chip, checkbox, button, menu) belong to that
-      // control. Only the search box and the table itself drive the worklist.
       const target = e.target as HTMLElement | null;
-      const inOtherControl =
-        !inSearch &&
-        !!target?.closest?.('button, a, input, select, textarea, label, [role="checkbox"], [role="menuitem"], [contenteditable="true"]');
-      if (inOtherControl) {
-        return;
-      }
-      if (e.key === '/' && !inSearch) {
+      if (target?.closest?.('[role="dialog"], [role="menu"]')) return;
+      const inSearch = document.activeElement === searchRef.current;
+      if (e.key === 'F6') {
         e.preventDefault();
-        searchRef.current?.focus();
+        const stops = [searchRef.current, rowsRef.current, document.querySelector<HTMLElement>('.lw-wl-preview .lw-pv-open')].filter(Boolean) as HTMLElement[];
+        const at = stops.findIndex(s => s === document.activeElement || s.parentElement?.contains(document.activeElement));
+        return stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length]?.focus();
+      }
+      if (page) {
+        if (e.key === 'Escape') navigate(-1);
+        else if (e.key === 'Enter' && !e.repeat && !target?.closest?.('button, a, input, label')) open(selected);
         return;
       }
-      if (e.key === 'Escape' && inSearch) {
-        setText('');
-        searchRef.current?.blur();
-        return;
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const inPreview = !!target?.closest?.('.lw-wl-preview');
+      const inField = !inSearch && !!target?.closest?.('input, select, textarea, [contenteditable="true"]');
+      const inControl = inField || (!inSearch && !!target?.closest?.('button, a, label, [role="checkbox"]'));
+      const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8, Home: -Infinity, End: Infinity }[e.key];
+      // From a filter, up and down go on to the rows; in the preview they scroll it.
+      if (move !== undefined && !inPreview && !inField && (Math.abs(move) === 1 || !inSearch) && !target?.closest?.('[aria-haspopup]')) {
         e.preventDefault();
         const i = studies.findIndex(s => s.studyInstanceUid === selectedUid);
-        const next = studies.at(Math.min(studies.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1))));
+        const next = studies[Math.min(studies.length - 1, Math.max(0, i + move))];
         if (next) {
           choose(next.studyInstanceUid, e.timeStamp);
-          rowRefs.current[next.studyInstanceUid]?.scrollIntoView({ block: 'nearest' });
+          reveal(next.studyInstanceUid);
+          if (inControl) rowsRef.current?.focus({ preventScroll: true });
         }
         return;
       }
+      if (e.key === 'Escape') {
+        if (unfolded) return setUnfolded(false);
+        if (!inSearch) return;
+        if (text) edit(() => setText(''));
+        else searchRef.current?.blur();
+        return;
+      }
+      // Keys typed into a control (chip, checkbox, button, menu) belong to that control.
+      if (inControl) return;
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (!e.repeat) open(selected);
+        if (!e.repeat) open(selected, priorUids, e.ctrlKey || e.metaKey);
+        return;
+      }
+      if (inSearch || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === '/') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (e.key.toLowerCase() === 'v' && !paged) {
+        setView(compact ? 'cards' : 'compact');
+      } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && selected) {
+        e.preventDefault();
+        const box = document.getElementById(rowId(selected.studyInstanceUid))?.getBoundingClientRect();
+        if (box) onMenu(selected, { x: box.left + 90, y: box.top + 40 });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const toggleModality = (m: string) => {
-    clearListIfEdited();
-    setModalities(ms => (ms.includes(m) ? ms.filter(x => x !== m) : [...ms, m]));
-  };
+  useLayoutEffect(() => {
+    if (selectedUid) reveal(selectedUid);
+  }, [compact]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!deleted) return;
+    const timer = window.setTimeout(() => setDeleted(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [deleted]);
 
   useEffect(wearWorklistLook, []);
 
-  const builtIn = [
-    { id: 'all', label: 'All studies', count: undefined as number | undefined, apply: () => applyList(null) },
-  ];
+  const plain = !text.trim() && !modalities.length && JSON.stringify(range) === JSON.stringify(siteRange());
+  const asked = [text.trim() && `“${text.trim()}”`, range !== 'all' && rangeText(range), modalities.join(' or ')].filter(Boolean).join(', ');
+  const words = headline({ searching: waiting, error, found: found.length, unopened, unopenedOnly: unreadOnly, limited, failed, archive: dataSourceName, asked });
+  const empty = !waiting && !error && !failed.length && !found.length && !asked;
+  const label = openLabel(matched.filter(o => priorUids.includes(o.studyInstanceUid)).map(o => o.match.relation));
+  const regulatory = appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use';
+  const button = <OpenButton label={label} waiting={waiting} disabled={waiting || !settled} onOpen={() => open(selected)} />;
+  const rows: RowProps[] = studies.map(s => ({ study: s, selected: s.studyInstanceUid === selectedUid, opened: !!opened[s.studyInstanceUid], search: waiting ? '' : text, ...rowCalls }));
+  const listing = {
+    tabIndex: 0,
+    'aria-label': 'Studies',
+    'aria-busy': waiting,
+    'aria-activedescendant': selected ? rowId(selected.studyInstanceUid) : undefined,
+    'data-lw-scroller': true,
+  };
+  const preview = selected && (
+    <StudyPreview
+      study={selected}
+      search={waiting ? '' : text}
+      series={series}
+      seriesCheck={seriesCheck}
+      matched={matched}
+      check={check}
+      again={again}
+      ticked={priorUids}
+      onTick={(uid, on) => setPriorUids(u => (on ? [...u, uid] : u.filter(x => x !== uid)))}
+      waiting={waiting}
+    >
+      {button}
+    </StudyPreview>
+  );
 
   return (
-    <div className="lw-wl" data-cy="leniewer-worklist">
-      <header className="lw-wl-head">
-        <LeniewerLogo />
-        <span className="lw-vsep" />
-        <h1 className="lw-wl-title">Worklist</h1>
-        <div className="lw-wl-search">
-          <Icon name="search" size={16} />
-          <input
-            ref={searchRef}
-            value={text}
-            onChange={e => {
-              clearListIfEdited();
-              setText(e.target.value);
-            }}
-            placeholder="Name, ID, accession or description"
-            aria-label="Search by name, ID, accession or description"
-            data-cy="leniewer-worklist-search"
-          />
-          <kbd className="lw-kbd">/</kbd>
-        </div>
-        <div className="lw-wl-head-end">
-          <LocalImportControls />
-          <Tip content="Refresh the worklist">
-            <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
-          </Tip>
-          <LookSwitch />
-          <SettingsMenu />
-        </div>
-      </header>
-      {loading ? <ScanLine label="Searching the archive" /> : <div style={{ height: 2 }} />}
+    <PicturesContext.Provider value={pictures}>
+      <div className="lw-wl" data-view={compact ? 'compact' : 'cards'} data-paged={paged} data-page={page} data-cy="leniewer-worklist">
+        <main className="lw-wl-list" ref={listRef} data-narrow={listWidth < 720} data-wide={listWidth >= 1000} hidden={page}>
+          <div className="lw-wl-bar">
+            <LeniewerLogo />
+            <div className="lw-wl-search">
+              <Icon name="search" size={18} />
+              <input
+                ref={searchRef}
+                value={text}
+                onChange={e => edit(() => setText(e.target.value))}
+                placeholder="Name, ID, accession or description"
+                aria-label="Search by name, ID, accession or description"
+                autoComplete="off"
+                spellCheck={false}
+                data-cy="leniewer-worklist-search"
+              />
+              <Kbd>/</Kbd>
+            </div>
+            <div className="lw-wl-acts">
+              {files.menu}
+              <Tip content="Refresh the worklist">
+                <Button size="icon" icon="refresh" aria-label="Refresh" onClick={refresh} />
+              </Tip>
+              <LookSwitch />
+              <SettingsMenu />
+            </div>
+          </div>
 
-      <div className="lw-wl-main">
-        {/* Lists: built-in views and the reader's saved filters */}
-        <nav className="lw-wl-lists" aria-label="Worklists" data-cy="lw-worklists">
-          <div className="lw-wl-lists-title">Lists</div>
-          {builtIn.map(b => (
-            <button
-              key={b.id}
-              type="button"
-              className="lw-wl-list"
-              aria-current={activeList === null && !unreadOnly && !text && !modalities.length}
-              onClick={b.apply}
-            >
-              <Icon name="folder" size={16} />
-              <span>{b.label}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className="lw-wl-list"
-            aria-current={activeList === null && unreadOnly}
-            onClick={() => {
-              setActiveList(null);
-              setUnreadOnly(u => !u);
-            }}
-            data-cy="lw-list-unread"
-          >
-            <span className="lw-wl-dot" />
-            <span>Not yet opened</span>
-            <span className="lw-mono lw-wl-count">{unreadCount}</span>
-          </button>
-          {savedLists.length > 0 && <div className="lw-wl-lists-title">Saved</div>}
-          {savedLists.map(l => (
-            <div key={l.id} className="lw-wl-list-row">
-              <button
-                type="button"
-                className="lw-wl-list"
-                aria-current={activeList === l.id}
-                onClick={() => applyList(l)}
-                data-cy="lw-saved-list"
-              >
-                <Icon name="history" size={16} />
-                <span className="lw-truncate">{l.name}</span>
-              </button>
-              <Tip content="Delete this list">
+          <div className="lw-wl-head">
+            <div>
+              <h1>
+                <span className="lw-wl-total">{words.first}</span>
+                <small data-warn={words.warn} data-cy={words.warn ? 'lw-wl-note' : 'lw-wl-second'} title={words.count !== undefined ? 'On this workstation' : undefined}>
+                  {words.warn && <Icon name="warning" size={16} />}
+                  {words.count !== undefined && <b>{words.count} </b>}
+                  {words.second}
+                </small>
+              </h1>
+              {words.action && (
                 <button
                   type="button"
-                  className="lw-btn lw-btn--icon lw-finding-act"
-                  aria-label={`Delete list ${l.name}`}
-                  onClick={() => {
-                    deleteList(l.id);
-                    if (activeList === l.id) setActiveList(null);
-                  }}
+                  className="lw-link"
+                  onClick={() => (words.action === 'again' ? refresh() : words.action === 'all' ? edit(() => setUnreadOnly(false)) : edit(() => { setText(''); setModalities([]); setRange('all'); }))}
+                  data-cy="lw-wl-action"
                 >
-                  <Icon name="close" size={14} />
+                  {{ again: 'Try again', all: 'Show all', clear: 'Clear search and filters' }[words.action]}
                 </button>
-              </Tip>
+              )}
+              <span className="lw-sr-only" role="status">{waiting ? '' : `${words.first}. ${words.count ?? ''} ${words.second}`}</span>
             </div>
-          ))}
-          <Button className="lw-wl-save" icon="check" onClick={() => setSavingList(true)} data-cy="lw-save-list">
-            Save current filters
-          </Button>
-        </nav>
-
-        <div className="lw-wl-center">
-          <div className="lw-wl-filters">
-            {RANGES.map(r => (
-              <Chip
-                key={r.id}
-                active={range === r.id}
-                onClick={() => {
-                  clearListIfEdited();
-                  setRange(r.id);
-                }}
-              >
-                {r.label}
-              </Chip>
-            ))}
-            <span className="lw-vsep" />
-            {MODALITIES.map(m => (
-              <Chip key={m} active={modalities.includes(m)} onClick={() => toggleModality(m)}>
-                {m}
-              </Chip>
-            ))}
-            <span className="lw-wl-total">
-              {loading || waiting ? 'Searching…' : error ? 'Search failed' : `${studies.length} ${studies.length === 1 ? 'study' : 'studies'}`}
-            </span>
+            <div className="lw-wl-head-end">
+              <SortMenu sort={sort} onSort={setSort} />
+              {!paged && (
+                <Group className="lw-seg" role="group" aria-label="View">
+                  <button type="button" aria-pressed={!compact} aria-label="Cards" title="Cards (V)" onClick={() => setView('cards')}><Icon name="cards" size={18} /></button>
+                  <button type="button" aria-pressed={compact} aria-label="Compact table" title="Compact table (V)" onClick={() => setView('compact')} data-cy="lw-view-compact"><Icon name="rows" size={18} /></button>
+                </Group>
+              )}
+            </div>
           </div>
-
-          {!waiting && (limited || failed.length > 0) && (
-            <div className="lw-wl-note" role="status" data-cy="lw-wl-note">
-              {failed.length > 0 && `The search by ${failed.join(' and ')} failed. A study may be missing. `}
-              {limited && 'There may be more studies, and newer ones may be missing. Narrow the dates or the search.'}
+          <div className="lw-wl-scan">{loading && <ScanLine label="Searching the archive" />}</div>
+          {files.status}
+          {deleted && (
+            <div className="lw-local-status" role="status">
+              “{deleted.name}” deleted
+              <button type="button" className="lw-link" onClick={() => { deleted.undo(); setDeleted(null); }} data-cy="lw-list-undo">Undo</button>
             </div>
           )}
-          <div className="lw-wl-table-wrap" aria-busy={waiting}>
-            <table className="lw-wl-table">
-              <thead>
-                <tr>
-                  {COLUMNS.map(c => (
-                    <th key={c.label || 'status'} className={c.className} aria-sort={c.sort && sort.key === c.sort ? (sort.asc ? 'ascending' : 'descending') : undefined}>
-                      {c.sort ? (
-                        <button
-                          type="button"
-                          className="lw-wl-sort"
-                          onClick={() => setSort(s => ({ key: c.sort!, asc: s.key === c.sort ? !s.asc : c.sort !== 'date' }))}
-                        >
-                          {c.label}
-                          {sort.key === c.sort && <Icon name="chevron-down" size={12} className={sort.asc ? 'lw-flip-y' : undefined} />}
-                        </button>
-                      ) : (
-                        c.label
-                      )}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {studies.map(s => {
-                  const isSel = s.studyInstanceUid === selectedUid;
-                  const seen = !!opened[s.studyInstanceUid];
-                  return (
-                    <tr
-                      key={s.studyInstanceUid}
-                      ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
-                      onClick={e => {
-                        clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: studies, at: e.timeStamp }];
-                        choose(s.studyInstanceUid, e.timeStamp);
-                      }}
-                      // Both clicks on this study: the list may have changed under the pointer.
-                      onDoubleClick={() =>
-                        clicks.current.length === 2 &&
-                        clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === studies && c.at - listedAt.current >= UNSEEN) &&
-                        open(s, [])
-                      }
-                      aria-selected={isSel}
-                      data-opened={seen}
-                      data-cy="leniewer-worklist-row"
-                    >
-                      <td className="lw-wl-status-col">
-                        {!seen && (
-                          <Tip content="Not yet opened on this workstation">
-                            <span className="lw-wl-dot" data-cy="lw-unread-dot" />
-                          </Tip>
-                        )}
-                      </td>
-                      <td className="lw-wl-patient">{s.patientName || NO_NAME}</td>
-                      <td className="lw-mono lw-nowrap">{s.mrn}</td>
-                      <td className="lw-wl-dim lw-nowrap">
-                        {s.patientBirthDate ? `${formatDate(s.patientBirthDate)} (${ageAt(s.patientBirthDate, s.date)})` : ''}
-                      </td>
-                      <td className="lw-nowrap">
-                        {formatDate(s.date)} <span className="lw-wl-dim">{fmtTime(s.time)}</span>
-                      </td>
-                      <td>
-                        <Modalities value={s.modalities} />
-                      </td>
-                      <td className="lw-wl-desc" title={s.description}>{s.description}</td>
-                      <td className="lw-wl-dim lw-mono lw-nowrap">{s.accession}</td>
-                      <td className="lw-wl-dim lw-wl-opt">{s.referringPhysicianName}</td>
-                      <td className="lw-wl-dim lw-wl-num lw-mono lw-wl-opt">{s.instances || ''}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!loading && !waiting && !studies.length && (
-              <div className="lw-wl-empty">
-                {error ? `Archive search failed: ${error}` : unreadOnly ? 'Every study here has been opened.' : 'No studies match these filters.'}
-              </div>
-            )}
-          </div>
-        </div>
 
-        <aside className="lw-wl-preview" aria-busy={waiting} data-cy="leniewer-worklist-preview">
-          {selected ? (
-            <>
-              <div className="lw-wl-preview-id">
-                <div className="lw-wl-preview-name">{selected.patientName || NO_NAME}</div>
-                <div className="lw-wl-dim">
-                  MRN <span className="lw-mono">{selected.mrn}</span>
-                  {selected.patientBirthDate && ` · DOB ${formatDate(selected.patientBirthDate)} (${ageAt(selected.patientBirthDate, selected.date)})`}
-                </div>
-                <div className="lw-wl-preview-study">
-                  <Modalities value={selected.modalities} /> {selected.description}
-                </div>
-                <div className="lw-wl-dim">
-                  {formatDate(selected.date)} {fmtTime(selected.time)} · Acc <span className="lw-mono">{selected.accession}</span>
-                </div>
-              </div>
-
-              <div className="lw-wl-preview-body">
-                <div className="lw-set-title">Series{seriesCheck === 'done' && ` (${series.length})`}</div>
-                {seriesCheck === 'failed' && (
-                  <div className="lw-wl-dim" role="alert" data-cy="lw-wl-series-failed">The series list could not be loaded</div>
-                )}
-                <ul className="lw-wl-series">
-                  {series.map(se => (
-                    <li key={se.seriesInstanceUid}>
-                      <span className="lw-mono lw-wl-dim">{se.seriesNumber}</span>
-                      <span className="lw-wl-mod">{se.modality}</span>
-                      <span className="lw-truncate">{se.description || 'Unnamed series'}</span>
-                      <span className="lw-mono lw-wl-dim">{se.numSeriesInstances}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="lw-set-title">Other studies with this ID{check === 'done' && ` (${matched.length})`}</div>
-                {matched.length ? (
-                  <ul className="lw-wl-priors" data-cy="leniewer-worklist-priors">
-                    {matched.map(({ match, ...p }) => (
-                      <li key={p.studyInstanceUid} data-relation={match.relation}>
-                        <label data-cy={needsCheck(match.relation) ? 'leniewer-prior-mismatch' : 'leniewer-prior-verified'}>
-                          <input
-                            type="checkbox"
-                            checked={priorUids.includes(p.studyInstanceUid)}
-                            onChange={e =>
-                              setPriorUids(u =>
-                                e.target.checked ? [...u, p.studyInstanceUid] : u.filter(x => x !== p.studyInstanceUid)
-                              )
-                            }
-                          />
-                          <span className="lw-nowrap">{p.date ? formatDate(p.date) : 'No date'}</span>
-                          <Modalities value={p.modalities} />
-                          <span className="lw-truncate">{p.description}</span>
-                          <span className="lw-rel" data-relation={match.relation} data-cy="lw-wl-relation">{RELATION_LABEL[match.relation]}</span>
-                        </label>
-                        {reasonText(match) && (
-                          <div className="lw-match-note lw-wl-mismatch" data-relation={match.relation} data-cy="lw-match-note">
-                            {reasonText(match)}
-                            {needsCheck(match.relation) && ` (${whoText(match, formatDate)})`}
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="lw-wl-dim" data-cy="lw-wl-no-others">
-                    {{ searching: 'Looking for priors', failed: 'Could not check for priors', done: 'No other studies with this ID' }[check]}
-                  </div>
-                )}
-              </div>
-
-              <div className="lw-wl-preview-foot">
-                <Button
-                  variant="primary"
-                  size="lg"
-                  className="lw-w-full"
-                  shortcut="Enter"
-                  disabled={waiting || !settled}
-                  onClick={() => open(selected)}
-                  data-cy="leniewer-worklist-open"
-                >
-                  {waiting ? 'Searching' : openLabel(matched.filter(o => priorUids.includes(o.studyInstanceUid)).map(o => o.match.relation))}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <div className="lw-wl-empty">Select a study to see its series and priors.</div>
-          )}
-        </aside>
-      </div>
-
-      <footer className="lw-wl-foot">
-        <span>
-          <span className="lw-ok-dot" />
-          {dataSourceName}
-        </span>
-        <span className="lw-wl-keys">/ search · ↑↓ select · Enter open · Esc clear</span>
-        <span className="lw-wl-reg">{appConfig.leniewer?.regulatoryLabel ?? 'Not cleared for diagnostic use'}</span>
-      </footer>
-
-      <Dialog open={savingList} onOpenChange={setSavingList} title="Save these filters as a list" width={420} data-cy="lw-save-list-dialog">
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            const name = listName.trim();
-            if (!name) return;
-            const id = saveList({ name, text, modalities, range, unreadOnly });
-            setActiveList(id);
-            setListName('');
-            setSavingList(false);
-          }}
-        >
-          <p className="lw-set-hint lw-set-lead">
-            {[RANGES.find(r => r.id === range)?.label, modalities.join(', ') || 'all modalities', text && `“${text}”`, unreadOnly && 'not yet opened']
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          <input
-            className="lw-input"
-            autoFocus
-            value={listName}
-            onChange={e => setListName(e.target.value)}
-            placeholder="List name, for example CT this week"
-            aria-label="List name"
-            data-cy="lw-list-name"
+          <WorklistFilters
+            width={listWidth}
+            lists={savedLists}
+            active={activeList}
+            unopenedOnly={unreadOnly}
+            unopened={unopened}
+            plain={plain}
+            onAll={() => applyList(null)}
+            onUnopened={() => edit(() => setUnreadOnly(u => !u))}
+            onList={applyList}
+            onSave={() => setNaming({ name: '' })}
+            onRename={l => setNaming({ rename: l, name: l.name })}
+            onDelete={l => {
+              setDeleted({ name: l.name, undo: deleteList(l.id) });
+              if (activeList === l.id) setActiveList(null);
+            }}
+            range={range}
+            onRange={r => edit(() => setRange(r))}
+            modalities={modalities}
+            onModalities={m => edit(() => setModalities(m))}
           />
-          <div className="lw-dialog-foot">
-            <span className="lw-set-hint">Saved on this workstation.</span>
-            <Button variant="primary" type="submit" disabled={!listName.trim()} data-cy="lw-list-save">
-              Save list
-            </Button>
+
+          {empty && files.first}
+          <div className="lw-wl-rows" ref={rowsRef} hidden={empty} {...listing} role={compact ? 'group' : 'listbox'}>
+            {compact ? <StudyTable rows={rows} sort={sort} onSort={setSort} /> : rows.map(r => <StudyCard key={r.study.studyInstanceUid} {...r} />)}
           </div>
-        </form>
-      </Dialog>
-    </div>
+          {folded && selected && (
+            <div className="lw-wl-fold" aria-busy={waiting}>
+              <div>
+                <b><bdi>{selected.patientName || NO_NAME}</bdi></b>
+                <span>ID <span className="lw-wl-id">{selected.mrn || 'none'}</span>, {bornText(selected)}{ageAndSex(selected) && `, ${ageAndSex(selected)}`}</span>
+              </div>
+              <Button variant="secondary" onClick={() => setUnfolded(true)} aria-expanded={unfolded} data-cy="lw-wl-unfold">Preview</Button>
+              {!unfolded && button}
+            </div>
+          )}
+        </main>
+
+        {!empty && (paged ? page : !folded || unfolded) && (
+          <aside className="lw-wl-preview" aria-label={selected ? `Preview of ${selected.patientName || NO_NAME}` : 'Preview'} aria-busy={waiting} data-over={folded} data-cy="leniewer-worklist-preview">
+            {page && <button type="button" className="lw-pv-back" onClick={() => navigate(-1)} data-cy="lw-wl-back"><Icon name="chevron-left" size={18} />{words.first}</button>}
+            {folded && <Button className="lw-pv-close" size="icon" icon="close" aria-label="Close the preview" onClick={() => setUnfolded(false)} />}
+            {preview || <div className="lw-pv-note lw-pv-nothing">{waiting ? 'Searching' : 'Choose a study to see its picture, series and priors.'}</div>}
+          </aside>
+        )}
+
+        <footer className="lw-wl-foot">
+          <span className="lw-wl-reg">{regulatory}</span>
+          <span className="lw-wl-source">{dataSourceName}</span>
+          <span className="lw-wl-keys"><Kbd>↑</Kbd><Kbd>↓</Kbd> choose <Kbd>Enter</Kbd> open <Kbd>/</Kbd> search <Kbd>V</Kbd> view</span>
+        </footer>
+        {files.host}
+
+        <Menu open={!!menu} onOpenChange={o => !o && setMenu(null)}>
+          <MenuTrigger asChild><span className="lw-wl-point" style={{ left: menu?.x ?? 0, top: menu?.y ?? 0 }} /></MenuTrigger>
+          <MenuContent onCloseAutoFocus={e => { e.preventDefault(); rowsRef.current?.focus({ preventScroll: true }); }} data-cy="lw-row-menu">
+            {menu && (
+              <>
+                <MenuLabel><bdi>{menu.study.patientName || NO_NAME}</bdi>, ID {menu.study.mrn || 'none'}</MenuLabel>
+                {menu.study === selected && priorUids.length > 0 && <MenuItem icon="arrow-right" onSelect={() => open(menu.study)}>{label}</MenuItem>}
+                <MenuItem icon="arrow-right" onSelect={() => open(menu.study, [])}>{menu.study === selected && priorUids.length ? 'Open without priors' : 'Open'}</MenuItem>
+                <MenuItem icon="layout" onSelect={() => open(menu.study, [], true)}>Open in new tab</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon="search" disabled={!menu.study.mrn} onSelect={() => edit(() => { setText(menu.study.mrn); setModalities([]); setRange('all'); setUnreadOnly(false); })}>Show only this ID</MenuItem>
+                <MenuItem icon="eye-off" disabled={!opened[menu.study.studyInstanceUid]} onSelect={() => markUnopened(menu.study.studyInstanceUid)}>Mark as not yet opened</MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+
+        <Dialog open={!!naming} onOpenChange={o => !o && setNaming(null)} title={naming?.rename ? 'Rename this list' : 'Save these filters as a list'} width={420} data-cy="lw-save-list-dialog">
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              const name = naming?.name.trim();
+              if (!name) return;
+              if (naming!.rename) renameList(naming!.rename.id, name);
+              else setActiveList(saveList({ name, text, modalities, range, unreadOnly }));
+              setNaming(null);
+            }}
+          >
+            {!naming?.rename && (
+              <p className="lw-set-hint lw-set-lead">
+                {[text.trim() && `“${text.trim()}”`, rangeText(range), modalities.join(', ') || 'any modality', unreadOnly && 'not yet opened here'].filter(Boolean).join(', ')}
+              </p>
+            )}
+            <input
+              className="lw-input"
+              autoFocus
+              value={naming?.name ?? ''}
+              onChange={e => setNaming(n => n && { ...n, name: e.target.value })}
+              placeholder="List name, for example CT this week"
+              aria-label="List name"
+              data-cy="lw-list-name"
+            />
+            <div className="lw-dialog-foot">
+              <span className="lw-set-hint">Saved on this workstation.</span>
+              <Button variant="primary" type="submit" disabled={!naming?.name.trim()} data-cy="lw-list-save">
+                {naming?.rename ? 'Rename' : 'Save list'}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      </div>
+    </PicturesContext.Provider>
   );
 }

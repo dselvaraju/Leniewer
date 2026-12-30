@@ -12,7 +12,8 @@ export type WorklistSeries = {
   description: string;
 };
 
-export type DateRange = 'today' | '3d' | '7d' | '30d' | 'all';
+/** A preset, or days chosen by the reader (YYYYMMDD). */
+export type DateRange = 'today' | '3d' | '7d' | '30d' | 'all' | { from: string; to: string };
 
 export type WorklistFilters = {
   text: string;
@@ -25,6 +26,7 @@ const ymd = (d: Date) =>
 
 function rangeToDates(range: DateRange): { startDate?: string; endDate?: string } {
   if (range === 'all') return {};
+  if (typeof range === 'object') return { startDate: range.from, endDate: range.to };
   const days = { today: 0, '3d': 2, '7d': 6, '30d': 29 }[range];
   const end = new Date();
   const start = new Date();
@@ -82,6 +84,7 @@ const nothingYet = (study: WorklistStudy | null): Details => ({ study, series: [
 
 /** Series of the selected study, and the other studies filed under the same ID. Never those of the study before; asked again with every new list. */
 export function useStudyDetails(dataSource, study: WorklistStudy | null) {
+  const [tries, setTries] = useState(0);
   const [details, setDetails] = useState<Details>(nothingYet(null));
 
   useEffect(() => {
@@ -91,6 +94,7 @@ export function useStudyDetails(dataSource, study: WorklistStudy | null) {
     const uid = study.studyInstanceUid;
     const add = (part: Partial<Details>) => current && setDetails(d => ({ ...d, ...part }));
     // Open files answer at once, without a promise.
+    const ask = () => {
     Promise.resolve(dataSource.query.series.search(uid)).then(
       // Every study has a series: an empty list means that the answer could not be read.
       (s: WorklistSeries[] | undefined) => add({ series: s ?? [], seriesCheck: s?.length ? 'done' : 'failed' }),
@@ -100,10 +104,15 @@ export function useStudyDetails(dataSource, study: WorklistStudy | null) {
       others => add({ others, check: 'done' }),
       () => add({ check: 'failed' })
     );
+    };
+    // Not for every study that the arrow keys pass by.
+    const timer = window.setTimeout(ask, 120);
     return () => {
       current = false;
+      window.clearTimeout(timer);
     };
-  }, [dataSource, study]);
+  }, [dataSource, study, tries]);
 
-  return useMemo(() => (details.study === study ? details : nothingYet(study)), [details, study]);
+  const again = useCallback(() => setTries(n => n + 1), []);
+  return useMemo(() => ({ ...(details.study === study ? details : nothingYet(study)), again }), [details, study, again]);
 }

@@ -11,8 +11,8 @@ async function open(page: Page) {
 }
 async function search(page: Page, text: string) {
   await page.locator('[data-cy=leniewer-worklist-search]').fill(text);
-  await expect(total(page)).toHaveText('Searching…');
-  await expect(total(page)).not.toHaveText('Searching…');
+  await expect(total(page)).toHaveText('Searching');
+  await expect(total(page)).not.toHaveText('Searching');
 }
 
 test('safety: Enter before a search is answered does not open the study chosen before it', async ({ page }) => {
@@ -103,7 +103,7 @@ test('an answer of 200 studies says that there may be more', async ({ page }) =>
     await route.fulfill({ json: many });
   });
   await open(page);
-  await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('There may be more studies, and newer ones may be missing.');
+  await expect(page.locator('[data-cy=lw-wl-note]')).toContainText('There may be more, and newer ones may be missing.');
 });
 
 test('safety: a double-click opens nothing when the list changes between its clicks', async ({ page }) => {
@@ -206,7 +206,7 @@ test('safety: a double-click whose first click was on no row opens nothing', asy
   await open(page);
   await search(page, 'nobody-has-this');
   await expect(rows(page)).toHaveCount(0);
-  const table = (await page.locator('.lw-wl-table-wrap').boundingBox())!;
+  const table = (await page.locator('.lw-wl-rows').boundingBox())!;
   const at = [table.x + 200, table.y + 50] as const;
   await page.mouse.click(...at);
   await page.locator('[data-cy=leniewer-worklist-search]').fill('LENIEWER-SYN-001');
@@ -247,7 +247,7 @@ for (const [how, choose] of Object.entries(pick))
         '00100010': { vr: 'PN', Value: [{ Alphabetic: name }] },
         '00100020': { vr: 'LO', Value: [name] },
       });
-      let list = [study('Alpha^A', '1.1'), study('Bravo^B', '1.2')];
+      let list = [study('Alpha^A', '1.1'), study('Delta^D', '1.2')];
       await page.route(/\/studies\?/, async route => {
         await new Promise(r => setTimeout(r, 300));
         await route.fulfill({ json: list });
@@ -259,7 +259,7 @@ for (const [how, choose] of Object.entries(pick))
       const box = (await rows(page).nth(1).boundingBox())!;
       const button = (await page.locator('[data-cy=leniewer-worklist-open]').boundingBox())!;
       const openIt = () => (by === 'Enter' ? page.keyboard.press('Enter') : page.mouse.click(button.x + 40, button.y + 10));
-      list = [list[0], study('New^N', '1.9'), list[1]];
+      list = [list[0], study('Bravo^B', '1.9'), list[1]];
       await refresh.click();
       await rows(page).first().click();
       await expect(rows(page)).toHaveCount(3);
@@ -275,7 +275,7 @@ for (const [how, choose] of Object.entries(pick))
       await page.waitForTimeout(400);
       await rows(page).nth(2).click();
       await openIt();
-      await expect(page).toHaveURL(/StudyInstanceUIDs=1\.1/);
+      await expect(page).toHaveURL(/StudyInstanceUIDs=1\.2/);
     });
 
 test('safety: Enter opens nothing just after a refresh dropped the study chosen', async ({ page }) => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Button, Icon, ScanLine, wearWorklistLook } from '../ui';
+import { Button, Icon, Menu, MenuContent, MenuItem, MenuLabel, MenuTrigger, ScanLine, Tip, wearWorklistLook } from '../ui';
 import { useAppConfig } from '@state';
 
 import { LeniewerLogo } from '../branding/LeniewerLogo';
@@ -9,7 +9,7 @@ import { filesFromDrop, loadLocalFiles } from './loadLocalFiles';
 /**
  * Open DICOM files from this computer without uploading them anywhere.
  * Files are read in the browser into the `dicomlocal` data source and opened
- * in the Reading view. Used by the worklist (button + drop anywhere) and by
+ * in the Reading view. Used by the worklist (menu + drop anywhere) and by
  * the `/local` page.
  */
 
@@ -114,20 +114,19 @@ const PRIVACY = 'Files stay on this computer. Nothing is uploaded.';
 function StatusLine({ state, onDismiss }: { state: ImportState; onDismiss: () => void }) {
   if (state.kind === 'reading') {
     return (
-      <span className="text-muted-foreground flex items-center gap-2 text-[12px]" data-cy="leniewer-local-progress">
-        <ScanLine className="w-16" progress={state.total ? (100 * state.done) / state.total : null} label="Reading files" />
-        <span className="lw-mono">
-          {state.done} / {state.total}
-        </span>{' '}
-        files
-      </span>
+      <div className="lw-local-status" role="status" data-cy="leniewer-local-progress">
+        <ScanLine progress={state.total ? (100 * state.done) / state.total : null} label="Reading files" />
+        Reading {state.done} of {state.total} files
+      </div>
     );
   }
   if (state.kind === 'error') {
     return (
-      <button type="button" className="text-[12px] text-[var(--lw-warning)]" onClick={onDismiss} data-cy="leniewer-local-error">
+      <div className="lw-local-status lw-local-status--error" role="alert" data-cy="leniewer-local-error">
+        <Icon name="warning" size={16} />
         {state.message}
-      </button>
+        <Button size="icon" icon="close" aria-label="Dismiss" onClick={onDismiss} />
+      </div>
     );
   }
   return null;
@@ -135,53 +134,60 @@ function StatusLine({ state, onDismiss }: { state: ImportState; onDismiss: () =>
 
 function DropOverlay() {
   return (
-    <div
-      className="bg-background/85 pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
-      data-cy="leniewer-local-drop-overlay"
-    >
-      <div className="border-primary bg-card rounded-md border-2 border-dashed px-14 py-10 text-center">
-        <Icon name="upload" size={32} className="text-primary mx-auto mb-3" />
-        <div className="text-[15px] font-semibold">Drop DICOM files or folders to open them</div>
-        <div className="text-muted-foreground mt-1 text-[12px]">{PRIVACY}</div>
-      </div>
+    <div className="lw-drop" data-cy="leniewer-local-drop-overlay">
+      <Icon name="upload" size={32} />
+      <strong>Drop DICOM files or folders to open them</strong>
+      <span>{PRIVACY}</span>
     </div>
   );
 }
 
-/**
- * Worklist header control: "Open local" button, folder button, progress, and
- * drop-anywhere on the worklist window.
- */
-export function LocalImportControls() {
+/** Opening files from the worklist: its menu, its progress, the card of an empty archive, and a drop anywhere. */
+export function useWorklistFiles() {
   const { state, importFiles, clearError } = useLocalImport();
   const fileRef = useRef<HTMLInputElement>(null);
   const folderRef = useRef<HTMLInputElement>(null);
   const over = useWindowDrop(importFiles);
   const busy = state.kind === 'reading';
-  return (
-    <div className="flex items-center gap-2" data-cy="leniewer-local-import">
-      <StatusLine state={state} onDismiss={clearError} />
-      <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
-      <Button
-        icon="upload"
-        disabled={busy}
-        title={`Open DICOM files from this computer. ${PRIVACY} You can also drop files or folders anywhere here.`}
-        onClick={() => fileRef.current?.click()}
-        data-cy="leniewer-local-open-files"
-      >
-        Open local files
-      </Button>
-      <Button
-        icon="folder"
-        disabled={busy}
-        title={`Open a folder of DICOM files from this computer. ${PRIVACY}`}
-        onClick={() => folderRef.current?.click()}
-      >
-        Folder…
-      </Button>
-      {over && <DropOverlay />}
-    </div>
-  );
+  const files = () => fileRef.current?.click();
+  const folder = () => folderRef.current?.click();
+  return {
+    menu: (
+      <Menu>
+        <Tip content={`Open DICOM files from this computer. ${PRIVACY}`}>
+          <MenuTrigger asChild>
+            <Button icon="upload" disabled={busy} aria-label="Open files" data-cy="leniewer-local-open-files">
+              <span className="lw-wl-wide">Open files</span>
+            </Button>
+          </MenuTrigger>
+        </Tip>
+        <MenuContent align="end">
+          <MenuItem icon="document" onSelect={files}>Files</MenuItem>
+          <MenuItem icon="folder" onSelect={folder}>Folder</MenuItem>
+          <MenuLabel>{PRIVACY}</MenuLabel>
+        </MenuContent>
+      </Menu>
+    ),
+    status: <StatusLine state={state} onDismiss={clearError} />,
+    first: (
+      <div className="lw-wl-first" data-cy="lw-wl-first">
+        <Icon name="upload" size={32} />
+        <strong className="lw-wl-no-touch">Drop DICOM files or folders here</strong>
+        <span>{PRIVACY}</span>
+        <div>
+          <Button variant="primary" size="lg" disabled={busy} onClick={files}>Choose files</Button>
+          <Button variant="secondary" size="lg" disabled={busy} onClick={folder}>Choose folder</Button>
+        </div>
+      </div>
+    ),
+    /** Drawn once on the page. */
+    host: (
+      <>
+        <Pickers fileRef={fileRef} folderRef={folderRef} onFiles={importFiles} />
+        {over && <DropOverlay />}
+      </>
+    ),
+  };
 }
 
 /** `/local`: a Leniewer page for opening local files (replaces the engine's stock page). */

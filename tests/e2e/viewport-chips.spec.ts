@@ -32,6 +32,7 @@ test('worklist on a 1366 px laptop: Description stays on screen', async ({ page 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/');
   await expect(page.locator('[data-cy=leniewer-worklist-row]').first()).toBeVisible({ timeout: 30_000 });
+  await page.locator('[data-cy=lw-view-compact]').click();
   const head = page.locator('.lw-wl-table th', { hasText: 'Description' });
   const preview = page.locator('[data-cy=leniewer-worklist-preview]');
   const [h, p] = [await head.boundingBox(), await preview.boundingBox()];

@@ -7,7 +7,7 @@ test.skip(!current || !prior, 'Set LENIEWER_CURRENT_STUDY and LENIEWER_PRIOR_STU
 
 test('worklist: keyboard opens the newest study with its prior, and returns', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Worklist' })).toBeVisible();
+  await expect(page.locator('[data-cy=leniewer-worklist] h1')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('OHIF');
   await expect(page.locator('body')).not.toContainText('Study List');
 

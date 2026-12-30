@@ -39,7 +39,7 @@ jobs:
       - run: npm install -g pnpm@12.23.0
       - name: Link Leniewer packages into OHIF and install
         run: node scripts/link-ohif.mjs && pnpm -C ohif install --no-frozen-lockfile && pnpm install
-      - run: pip install pydicom numpy
+      - run: pip install pydicom numpy pillow
       # Public sample studies (~400 MB from the NCI Imaging Data Commons bucket);
       # only re-downloaded when the manifest changes.
       - uses: actions/cache@v4

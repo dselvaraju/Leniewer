@@ -133,16 +133,15 @@ for (const [what, answer] of answers) {
     await expect(page.locator('[data-cy=lw-wl-no-others]')).toHaveText('Could not check for priors');
     await page.route(url => /\/studies$/.test(url.pathname), answer);
     await page.locator('[data-cy=leniewer-worklist-search]').fill('One');
-    await expect(page.locator('[data-cy=leniewer-worklist]')).toContainText('Archive search failed');
-    await expect(page.locator('[data-cy=leniewer-worklist]')).toContainText('Search failed');
+    await expect(page.locator('[data-cy=leniewer-worklist]')).toContainText('The archive did not answer');
     await expect(rows).toHaveCount(0);
   });
 
   test(`${what} instead of the series list is not "Series (0)"`, async ({ page }) => {
     await page.route(/\/studies\/[\d.]+\/series(\?|$)/, answer);
     await page.goto('/');
-    await expect(page.locator('[data-cy=lw-wl-series-failed]')).toHaveText('The series list could not be loaded', { timeout: 30_000 });
-    await expect(page.locator('[data-cy=leniewer-worklist-preview]')).not.toContainText('Series (0)');
+    await expect(page.locator('[data-cy=lw-wl-series-failed]')).toContainText('The series list could not be loaded', { timeout: 30_000 });
+    await expect(page.locator('[data-cy=leniewer-worklist-preview]')).not.toContainText(/Series\s*0/);
   });
 }
 

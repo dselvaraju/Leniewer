@@ -13,7 +13,8 @@ export type WorklistStudy = {
   mrn: string;
   patientName: string;
   patientBirthDate: string;
-  instances: number;
+  /** null: the archive does not say. */
+  instances: number | null;
   description: string;
   modalities: string;
   referringPhysicianName: string;
@@ -51,7 +52,7 @@ function fromArchive(row: any): WorklistStudy {
     mrn,
     patientName: displayName(name),
     patientBirthDate: birthDate,
-    instances: Number(first(row, '00201208')) || 0,
+    instances: first(row, '00201208') === '' ? null : Number(first(row, '00201208')),
     description: first(row, '00081030'),
     modalities,
     referringPhysicianName: displayName(values(row, '00080090')[0]),
