@@ -46,6 +46,8 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   // Newest study is selected and its verified prior is pre-ticked
   await expect(page.locator('[data-cy=leniewer-prior-verified]')).toHaveCount(1);
   await expect(page.locator('[data-cy=leniewer-worklist-priors] input:checked')).toHaveCount(1);
+  // A row chosen within 0.4 s of a change of the list can't be opened yet
+  await page.waitForTimeout(500);
   // Clicking the newest row moves focus off any control; Enter then opens it
   await rows.first().click();
   await page.keyboard.press('Enter');

@@ -51,6 +51,7 @@ test('safety: the priors of one study are never opened with another', async ({ p
     await new Promise(r => setTimeout(r, 3000));
     await route.continue().catch(() => {});
   });
+  await page.waitForTimeout(500);
   await rows(page).nth(1).click();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/reading\?StudyInstanceUIDs=[\d.]+$/);
@@ -136,6 +137,7 @@ for (const gap of [0, 15, 40, 120])
   test(`safety: Enter pressed twice, ${gap} ms apart, opens and marks one study`, async ({ page }) => {
     await open(page);
     await page.locator('[data-cy=lw-list-unread]').click();
+    await page.waitForTimeout(500);
     await rows(page).nth(1).click();
     const name = await page.locator('.lw-wl-preview-name').innerText();
     await page.evaluate(async gap => {
@@ -228,4 +230,65 @@ test('priors ticked by the reader stay ticked after Refresh', async ({ page }) =
   await again;
   await expect(ticks).toHaveCount(2);
   for (let n = 0; n < 2; n++) await expect(ticks.nth(n)).toBeChecked();
+});
+
+const pick = {
+  'a click on a row': async (page: Page, at: { x: number; y: number }) => page.mouse.click(at.x, at.y),
+  'an arrow key': async (page: Page) => page.keyboard.press('ArrowDown'),
+};
+for (const [how, choose] of Object.entries(pick))
+  for (const by of ['Enter', 'the button'])
+    test(`safety: ${how}, then ${by}, opens nothing just after a refresh put another study in that place`, async ({ page }) => {
+      await open(page);
+      const study = (name: string, uid: string) => ({
+        '0020000D': { vr: 'UI', Value: [uid] },
+        '00080020': { vr: 'DA', Value: ['20250101'] },
+        '00080061': { vr: 'CS', Value: ['CT'] },
+        '00100010': { vr: 'PN', Value: [{ Alphabetic: name }] },
+        '00100020': { vr: 'LO', Value: [name] },
+      });
+      let list = [study('Alpha^A', '1.1'), study('Bravo^B', '1.2')];
+      await page.route(/\/studies\?/, async route => {
+        await new Promise(r => setTimeout(r, 300));
+        await route.fulfill({ json: list });
+      });
+      const refresh = page.getByRole('button', { name: 'Refresh' });
+      await refresh.click();
+      await expect(rows(page)).toHaveCount(2);
+      await page.waitForTimeout(500);
+      const box = (await rows(page).nth(1).boundingBox())!;
+      const button = (await page.locator('[data-cy=leniewer-worklist-open]').boundingBox())!;
+      const openIt = () => (by === 'Enter' ? page.keyboard.press('Enter') : page.mouse.click(button.x + 40, button.y + 10));
+      list = [list[0], study('New^N', '1.9'), list[1]];
+      await refresh.click();
+      await rows(page).first().click();
+      await expect(rows(page)).toHaveCount(3);
+      await page.waitForTimeout(150);
+      await choose(page, { x: box.x + 200, y: box.y + 10 });
+      await openIt();
+      await page.waitForTimeout(200);
+      // More than 0.4 s after the list, but not after the choice.
+      await openIt();
+      await page.waitForTimeout(300);
+      expect(page.url()).not.toContain('/reading');
+      // On a list that stays, a choice opens at once.
+      await page.waitForTimeout(400);
+      await rows(page).nth(2).click();
+      await openIt();
+      await expect(page).toHaveURL(/StudyInstanceUIDs=1\.1/);
+    });
+
+test('safety: Enter opens nothing just after a refresh dropped the study chosen', async ({ page }) => {
+  await open(page);
+  await rows(page).filter({ hasText: 'Synthetic, Leniewer' }).first().click();
+  await page.route(/\/studies\?/, async route => {
+    const all = await (await route.fetch()).json();
+    await route.fulfill({ json: all.filter((s: any) => (s['00100010']?.Value?.[0]?.Alphabetic ?? '').includes('Mammo')) });
+  });
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await page.waitForFunction(() => document.querySelector('.lw-wl-preview-name')?.textContent?.includes('Mammo'), null, { polling: 5 });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(500);
+  expect(page.url()).not.toContain('/reading');
 });

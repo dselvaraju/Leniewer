@@ -33,7 +33,8 @@ opened `Probe, ECG`: a **wrong patient defect**, to be fixed in this slice at th
 in the present layout, with the ticked priors tied to their study. Tests: `worklist-search.spec.ts`, `unit/search-text.spec.ts`.
 Both gates returned 36ad69d: a double-click or a second Enter could open another study when the list changed in between, and some searches
 missed studies without saying so. Now one study is opened from the page and no more, both clicks must be on the same study in the same list,
-and nothing opens (Enter, button or double-click) within 0.4 s of the list putting another study there. Both gates returned 8db2049 because the button lacked that last rule.
+and nothing opens (Enter, button or double-click) within 0.4 s of the list putting another study there. Both gates returned 8db2049 because the button lacked that last rule. They returned 6b62873
+because a row chosen by click or arrow just after the rows had moved could still be opened; such a choice now waits 0.4 s too.
 
 **Open after step 1 (minor or for later steps):** an archive that cuts its answer below 200 with a QIDO `Warning` header is not noticed; names are found
 with the accents the archive accepts; repeated Enter during a slow search opens the first result shortly after it appears; `*`, `?` and `\` are dropped without a word;

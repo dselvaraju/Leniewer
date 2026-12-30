@@ -151,19 +151,23 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     return ranked.slice(0, 1).map(o => o.uid);
   }, [selected, matched]);
   // Ticks stay when a refresh finds the same studies, matched the same way.
-  const offered = JSON.stringify([selectedUid, selected?.mrn, matched.map(o => [o.studyInstanceUid, o.match.relation])]);
+  const offered = JSON.stringify([selected?.study, selectedUid, matched.map(o => [o.studyInstanceUid, o.match.relation, o.study])]);
   const [ticked, setTicked] = useState<{ offered: string; uids: string[] }>();
   const priorUids = ticked?.offered === offered ? ticked.uids : suggested;
   const setPriorUids = (change: (uids: string[]) => string[]) => setTicked({ offered, uids: change(priorUids) });
 
   // A study chosen by the list, not by the reader, can't be opened before it could be seen:
-  // an Enter or a click on its way was meant for the one before.
+  // an Enter or a click on its way was meant for the one before. The same goes for a row that the
+  // reader chose just after the rows had changed: it may not be the one aimed at.
   const movedAt = useRef(-UNSEEN);
   const [settled, setSettled] = useState(true);
-  const choose = (uid: string | null) => {
-    if (uid !== selectedUid) {
+  const [moves, setMoves] = useState(0);
+  const listedAt = useRef(-UNSEEN);
+  const choose = (uid: string | null, at?: number) => {
+    if (at === undefined ? uid !== selectedUid : at - listedAt.current < UNSEEN) {
       movedAt.current = performance.now();
       setSettled(false);
+      setMoves(n => n + 1);
     }
     setSelectedUid(uid);
   };
@@ -171,9 +175,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
     if (settled) return;
     const timer = window.setTimeout(() => setSettled(true), UNSEEN);
     return () => window.clearTimeout(timer);
-  }, [settled, selectedUid]);
-  // The same for the rows under the pointer.
-  const listedAt = useRef(-UNSEEN);
+  }, [settled, moves]);
   useLayoutEffect(() => {
     listedAt.current = performance.now();
   }, [studies]);
@@ -229,7 +231,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
         const i = studies.findIndex(s => s.studyInstanceUid === selectedUid);
         const next = studies.at(Math.min(studies.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1))));
         if (next) {
-          setSelectedUid(next.studyInstanceUid);
+          choose(next.studyInstanceUid, e.timeStamp);
           rowRefs.current[next.studyInstanceUid]?.scrollIntoView({ block: 'nearest' });
         }
         return;
@@ -412,7 +414,7 @@ export default function LeniewerWorklist({ extensionManager }: withAppTypes) {
                       ref={el => (rowRefs.current[s.studyInstanceUid] = el)}
                       onClick={e => {
                         clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: studies, at: e.timeStamp }];
-                        setSelectedUid(s.studyInstanceUid);
+                        choose(s.studyInstanceUid, e.timeStamp);
                       }}
                       // Both clicks on this study: the list may have changed under the pointer.
                       onDoubleClick={() =>
