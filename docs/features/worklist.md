@@ -46,6 +46,12 @@ size of every row and of all that stands above them. Tests: "at the end of the l
 Both gates returned df37f68: the browser can also scroll the list forth again by itself (its scroll anchoring) when it had been cut back and gets its room again, and at
 125% display scaling scrolling started a wait though no row had moved. Anchoring is now off, any scroll that comes with a change of size starts the wait, in either
 direction, and rows count as moved from one pixel on. Tests: "high again", "shrinks and grows again", `worklist-scaled.spec.ts`.
+f6a5716 passed gate 4 and was approved at gate 5, with a green CI as condition.
+**Open:** a list that changes size there and back within one drawn frame, with a layout between, can be scrolled back by the browser without a wait, as only the scroll
+position is then seen to differ. It was made with emulated window sizes and a page script; 28 of 28 tries with a real window were held, and nothing in Leniewer does it.
+f6a5716 was accepted by the clinical lead against all criteria.
+**Open:** the folded bar (compact, under 1340 px) does not give the relation and reasons of a ticked prior, only the preview does (first to do). An ECG study without images
+says "1 item" on its card and "1 image" in the preview. In the compact table the last digit of a 10-character accession number can stand alone on a second line, and three modality tags stack.
 **Open:** the list of priors moves down when the series arrive after it, so a tick can land on the neighbouring prior (it shows; as before). A 160-character description
 makes a very tall compact row near 1340 px. Changing the view changes it in other open tabs too.
 **Open:** after opening local files the worklist lists those until the page is loaded again (as before).
