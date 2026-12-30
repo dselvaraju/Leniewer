@@ -40,6 +40,10 @@ because a row chosen by click or arrow just after the rows had moved could still
 with the accents the archive accepts; repeated Enter during a slow search opens the first result shortly after it appears; `*`, `?` and `\` are dropped without a word;
 "Cannot destructure property 'viewport'" can appear in the console when reading is left quickly.
 
+**Steps 2 to 7 are built** and wait for gates 4 and 5. Tests: `worklist-pictures.spec.ts`, `unit/worklist-*.spec.ts`. The static demo carries one drawn
+picture for each series. Different from the design: lists and dates are groups of toggle buttons (`aria-pressed`), not radio groups; the row's three columns
+end at a fixed 132 px so that all rows line up; the small picture stands in for the large one while that loads.
+
 **MedDream.** [Search](https://meddream.com/documentation/user-guide/search-of-studies/) by ID, name, accession, modality, description, date, source AE
 and report status, with sorting. [Opening](https://meddream.com/documentation/user-guide/opening-studies/) from the list, several in one window, or
 Ctrl for a new window. All are below, except source AE and report status (Open questions).
