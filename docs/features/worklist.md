@@ -46,7 +46,8 @@ size of every row and of all that stands above them. Tests: "at the end of the l
 Both gates returned df37f68: the browser can also scroll the list forth again by itself (its scroll anchoring) when it had been cut back and gets its room again, and at
 125% display scaling scrolling started a wait though no row had moved. Anchoring is now off, any scroll that comes with a change of size starts the wait, in either
 direction, and rows count as moved from one pixel on. Tests: "high again", "shrinks and grows again", `worklist-scaled.spec.ts`.
-f6a5716 passed gate 4 and was approved at gate 5, with a green CI as condition.
+f6a5716 passed gate 4 and was approved at gate 5, with a green CI as condition. CI had been red on 8db2049 to acdba31 without the builder noticing (five older flows expected
+the old wording and order; df37f68 and later hit the job's 45 minute limit). 5cbce11 changes only those tests and splits the flows into three CI parts; both gates passed it.
 **Open:** a list that changes size there and back within one drawn frame, with a layout between, can be scrolled back by the browser without a wait, as only the scroll
 position is then seen to differ. It was made with emulated window sizes and a page script; 28 of 28 tries with a real window were held, and nothing in Leniewer does it.
 f6a5716 was accepted by the clinical lead against all criteria.
@@ -60,7 +61,7 @@ makes a very tall compact row near 1340 px. Changing the view changes it in othe
 with the accents the archive accepts; repeated Enter during a slow search opens the first result shortly after it appears; `*`, `?` and `\` are dropped without a word;
 "Cannot destructure property 'viewport'" can appear in the console when reading is left quickly.
 
-**Steps 2 to 7 are built** and wait for gates 4 and 5. Tests: `worklist-pictures.spec.ts`, `unit/worklist-*.spec.ts`. The static demo carries one drawn
+**Steps 2 to 7 are built** and passed gates 4 and 5. Tests: `worklist-pictures.spec.ts`, `unit/worklist-*.spec.ts`. The static demo carries one drawn
 picture for each series. Different from the design: lists and dates are groups of toggle buttons (`aria-pressed`), not radio groups; the row's three columns
 end at a fixed 132 px so that all rows line up; the small picture stands in for the large one while that loads.
 
@@ -138,7 +139,7 @@ One box: "Name, ID, accession or description". It waits 250 ms after the last ke
 - Modalities. No text: one request each, merged. With text: ask without modality and filter in the browser. Never send a list joined by a backslash.
 - The part of a name, ID, accession or description that matched is underlined, so that it is clear why a row is listed.
 - A search that partly failed keeps its results and says so (Headline). An answer to an earlier search is dropped.
-- **While a search waits, Enter, double-click and the open button do nothing**, rows are `aria-busy`, at 55%, and the button says "Searching". When the answer comes, the first row is chosen; a second Enter opens it.
+- **While a search waits, Enter, double-click and the open button do nothing**, rows are `aria-busy`, at 55%, and the button says "Searching". When the answer comes, the first row is chosen, also over a row clicked before it; a second Enter opens it.
 
 ### Headline
 `h1`, one sentence for screen readers. First part 34/40 700 (30/36 under 600 px), second part 15/22 `textMid` with the number in `textHigh`. Warnings add the triangle icon and `warning`. A search or a failure is never shown as "0".
