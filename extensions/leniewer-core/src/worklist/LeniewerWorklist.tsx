@@ -197,32 +197,39 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   }, [settled, moves]);
   // Whose the rows are and where they stand, scrolling aside: a line that comes or goes above them,
   // or a longer description, puts another study under the pointer as surely as a new list does.
-  const places = useRef('');
+  const places = useRef<{ order: string; tops: number[] }>({ order: '', tops: [] });
   const stopPlacing = useRef(() => {});
   const sizes = useRef<ResizeObserver>();
   const sized = useRef(new Set<Element>());
-  const scrolledTo = useRef(new Map<Element, number>());
-  const place = () => {
+  const looks = useRef(new Map<Element, { scroll: number; height: number; content: number }>());
+  const place = (scrolling = false) => {
     const scroller = rowsRef.current;
     const list = scroller?.parentElement;
     if (!scroller || !list) return;
-    // At its end, a list that gets shorter or a window that gets taller makes the browser scroll back
-    // by itself: every row moves though none has another place in the list.
-    let cutBack = false;
+    // When the list or its content changes size, the browser may scroll by itself, back or forth:
+    // every row moves though none has another place in the list. The reader's scrolling changes no size.
+    let resized = false;
+    let shifted = false;
     for (const el of [scroller, list]) {
-      if ((scrolledTo.current.get(el) ?? 0) > el.scrollHeight - el.clientHeight + 1) cutBack = true;
-      scrolledTo.current.set(el, el.scrollTop);
+      const was = looks.current.get(el);
+      const is = { scroll: el.scrollTop, height: el.clientHeight, content: el.scrollHeight };
+      const other = !was || Math.abs(is.height - was.height) > 1 || Math.abs(is.content - was.content) > 1;
+      resized ||= other;
+      shifted ||= !!was && other && is.scroll !== was.scroll;
+      looks.current.set(el, other || !was ? is : { ...was, scroll: is.scroll });
     }
+    if (scrolling && !resized) return;
     // Any of these can change size without a new drawing: a font that arrives, the window.
     const parts = new Set<Element>([list, ...list.children, ...scroller.children, ...scroller.querySelectorAll('[data-uid]')]);
     for (const el of sized.current) if (!parts.has(el)) sizes.current?.unobserve(el);
     for (const el of parts) if (!sized.current.has(el)) sizes.current?.observe(el);
     sized.current = parts;
     const scrolled = scroller.scrollTop + list.scrollTop;
-    const tops = [...scroller.querySelectorAll('[data-uid]')].map(r => Math.round(r.getBoundingClientRect().top + scrolled));
-    const now = `${order} ${tops.join(' ')}`;
-    if (now === places.current && !cutBack) return;
-    places.current = now;
+    const tops = [...scroller.querySelectorAll('[data-uid]')].map(r => r.getBoundingClientRect().top + scrolled);
+    // Not exactly the same: on a scaled display a scrolled row stands a hair off.
+    const same = places.current.order === order && tops.length === places.current.tops.length && tops.every((t, i) => Math.abs(t - places.current.tops[i]) <= 1);
+    if (same && !shifted) return;
+    places.current = { order, tops };
     listedAt.current = Infinity;
     stopPlacing.current();
     stopPlacing.current = onceShown(() => (listedAt.current = performance.now()));
@@ -231,18 +238,19 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   placing.current = place;
   useLayoutEffect(() => {
     const again = () => placing.current();
+    const scrolled = () => placing.current(true);
     const list = rowsRef.current?.parentElement;
     sizes.current = new ResizeObserver(again);
     sized.current = new Set();
     // Scroll events don't bubble; this hears both the list's and the rows'.
-    list?.addEventListener('scroll', again, { capture: true, passive: true });
+    list?.addEventListener('scroll', scrolled, { capture: true, passive: true });
     return () => {
       sizes.current?.disconnect();
-      list?.removeEventListener('scroll', again, { capture: true });
+      list?.removeEventListener('scroll', scrolled, { capture: true });
       stopPlacing.current();
     };
   }, []);
-  useLayoutEffect(place);
+  useLayoutEffect(() => place());
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the

@@ -208,3 +208,69 @@ for (const view of ['cards', 'compact'])
     await moved(page, '1.4', y);
     await pressAtOnce(page, at);
   });
+
+const WIDE = { '00100010': { vr: 'PN', Value: [{ Alphabetic: 'WWWWWWWWW WWWWWWWWWW WWWWWWWWWWW^WWWWWWWWWW WWWWWWWWW WWWWWWWWWW' }] } };
+/** Without the browser's own steadying of the list, which Leniewer turns off, or with it: the wait must not depend on that. */
+for (const anchored of [false, true])
+  test(`safety: at the end of the list, the folded bar gets lower and high again${anchored ? ' (browser steadies the list)' : ''}; what follows opens no other study`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 1000, height: 760 });
+    await page.addInitScript(() => localStorage.setItem('leniewer.worklistView.v1', '{"kind":"compact"}'));
+    await archive(page, () => MANY);
+    if (anchored) await page.addStyleTag({ content: '.lw-wl-list, .lw-wl-rows { overflow-anchor: auto !important; }' });
+    await page.route(/\/dicom-web\/studies\?/, r => r.fulfill({ json: MANY.map(n => (n === 38 ? { ...study(n), ...WIDE } : study(n))) }));
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.waitForTimeout(700);
+    const list = (await page.locator('.lw-wl-rows').boundingBox())!;
+    await page.mouse.move(list.x + 300, list.y + 200);
+    await page.locator('#lw-row-1\\.38').click();
+    await page.waitForTimeout(600);
+    await page.mouse.wheel(0, 9000);
+    await page.waitForTimeout(700);
+    await page.locator('#lw-row-1\\.40').click({ position: { x: 300, y: 8 } });
+    await page.waitForTimeout(800);
+    const box = (await page.locator('#lw-row-1\\.38').boundingBox())!;
+    const at = [box.x + 300, box.y + box.height - 6] as const;
+    const opened: string[] = [];
+    context.on('page', p => opened.push(p.url()));
+    await context.route(/\/reading/, r => { opened.push(r.request().url()); return r.fulfill({ body: '' }); });
+    await page.mouse.click(...at);
+    await page.waitForTimeout(150);
+    await page.keyboard.down('Control');
+    await page.mouse.click(...at);
+    await page.keyboard.up('Control');
+    await page.waitForTimeout(300);
+    expect(opened.filter(u => u.includes('StudyInstanceUIDs') && !u.includes('1.38'))).toEqual([]);
+  });
+
+for (const view of ['cards', 'compact'])
+  for (const what of ['last row', 'window'])
+    test(`safety: at the end of the list of ${view}, a ${what} that shrinks and grows again moves the rows; a click just then opens nothing`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 760 });
+      await page.addInitScript(v => localStorage.setItem('leniewer.worklistView.v1', JSON.stringify({ kind: v })), view);
+      await archive(page, () => MANY);
+      await page.addStyleTag({ content: '.lw-wl-list, .lw-wl-rows { overflow-anchor: auto !important; }' });
+      let long = true;
+      await page.route(/\/dicom-web\/studies\?/, r => r.fulfill({ json: MANY.map(n => (n === 40 && long ? { ...study(n), ...LONG } : study(n))) }));
+      const refresh = () => page.getByRole('button', { name: 'Refresh' }).click();
+      await refresh();
+      await page.waitForTimeout(700);
+      const list = (await page.locator('.lw-wl-rows').boundingBox())!;
+      await page.mouse.move(list.x + 300, list.y + 200);
+      await page.mouse.wheel(0, 9000);
+      await page.waitForTimeout(700);
+      const change = async (big: boolean) => {
+        if (what === 'window') return page.setViewportSize({ width: 1440, height: big ? 760 : 830 });
+        long = big;
+        await refresh();
+      };
+      await change(false);
+      await page.waitForTimeout(900);
+      const before = await page.evaluate(() => document.getElementById('lw-row-1.38')!.getBoundingClientRect().top);
+      await change(true);
+      const went = await page
+        .waitForFunction(y => Math.abs(document.getElementById('lw-row-1.38')!.getBoundingClientRect().top - y) > 5, before, { polling: 5, timeout: 1000 })
+        .catch(() => null);
+      // Where the browser leaves the rows alone there is nothing to guard.
+      if (!went) return;
+      await pressAtOnce(page, [500, before + 8]);
+    });

@@ -43,6 +43,9 @@ and the compact table left no room for descriptions near 1280 px. The wait now s
 Both gates returned acdba31: at the end of the list the browser scrolls back by itself when the list gets shorter, the window taller or the folded bar lower,
 and a font that arrived late moved rows with no new drawing; neither started the wait. `place` now also notices a scroll position that was cut back, and watches the
 size of every row and of all that stands above them. Tests: "at the end of the list" and "a font that arrives late".
+Both gates returned df37f68: the browser can also scroll the list forth again by itself (its scroll anchoring) when it had been cut back and gets its room again, and at
+125% display scaling scrolling started a wait though no row had moved. Anchoring is now off, any scroll that comes with a change of size starts the wait, in either
+direction, and rows count as moved from one pixel on. Tests: "high again", "shrinks and grows again", `worklist-scaled.spec.ts`.
 **Open:** the list of priors moves down when the series arrive after it, so a tick can land on the neighbouring prior (it shows; as before). A 160-character description
 makes a very tall compact row near 1340 px. Changing the view changes it in other open tabs too.
 **Open:** after opening local files the worklist lists those until the page is loaded again (as before).

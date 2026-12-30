@@ -4,7 +4,7 @@ const B = 'body.leniewer';
 export const worklistCss = `
 ${B} .lw-wl { position: relative; display: grid; gap: 0 20px; grid-template: 'list prev' minmax(0, 1fr) 'foot foot' minmax(32px, auto) / minmax(0, 1fr) clamp(400px, 38vw, 960px); height: 100vh; height: 100dvh; padding: 16px 16px 0; background: var(--lw-surface-1); color: var(--lw-text-high); font: 500 14px/20px var(--lw-font-ui); font-variant-numeric: tabular-nums; }
 ${B} .lw-wl * { min-width: 0; }
-${B} .lw-wl-list { grid-area: list; display: flex; flex-direction: column; min-height: 0; }
+${B} .lw-wl-list { grid-area: list; display: flex; flex-direction: column; min-height: 0; overflow-anchor: none; }
 ${B} .lw-wl-id { font-family: var(--lw-font-id); letter-spacing: .01em; }
 ${B} .lw-wl-dim, ${B} .lw-wl [data-blank='true'] { color: var(--lw-text-mid); }
 ${B} .lw-wl-hit { background: none; color: inherit; text-decoration: underline; text-decoration-color: var(--lw-accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
@@ -53,7 +53,7 @@ ${B} .lw-wl-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 ${B} .lw-wl-dates label { font: 600 13px/18px var(--lw-font-ui); color: var(--lw-text-mid); }
 ${B} .lw-wl-dates input { margin-top: 6px; }
 
-${B} .lw-wl-rows { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px 0 -4px; padding: 4px 6px 8px 4px; outline: none; }
+${B} .lw-wl-rows { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; margin: 0 -6px 0 -4px; padding: 4px 6px 8px 4px; outline: none; }
 ${B} .lw-wl-rows:focus-visible [aria-selected='true'] { outline: 2px solid var(--lw-text-high); outline-offset: 2px; }
 ${B} .lw-wl-rows[aria-busy='true'] :is(.lw-scard, tbody), ${B} .lw-pv-scroll[aria-busy='true'], ${B} .lw-wl-fold[aria-busy='true'] > :first-child { opacity: .4; }
 ${B} .lw-scard { display: grid; grid-template-columns: 64px minmax(0, 1.08fr) minmax(0, 1.12fr) 132px; align-items: center; gap: 0 16px; min-height: 80px; padding: 8px 16px 8px 8px; border-radius: 16px; background: var(--lw-surface-2); box-shadow: inset 0 0 0 1px var(--lw-line); cursor: pointer; }
