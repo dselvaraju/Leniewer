@@ -20,6 +20,16 @@ import { ageAndSex, bornText, rangeText } from './words';
 /** ms in which a study that the list has just put there can't be opened. */
 const UNSEEN = 400;
 
+/** Calls once what is drawn now is on screen: a long list on a slow computer takes its time. */
+function onceShown(then: () => void): () => void {
+  let timer = 0;
+  const frame = requestAnimationFrame(() => (timer = window.setTimeout(then)));
+  return () => {
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+  };
+}
+
 /** How the list was left, for coming back from reading. In memory only: it holds what was searched for. */
 type Left = { text: string; modalities: string[]; range: DateRange; unreadOnly: boolean; activeList: string | null; sort: SortBy; uid: string | null; scroll: number };
 let left: Left | null = null;
@@ -92,6 +102,8 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
     () => sortStudies(unreadOnly ? found.filter(s => !opened[s.studyInstanceUid]) : found, sort),
     [found, unreadOnly, opened, sort]
   );
+  /** Which row is whose. A refresh that brings the same again moves nothing. */
+  const order = useMemo(() => JSON.stringify(studies.map(s => [s.studyInstanceUid, s.patientName, s.mrn])), [studies]);
   const unopened = useMemo(() => found.filter(s => !opened[s.studyInstanceUid]).length, [found, opened]);
 
   const applyList = (l: SavedList | null) => {
@@ -160,7 +172,8 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   const [moves, setMoves] = useState(0);
   const listedAt = useRef(-UNSEEN);
   const settle = () => {
-    movedAt.current = performance.now();
+    // Until it is on screen, and from then on for a moment.
+    movedAt.current = Infinity;
     setSettled(false);
     setMoves(n => n + 1);
   };
@@ -170,14 +183,22 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
     }
     setSelectedUid(uid);
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (settled) return;
-    const timer = window.setTimeout(() => setSettled(true), UNSEEN);
-    return () => window.clearTimeout(timer);
+    let timer = 0;
+    const cancel = onceShown(() => {
+      movedAt.current = performance.now();
+      timer = window.setTimeout(() => setSettled(true), UNSEEN);
+    });
+    return () => {
+      cancel();
+      window.clearTimeout(timer);
+    };
   }, [settled, moves]);
   useLayoutEffect(() => {
-    listedAt.current = performance.now();
-  }, [studies]);
+    listedAt.current = Infinity;
+    return onceShown(() => (listedAt.current = performance.now()));
+  }, [order]);
 
   // Keep the selection inside the current results. When a search or filter
   // drops the selected study, select the newest match instead of leaving the
@@ -244,7 +265,7 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
 
   const onPress = (s: WorklistStudy, e: React.MouseEvent) => {
     const early = e.timeStamp - listedAt.current < UNSEEN;
-    clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: studies, at: e.timeStamp }];
+    clicks.current = [...clicks.current.slice(-1), { uid: s.studyInstanceUid, list: order, at: e.timeStamp }];
     choose(s.studyInstanceUid, e.timeStamp);
     if (e.ctrlKey || e.metaKey) return early ? undefined : open(s, [], true);
     if (paged) showPage(s.studyInstanceUid);
@@ -252,7 +273,7 @@ export default function LeniewerWorklist({ extensionManager, servicesManager }: 
   // Both clicks on this study: the list may have changed under the pointer.
   const onDouble = (s: WorklistStudy) =>
     clicks.current.length === 2 &&
-    clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === studies && c.at - listedAt.current >= UNSEEN) &&
+    clicks.current.every(c => c.uid === s.studyInstanceUid && c.list === order && c.at - listedAt.current >= UNSEEN) &&
     open(s, []);
   const onMenu = (s: WorklistStudy, at: { x: number; y: number }) => !waiting && setMenu({ study: s, ...at });
   // The rows are drawn once; what they call is always of now.

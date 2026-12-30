@@ -7,9 +7,9 @@ const rows = (page: Page) => page.locator('[data-cy=leniewer-worklist-row]');
 const big = (page: Page) => page.locator('[data-cy=lw-wl-picture]');
 const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
-type Made = { name?: string; id?: string; mods?: string[]; images?: number; description?: string; born?: string };
+type Made = { uid?: string; name?: string; id?: string; mods?: string[]; images?: number; description?: string; born?: string };
 const row = (n: number, m: Made = {}) => ({
-  '0020000D': { vr: 'UI', Value: [`1.${n}`] },
+  '0020000D': { vr: 'UI', Value: [m.uid ?? `1.${n}`] },
   '00080020': { vr: 'DA', Value: ['20261201'] },
   '00080030': { vr: 'TM', Value: [String(235959 - n).padStart(6, '0')] },
   '00080050': { vr: 'SH', Value: [`ACC-${n}`] },
@@ -249,4 +249,55 @@ test('the right-click menu names the patient, and opens without priors', async (
   await expect(menu).toContainText('Patient2, A');
   await menu.getByRole('menuitem', { name: 'Open', exact: true }).click();
   await expect(page).toHaveURL(/StudyInstanceUIDs=1\.2$/);
+});
+
+for (const how of ['Enter after the study chosen is gone', 'a click on a row, then Enter'])
+  test(`safety: on a slow computer with a long list, ${how} opens nothing before the new list was on screen for a moment`, async ({ page }) => {
+    const studies: Made[] = Array.from({ length: 200 }, (_, i) => ({ uid: `1.${i + 1}`, name: `Patient${i + 1}^A` }));
+    await archive(page, studies);
+    await page.waitForTimeout(500);
+    const slow = await page.context().newCDPSession(page);
+    await slow.send('Emulation.setCPUThrottlingRate', { rate: 8 });
+    // Presses in the page itself, at each frame from the change on, and notes how long the new list had been painted.
+    const result = page.evaluate(
+      how =>
+        new Promise<number>(done => {
+          const name = document.querySelector('.lw-wl-preview-name')!.textContent;
+          const second = () => document.querySelectorAll<HTMLElement>('[data-cy=leniewer-worklist-row]')[1];
+          const before = second().dataset.uid;
+          let shown = Infinity;
+          let seen = false;
+          const begun = performance.now();
+          const step = () => {
+            const changed = document.querySelector('.lw-wl-preview-name')?.textContent !== name || second()?.dataset.uid !== before;
+            if (changed) {
+              // Timers run after the frame is on screen.
+              if (!seen) setTimeout(() => (shown = performance.now()));
+              if (!seen && how.startsWith('a click')) second()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+              seen = true;
+              document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+              if (location.pathname.includes('/reading')) return done(performance.now() - shown);
+            }
+            if (performance.now() - begun > 20_000) return done(-1);
+            requestAnimationFrame(step);
+          };
+          step();
+        }),
+      how
+    );
+    studies.splice(0, 1);
+    studies.splice(1, 0, { uid: '2.1', name: 'New^N' });
+    await page.getByRole('button', { name: 'Refresh' }).evaluate(b => (b as HTMLElement).click());
+    const after = await result;
+    expect(after).toBeGreaterThanOrEqual(380);
+  });
+
+test('a refresh that brings the same studies holds nothing back', async ({ page }) => {
+  await archive(page, [{}, {}, {}]);
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await page.waitForTimeout(150);
+  await rows(page).nth(1).click();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/StudyInstanceUIDs=1\.2/);
 });
