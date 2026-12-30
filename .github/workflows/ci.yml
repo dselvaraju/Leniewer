@@ -9,6 +9,12 @@ jobs:
   build-and-perf:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The flows take longer than one job may: each part runs a third, on a machine of its own.
+    # The speed test runs in the first part only, before any flow, as it always did.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
       # Playwright uses the runner's Chrome; its own browser download is not needed.
       CHROME_PATH: /usr/bin/google-chrome
@@ -45,7 +51,7 @@ jobs:
       # too much for an absolute budget. Main's app sources are swapped in, built
       # with the same OHIF pin and main's own dependencies, then restored.
       - name: Build main for performance comparison
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && matrix.part == 1
         run: |
           git fetch --depth=1 origin "${{ github.base_ref }}"
           git worktree add "$RUNNER_TEMP/base-src" FETCH_HEAD
@@ -123,6 +129,7 @@ jobs:
           echo "warm-up done"
       - name: Performance smoke test
         id: perf
+        if: matrix.part == 1
         env:
           LENIEWER_EXPECTED_IMAGES: '400'
           # On PRs: fail if >20 % slower than main on this runner (PERF_BASELINE_URL).
@@ -141,6 +148,6 @@ jobs:
       # Also after a slow run: the flows say something else.
       - name: End-to-end flows
         if: success() || steps.perf.outcome == 'failure'
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard ${{ matrix.part }}/3
       - if: failure()
         run: tail -100 serve.log

@@ -87,11 +87,16 @@ test('worklist pre-selects the prior of the same modality, not just the newest',
   await page.keyboard.press('/');
   await page.keyboard.type('Chest');
   await expect(rows.filter({ hasText: 'LENIEWER-SYN-CR' }).first()).toBeVisible();
-  await rows.first().click(); // newest: the current chest X-ray
+  // The search also finds descriptions, so other patients' chest CTs are listed above.
+  await expect(page.locator('.lw-wl-rows')).toHaveAttribute('aria-busy', 'false');
+  const current = rows.filter({ hasText: 'Chest X-ray' }).first();
+  await current.click();
   const checked = page.locator('[data-cy=leniewer-worklist-priors] li').filter({ has: page.locator('input:checked') });
   await expect(checked).toHaveCount(1);
   await expect(checked).toContainText('CR');
-  await rows.first().click();
+  await current.click();
+  // A row chosen just after the list changed opens once it was there for a moment.
+  await page.waitForTimeout(500);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/reading\\?StudyInstanceUIDs=${cr},${crPrior}`));
 });
