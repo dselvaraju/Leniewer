@@ -248,6 +248,11 @@ ${B} .lw-settings-tab { height: 32px; padding: 0 10px; text-align: left; border:
 ${B} .lw-settings-tab:hover { background: var(--lw-surface-3); color: var(--lw-text-high); }
 ${B} .lw-settings-tab[aria-current='true'] { background: var(--lw-accent-soft); color: var(--lw-text-high); }
 ${B} .lw-settings-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 0 22px; }
+@media (max-width: 640px) {
+  ${B} .lw-settings-main { flex-direction: column; gap: 14px; }
+  ${B} .lw-settings-nav { flex-flow: row wrap; width: auto; padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--lw-line); }
+  ${B} .lw-settings-body { padding: 0 4px 0 0; }
+}
 ${B} .lw-set-section { margin-bottom: 18px; }
 ${B} .lw-set-title { margin: 0 0 2px; font: 600 12px/16px var(--lw-font-ui); color: var(--lw-text-mid); }
 ${B} .lw-set-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 11px 0; border-bottom: 1px solid var(--lw-line); }
