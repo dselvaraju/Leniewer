@@ -101,9 +101,18 @@ export function imageOf({ studyUid, sopInstanceUid, frameNumber, imageId }: Pick
   return imageId ? { studyUid, sopInstanceUid, frameNumber, imageId } : undefined;
 }
 
-export function FindingRow({ finding: f, selected, onPress, children }: { finding: Finding; selected?: boolean; onPress: () => void; children?: React.ReactNode }) {
+type FindingRowProps = {
+  finding: Finding;
+  selected?: boolean;
+  /** Name the image as the report does, not by its place in the pane. */
+  asWritten?: boolean;
+  onPress: () => void;
+  children?: React.ReactNode;
+};
+
+export function FindingRow({ finding: f, selected, asWritten, onPress, children }: FindingRowProps) {
   const image = imageOf(f);
-  const number = f.image && `${f.label ? 'image' : 'Image'} ${f.image}`;
+  const number = asWritten ? f.where : f.image && `${f.label ? 'image' : 'Image'} ${f.image}`;
   return (
     <PictureRow
       data-cy="lw-finding"

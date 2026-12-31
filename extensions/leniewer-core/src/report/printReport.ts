@@ -4,7 +4,8 @@ import { reportContents } from './collect';
 import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
-import { reportStatus } from './reportSync';
+import { notOpenHere, reportStatus } from './reportSync';
+import { notOpenText } from './status';
 
 /**
  * Printable report (the browser's print dialog also saves it as PDF): patient
@@ -30,8 +31,19 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const status = reportStatus(servicesManager.services, studyUid);
   const { measurements, keyImages } = reportContents(servicesManager.services, studyUid);
   const thumbs = await Promise.all(keyImages.map(k => drawImage(k.imageId).then(canvas => canvas.toDataURL('image/png'), () => undefined)));
+  const notOpen = notOpenHere(servicesManager.services, studyUid);
+  const missing = notOpenText(notOpen, 'part of this print');
+  const savedLines = notOpen === 'unknown' ? [] : notOpen.lines;
   const statusText =
-    status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
+    status !== 'final' && status !== 'saved'
+      ? 'Draft, not saved to the archive'
+      : notOpen === 'unknown'
+        ? 'Not checked against the saved report'
+        : missing
+          ? `Not the complete ${status === 'final' ? 'final' : 'preliminary'} report`
+          : status === 'final'
+            ? 'Final (not signed)'
+            : 'Preliminary';
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(patient.name))}</title>
 <style>
@@ -55,6 +67,8 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   <h1>${esc(inst.StudyDescription || study.StudyDescription || 'Imaging report')}</h1>
   ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
   ${others.length ? `<p data-cy="report-details-differ"><strong>Patient details differ between series. Printed as: ${esc(printedAs)}. Other series say: ${esc(others.join('; '))}.</strong></p>` : ''}
+  ${notOpen === 'unknown' ? '<p data-cy="report-not-open"><strong>The saved report was not read when this was printed. It may have measurements and key images that are not on this page.</strong></p>' : ''}
+  ${missing ? `<p data-cy="report-not-open"><strong>${esc(missing)}${savedLines.length ? ' Its measurements are listed under "In the saved report".' : ''}</strong></p>` : ''}
   <dl>
     <dt>Patient</dt><dd>${esc(name(patient.name))}</dd>
     <dt>MRN</dt><dd>${esc(patient.mrn)}</dd>
@@ -68,6 +82,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
 </header>
 <h2>Findings</h2>${paragraphs(report.findings)}
 ${measurements.length ? `<h2>Measurements</h2><ul>${measurements.map(m => `<li>${esc(measurementText(m))}</li>`).join('')}</ul>` : ''}
+${savedLines.length ? `<h2>In the saved report</h2><p>Copied from the report in the archive. Not open when this was printed.</p><ul data-cy="report-saved-lines">${savedLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
 <h2>Impression</h2>${paragraphs(report.impression)}
 ${
   keyImages.length

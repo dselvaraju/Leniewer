@@ -216,6 +216,8 @@ test('safety: the status follows findings, key images and text, also those of a 
 
   await drag(page, [60, 0], [90, 30]);
   await expect(status(page)).toHaveText(CHANGED);
+  // The last value of a drag comes up to a moment later; a review opened before it asks to look again.
+  await page.waitForTimeout(1200);
   await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
 

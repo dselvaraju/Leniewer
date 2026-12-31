@@ -4,11 +4,12 @@ import { keyImageSync, keysOf } from '../keyImages/keyImageSync';
 import { openStudy } from '../overlays/useStudyRelation';
 import { sendToArchive } from '../saving/send';
 import { patientVersions, tagsForSaving } from '../saving/whoseStudy';
+import { readFindings } from '../findings/findings';
 import { reportContents } from './collect';
 import { displayName, NO_NAME, savedTags } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, measurementText, readReportSr } from './reportSr';
 import { reportStore } from './reportStore';
-import { notIn, ReportStatus, statusOf, Stored, textOf } from './status';
+import { notIn, NotOpen, ReportStatus, statusOf, Stored, textOf } from './status';
 
 /** The name on each report stored in this session, by its SOP Instance UID. Never written to this workstation. */
 const storedNames = new Map<string, string>();
@@ -26,10 +27,12 @@ const storedOf = (studyUid: string) => stored.get(reportStore.get(studyUid).save
 export const reportStatus = (services: any, studyUid: string): ReportStatus =>
   statusOf(reportStore.get(studyUid), { lines: linesOf(services, studyUid), images: keysOf(studyUid) }, storedOf(studyUid));
 
-/** Lines of the saved report whose findings are not open: saving again leaves them out. */
-export function notOpenHere(services: any, studyUid: string): string[] {
+/** What the saved report has that is not open: saving again leaves it out, and paper cannot show it. */
+export function notOpenHere(services: any, studyUid: string): NotOpen {
   const held = storedOf(studyUid);
-  return held && !held.here ? notIn(held.lines, linesOf(services, studyUid)) : [];
+  if (!held) return reportStore.get(studyUid).savedSrUid ? 'unknown' : { lines: [], images: 0 };
+  if (held.here) return { lines: [], images: 0 };
+  return { lines: notIn(held.lines, linesOf(services, studyUid)), images: notIn(held.images, keysOf(studyUid)).length };
 }
 
 /** Why the report of a study that names two people is not saved, and what of one that already was. */
@@ -50,11 +53,14 @@ export function storedReportName(studyUid: string): string | undefined {
   return sr ? displayName(sr.PatientName) || NO_NAME : storedNames.get(savedSrUid);
 }
 
-/** How many findings leaving the study would lose from a report that was begun on this workstation. */
+/** How many findings leaving the study would lose where a report was begun on this workstation: also those that no report of it takes. */
 export function findingsToLose(services: any, studyUid: string): number {
   const { savedText, savedImages, ...report } = reportStore.get(studyUid);
   const begun = (report.findings.trim() || report.impression.trim()) && (savedImages || savedText !== textOf(report));
-  return begun ? notIn(linesOf(services, studyUid), storedOf(studyUid)?.lines ?? []).length : 0;
+  if (!begun) return 0;
+  const all = readFindings(services);
+  const own = all.filter(f => f.studyUid === studyUid);
+  return all.length - own.length + notIn(own.map(measurementText), storedOf(studyUid)?.lines ?? []).length;
 }
 
 /** Everything the report of a study would hold if it were saved now, and the versions of the patient's details where series differ. */

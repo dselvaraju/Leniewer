@@ -103,6 +103,8 @@ If 1 and 2 would take more than a third of the height, 2 scrolls with the middle
 | Patient details differ, or series not checked | None | Today's words. Today's question still comes at the press, over the review; "Do not save" returns to it |
 | Also open: another patient's study, or one not confirmed | None | "Multiple patients: the study of 3 Feb 2026 is another patient's." or "Patient not confirmed: the study of 3 Feb 2026." Then "Nothing of it is in this report." |
 | Saved report has findings that are not open now | None | "The saved report has 3 findings that are not open here. Saving again leaves them out." The lines are listed |
+| The same for its key images | None | Counted with the findings. A print carries the saved lines under "In the saved report", names what is missing, and is headed "Not the complete final report" |
+| Saved report still loading or not loaded | None | "The saved report was not read here ..." in the review and on paper; the paper is not headed final |
 | Key images not saved | None | "2 key images are named in this report but not saved to the archive as key images." **Save key images**, for this study only |
 | Already final, nothing changed | Save draft, Mark final | "Saved to the archive as final (not signed). Nothing has changed since." |
 | Already final, then changed | Save draft only | "This report was marked final. Mark final saves a new final version; the earlier one stays in the archive." |
@@ -156,3 +158,14 @@ Data: `chest-ct`, `petct-*`, `breast-mg`, `--match-pairs`, and still to be made:
 - After final, may only a new final follow, and must it be marked as an addendum? Default: a new final, without that mark.
 - Should another patient's open study block saving? Default: it warns, as nothing of it is sent. Hidden findings stay out, as today, but it is said.
 - Should leaving always ask when findings are lost? Default: only once a report was begun.
+
+## Gate records
+**Gate 4, 31 Dec 2026. Commit 6c57d5b. Decision: PASS.** Two should-fixes: one image had two numbers in the review; lost key images of a reopened report were not named. Both fixed in the next commit.
+
+**Gate 5, 31 Dec 2026. Commit 6c57d5b. Decision: RETURN.** A reopened report printed as final without its measurements and without a word (major); a saved report whose content was not read was treated as complete; leaving with only hidden, prior or plane findings asked nothing; "Save key images" could end without a word. All fixed in the next commit.
+
+Open, minor, accepted:
+- A drag in a pane that is not active only activates it (before this feature).
+- A whole line that is moved without a change of its value leaves the status as saved.
+- The third number of Probe on fused PET/CT is not the image number.
+- Two tabs of one study do not know of each other (before this feature).

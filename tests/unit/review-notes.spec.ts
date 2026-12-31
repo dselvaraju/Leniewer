@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ReviewFacts, reviewNotes } from '../../extensions/leniewer-core/src/report/reviewNotes';
 
 const ready: ReviewFacts = {
-  open: true, canSave: true, findings: 'Text', impression: 'Text', status: 'draft', versions: [], unchecked: [], others: [], notOpen: [], keyImagesNotSaved: 0,
+  open: true, canSave: true, findings: 'Text', impression: 'Text', status: 'draft', versions: [], unchecked: [], others: [], notOpen: { lines: [], images: 0 }, keyImagesNotSaved: 0,
 };
 const look = (change: Partial<ReviewFacts> = {}) => {
   const { notes, blocked } = reviewNotes({ ...ready, ...change });
@@ -39,7 +39,9 @@ test('what only warns', () => {
     "Multiple patients: the study of 3 Feb 2026 is another patient's. Nothing of it is in this report.",
     'Patient not confirmed: a study without a date. Nothing of it is in this report.',
   ]);
-  expect(warns({ notOpen: ['Length: 5 mm'] })).toEqual(['The saved report has 1 finding that is not open here. Saving again leaves it out.']);
+  expect(warns({ notOpen: { lines: ['Length: 5 mm'], images: 0 } })).toEqual(['The saved report has 1 finding that is not open here. Saving again leaves it out. A print says so too.']);
+  expect(warns({ notOpen: { lines: ['a', 'b'], images: 1 } })).toEqual(['The saved report has 2 findings and 1 key image that are not open here. Saving again leaves them out. A print says so too.']);
+  expect(warns({ notOpen: 'unknown' })[0]).toMatch(/^The saved report was not read here: .* Saving again or printing may leave out findings and key images that it has\.$/);
   expect(warns({ keyImagesNotSaved: 2 })).toEqual(['2 key images are named in this report but not saved to the archive as key images.']);
 });
 
@@ -48,6 +50,7 @@ test('what blocks comes first', () => {
 });
 
 test('an archive without reports: nothing is said of saving, and paper still warns of two people', () => {
-  expect(look({ canSave: false, findings: '', impression: '', notOpen: ['a'], keyImagesNotSaved: 1 })).toEqual({ texts: [], blocked: [] });
+  expect(look({ canSave: false, findings: '', impression: '', keyImagesNotSaved: 1 })).toEqual({ texts: [], blocked: [] });
+  expect(look({ canSave: false, notOpen: { lines: ['a'], images: 0 } }).texts).toEqual(['The saved report has 1 finding that is not open here. A print says so too.']);
   expect(look({ canSave: false, refused: 'cannot be saved' }).texts).toEqual(['More than one patient in this study. Check whose report this is.']);
 });

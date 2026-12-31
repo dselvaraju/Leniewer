@@ -43,9 +43,9 @@ async function open(page: Page, uids: string) {
   await page.goto(`/reading?StudyInstanceUIDs=${uids}`);
   await ready(page, uids.split(',')[0]);
 }
-async function line(page: Page, pane = 0) {
+async function line(page: Page, pane = 0, down = 0) {
   const b = (await page.locator('[data-cy=viewport-pane]').nth(pane).boundingBox())!;
-  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+  const [x, y] = [b.x + b.width / 2, b.y + b.height / 2 + down];
   await page.evaluate(n => {
     const { viewportGridService: grid } = (window as any).services;
     grid.setActiveViewportId([...grid.getState().viewports.keys()][n]);
@@ -432,6 +432,58 @@ test('T9: findings of the saved report that are not open are listed before savin
   await expect(button(page, 'final')).toBeEnabled();
 });
 
+const paper = (page: Page) => page.frameLocator('#leniewer-report-print');
+async function print(page: Page) {
+  await page.waitForTimeout(450);
+  await button(page, 'print').click();
+  await expect(status(page)).toHaveText('The print window was opened.');
+}
+for (const [how, head] of [['final', 'final'], ['save', 'preliminary']] as const) {
+  test(`T9 safety: a ${head} report opened again does not print as if it were complete`, async ({ page }) => {
+    await page.addInitScript(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
+    await archive(page);
+    await page.goto('/');
+    await goTo(page, study!);
+    await ready(page, study!);
+    await line(page);
+    await page.keyboard.press('k');
+    await write(page, 'Text', 'Text');
+    await finishReport(page, how);
+    await print(page);
+    await expect(paper(page).locator('[data-cy=report-status]')).toHaveText(how === 'final' ? 'Final (not signed)' : 'Preliminary');
+    await expect(paper(page).locator('[data-cy=report-not-open]')).toHaveCount(0);
+    const [measured] = await paper(page).locator('ul li').allInnerTexts();
+
+    // Opened again: the finding is gone, the text is as saved.
+    await goTo(page, prior!);
+    await ready(page, prior!);
+    await goTo(page, study!);
+    await ready(page, study!);
+    await reviewFromCard(page);
+    await expect(note(page, 'lost')).toContainText('The saved report has 1 finding that is not open here.');
+    await expect(note(page, 'lost')).toContainText('A print says so too.');
+    await print(page);
+    await expect(paper(page).locator('[data-cy=report-status]')).toHaveText(`Not the complete ${head} report`);
+    await expect(paper(page).locator('[data-cy=report-not-open]')).toContainText('The saved report has 1 finding that is not part of this print.');
+    await expect(paper(page).locator('[data-cy=report-saved-lines] li')).toHaveText([measured]);
+
+    // Its key image is taken away too.
+    await closeReview(page);
+    await page.keyboard.press('k');
+    await reviewFromCard(page);
+    await expect(note(page, 'lost')).toContainText('The saved report has 1 finding and 1 key image that are not open here. Saving again leaves them out.');
+
+    // Loaded anew, and the archive does not give the saved report: that is said.
+    await page.reload();
+    await ready(page, study!);
+    await reviewFromCard(page);
+    await expect(note(page, 'lost')).toContainText('The saved report was not read here');
+    await print(page);
+    await expect(paper(page).locator('[data-cy=report-not-open]')).toContainText('The saved report was not read when this was printed.');
+    await expect(paper(page).locator('[data-cy=report-status]')).not.toHaveText(/Final|Preliminary/);
+  });
+}
+
 test('from the review: edit a text, go to a finding, save the key images of this study', async ({ page }) => {
   const { sent } = await archive(page);
   await open(page, study!);
@@ -589,6 +641,20 @@ test('T17: leaving asks only when a begun report would lose findings', async ({ 
   await finishReport(page, 'final');
   await expect(status(page)).toHaveText(FINAL);
   expect(await asksOnClose()).toBe(false);
+  // A hidden finding is in no report either.
+  await closeReview(page);
+  await line(page, 0, 120);
+  await page.evaluate(() => {
+    const { measurementService } = (window as any).services;
+    measurementService.toggleVisibilityMeasurement(measurementService.getMeasurements().at(-1).uid);
+  });
+  expect(await asksOnClose()).toBe(true);
+  await page.evaluate(() => {
+    const { measurementService } = (window as any).services;
+    measurementService.remove(measurementService.getMeasurements().at(-1).uid);
+  });
+  expect(await asksOnClose()).toBe(false);
+  await reviewFromCard(page);
   await review(page).locator('[data-cy=lw-review-worklist]').click();
   await expect(page).toHaveURL(/\/(\?.*)?$/);
   await expect(review(page)).toHaveCount(0);

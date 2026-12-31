@@ -172,7 +172,8 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
     setWorking('keyImages');
     try {
       const saved = await saveKeyImagesToArchive({ extensionManager }, [studyUid]);
-      return saved?.length ? { text: 'Key images saved to the archive.' } : undefined;
+      if (!saved) return undefined;
+      return saved.length ? { text: 'Key images saved to the archive.' } : { text: 'Not saved: the details of these images are not loaded. Try again when they are.', bad: true };
     } catch (error) {
       return failed(error, 'the key images');
     } finally {
@@ -271,7 +272,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
             <section>
               <h3>Measurements ({measurements.length})</h3>
               {measurements.map(f => (
-                <FindingRow key={f.uid} finding={f} onPress={() => goTo('jumpToMeasurement', { uid: f.uid })} />
+                <FindingRow key={f.uid} finding={f} asWritten onPress={() => goTo('jumpToMeasurement', { uid: f.uid })} />
               ))}
             </section>
             <section>

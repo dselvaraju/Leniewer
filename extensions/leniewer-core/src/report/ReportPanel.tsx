@@ -10,7 +10,7 @@ import { day } from '../ui/dates';
 import { reportContents } from './collect';
 import { reportStore } from './reportStore';
 import { notOpenHere, refusedText, reportStatus } from './reportSync';
-import { leftOutText, NO_REPORTS_HERE, notOpenText, STATUS_TEXT } from './status';
+import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, STATUS_TEXT } from './status';
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -43,7 +43,7 @@ export function ReportPanel() {
   const report = reportStore.get(studyUid);
   const status = reportStatus(services, studyUid);
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
-  const notOpen = notOpenHere(services, studyUid).length;
+  const notOpen = notOpenHere(services, studyUid);
   const canSave = keyImageSync.canSave(extensionManager);
 
   return (
@@ -104,9 +104,9 @@ export function ReportPanel() {
           Not in this report: {leftOutText(leftOut, day)}.
         </p>
       )}
-      {notOpen > 0 && (
+      {notOpenText(notOpen) && (
         <p className="lw-match-note" data-cy="lw-report-not-open">
-          {notOpenText(notOpen)}
+          {notOpenText(notOpen)} {canSave && leavesOutText(notOpen)}
         </p>
       )}
 

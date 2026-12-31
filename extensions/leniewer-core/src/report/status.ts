@@ -20,9 +20,21 @@ export const STATUS_TEXT: Record<ReportStatus, string> = {
 };
 export const NO_REPORTS_HERE = 'Kept on this workstation. This archive does not accept reports.';
 
-/** What saving again would leave out of the saved report. */
-export const notOpenText = (n: number) =>
-  `The saved report has ${n === 1 ? '1 finding that is' : `${n} findings that are`} not open here. Saving again leaves ${n === 1 ? 'it' : 'them'} out.`;
+/** What the saved report holds and this workstation does not: lines and how many key images. 'unknown': it was not read here. */
+export type NotOpen = { lines: string[]; images: number } | 'unknown';
+
+const some = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : []);
+
+/** "The saved report has 1 finding and 2 key images that are not open here." Empty when all of it is here, or that is not known. */
+export function notOpenText(notOpen: NotOpen, where = 'open here'): string {
+  if (notOpen === 'unknown') return '';
+  const { lines, images } = notOpen;
+  const n = lines.length + images;
+  if (!n) return '';
+  return `The saved report has ${[...some(lines.length, 'finding'), ...some(images, 'key image')].join(' and ')} that ${n === 1 ? 'is' : 'are'} not ${where}.`;
+}
+export const leavesOutText = (notOpen: NotOpen) =>
+  notOpen !== 'unknown' && notOpen.lines.length + notOpen.images === 1 ? 'Saving again leaves it out.' : 'Saving again leaves them out.';
 
 /** The entries of `a` that are not in `b`; each entry of `b` stands for one. */
 export function notIn(a: string[], b: string[]): string[] {

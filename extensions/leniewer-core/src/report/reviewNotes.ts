@@ -1,5 +1,5 @@
 import type { StudyRelation } from '../worklist/patientMatch';
-import { notOpenText, ReportStatus } from './status';
+import { leavesOutText, NotOpen, notOpenText, ReportStatus } from './status';
 
 export type Press = 'save' | 'final' | 'print';
 export type ReviewNote = { id: string; text: string; lines?: string[]; blocks?: Press[] };
@@ -21,8 +21,8 @@ export type ReviewFacts = {
   unchecked: string[];
   /** The other open studies, their dates in words. */
   others: { relation: StudyRelation; date: string }[];
-  /** Lines of the saved report whose findings are not open. */
-  notOpen: string[];
+  /** What of the saved report is not open. */
+  notOpen: NotOpen;
   keyImagesNotSaved: number;
 };
 
@@ -55,7 +55,16 @@ export function reviewNotes(f: ReviewFacts): { notes: ReviewNote[]; blocked: Pre
               ? [{ id: 'other', text: `Patient not confirmed: ${studyOf(date)}. Nothing of it is in this report.` }]
               : []
         ),
-        f.canSave && f.notOpen.length > 0 && { id: 'lost', text: notOpenText(f.notOpen.length), lines: f.notOpen },
+        f.notOpen === 'unknown'
+          ? {
+              id: 'lost',
+              text: `The saved report was not read here: it is still loading, or did not load. ${f.canSave ? 'Saving again or printing' : 'Printing'} may leave out findings and key images that it has.`,
+            }
+          : !!notOpenText(f.notOpen) && {
+              id: 'lost',
+              text: [notOpenText(f.notOpen), f.canSave && leavesOutText(f.notOpen), 'A print says so too.'].filter(Boolean).join(' '),
+              lines: f.notOpen.lines,
+            },
         f.canSave && f.keyImagesNotSaved > 0 && {
           id: 'keyImages',
           text: `${f.keyImagesNotSaved === 1 ? '1 key image is' : `${f.keyImagesNotSaved} key images are`} named in this report but not saved to the archive as ${f.keyImagesNotSaved === 1 ? 'a key image' : 'key images'}.`,
