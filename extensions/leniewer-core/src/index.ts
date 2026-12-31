@@ -1,6 +1,7 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
+import { installProbeValue } from './rendering/probeValue';
 import { installReportLabels } from './rendering/reportLabels';
 import { forgetSteps } from './rendering/firstTouch';
 import { installSettledValues } from './rendering/settledValues';
@@ -85,6 +86,7 @@ const leniewerCoreExtension = {
     installVoiLutFunctionFix();
     installReplacedPanes();
     installSettledValues();
+    installProbeValue();
     installUnknownImages();
   },
 
