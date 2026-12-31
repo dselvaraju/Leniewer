@@ -2,19 +2,22 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button, Tip } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
-import { useOpenStudies } from '../overlays/useStudyRelation';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
-import { collectFindings, collectKeyImages } from './collect';
+import { useFindingsChanged } from '../findings/findings';
+import { FindingWords } from '../findings/FindingRow';
+import { day } from '../ui/dates';
+import { reportContents } from './collect';
 import { reportStore } from './reportStore';
-import { storedReportName } from './reportSync';
+import { notOpenHere, reportStatus, storedReportName } from './reportSync';
+import { leftOutText, ReportStatus } from './status';
 
 /**
  * Right panel "Report": findings and impression for the current study, with
  * its measurements and key images listed live. Saves to the archive as a DICOM
  * SR (preliminary or final) and prints (or saves as PDF).
  */
-const STATUS: Record<string, string> = {
+const STATUS: Record<ReportStatus, string> = {
   empty: '',
   draft: 'Draft on this workstation. Not saved to the archive.',
   changed: 'Changed since the last save.',
@@ -23,13 +26,12 @@ const STATUS: Record<string, string> = {
   final: 'Saved to the archive as final (not signed).',
 };
 
-
 /** Why the report of a study that names two people is not saved, and what of one that already was. */
-function refusedText(studyUid: string): string {
+function refusedText(studyUid: string, status: ReportStatus): string {
   const { savedSrUid } = reportStore.get(studyUid);
   if (!savedSrUid) return 'More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.';
   const name = storedReportName(studyUid);
-  const changed = reportStore.status(studyUid) === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
+  const changed = status === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
   return `More than one patient in this study. The saved report is in the archive under ${name ? `the name ${name}` : 'one of their names'} and needs checking.${changed}`;
 }
 
@@ -49,35 +51,28 @@ export function useReportStudy() {
 
 export function ReportPanel() {
   const { servicesManager, commandsManager, extensionManager } = useSystem();
-  const { measurementService, displaySetService } = servicesManager.services;
-  useOpenStudies(displaySetService);
+  const { services } = servicesManager;
+  useFindingsChanged(services);
   const studyUid = useReportStudy();
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
-  const [, refresh] = useState(0);
-  const [busy, setBusy] = useState<'' | 'save' | 'final' | 'print'>('');
-
-  // Measurements change as the reader draws.
-  useEffect(() => {
-    const events = measurementService.EVENTS;
-    const subs = [events.MEASUREMENT_ADDED, events.MEASUREMENT_UPDATED, events.MEASUREMENT_REMOVED, events.MEASUREMENTS_CLEARED]
-      .filter(Boolean)
-      .map(e => measurementService.subscribe(e, () => refresh(n => n + 1)));
-    return () => subs.forEach(s => s.unsubscribe());
-  }, [measurementService]);
+  const [printing, setPrinting] = useState(false);
 
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
   const report = reportStore.get(studyUid);
-  const status = reportStore.status(studyUid);
-  const measurements = collectFindings(measurementService, studyUid);
-  const keyImages = collectKeyImages(studyUid);
+  const status = reportStatus(services, studyUid);
+  const saving = reportStore.saving(studyUid);
+  const busy = !!saving || printing;
+  const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
+  const notOpen = notOpenHere(services, studyUid).length;
   const canSave = keyImageSync.canSave(extensionManager);
-  const run = async (what: 'save' | 'final' | 'print', command: string, options = {}) => {
-    setBusy(what);
+  const save = (final: boolean) => commandsManager.run('leniewerSaveReport', { final });
+  const print = async () => {
+    setPrinting(true);
     try {
-      await commandsManager.run(command, options);
+      await commandsManager.run('leniewerPrintReport');
     } finally {
-      setBusy('');
+      setPrinting(false);
     }
   };
 
@@ -109,11 +104,7 @@ export function ReportPanel() {
                   className="lw-finding-main"
                   onClick={() => commandsManager.run('jumpToMeasurement', { uid: m.uid })}
                 >
-                  <span className="lw-finding-text">
-                    <span className="lw-finding-label">{m.label ? `${m.label} · ${m.kind}` : m.kind}</span>
-                    <span className="lw-finding-where lw-mono">{m.where}</span>
-                  </span>
-                  <span className="lw-finding-value lw-mono">{m.value}</span>
+                  <FindingWords label={m.label || m.tool} values={m.values} where={[m.label && m.tool, m.where].filter(Boolean).join(' · ')} />
                 </button>
               </li>
             ))}
@@ -138,11 +129,21 @@ export function ReportPanel() {
           ? `${keyImages.length} key image${keyImages.length === 1 ? '' : 's'} will be attached.`
           : 'Flag key images with K to attach them.'}
       </p>
+      {leftOut.length > 0 && (
+        <p className="lw-set-hint" data-cy="lw-report-left-out">
+          Not in this report: {leftOutText(leftOut, day)}.
+        </p>
+      )}
+      {notOpen > 0 && (
+        <p className="lw-match-note" data-cy="lw-report-not-open">
+          The saved report has {notOpen === 1 ? '1 finding that is' : `${notOpen} findings that are`} not open here. Saving again leaves {notOpen === 1 ? 'it' : 'them'} out.
+        </p>
+      )}
 
       {/* Above the buttons, where notices do not cover it. */}
       {canSave && namesTwoPeople(studyUid) && (
         <p className="lw-match-note" data-relation="different" data-cy="lw-report-refused">
-          {refusedText(studyUid)}
+          {refusedText(studyUid, status)}
         </p>
       )}
 
@@ -154,10 +155,10 @@ export function ReportPanel() {
           <Tip content="Print, or save as PDF">
             <Button
               data-cy="leniewer-report-print"
-              disabled={!!busy}
-              onClick={() => run('print', 'leniewerPrintReport')}
+              disabled={busy}
+              onClick={print}
             >
-              {busy === 'print' ? 'Preparing…' : 'Print'}
+              {printing ? 'Preparing…' : 'Print'}
             </Button>
           </Tip>
           {canSave && (
@@ -165,18 +166,18 @@ export function ReportPanel() {
               <Button
                 variant="secondary"
                 data-cy="leniewer-report-save"
-                disabled={!!busy || status === 'empty'}
-                onClick={() => run('save', 'leniewerSaveReport', { final: false })}
+                disabled={busy || status === 'empty'}
+                onClick={() => save(false)}
               >
-                {busy === 'save' ? 'Saving…' : 'Save draft'}
+                {saving === 'draft' ? 'Saving…' : 'Save draft'}
               </Button>
               <Button
                 variant="primary"
                 data-cy="leniewer-report-final"
-                disabled={!!busy || status === 'empty' || status === 'final'}
-                onClick={() => run('final', 'leniewerSaveReport', { final: true })}
+                disabled={busy || status === 'empty' || status === 'final'}
+                onClick={() => save(true)}
               >
-                {busy === 'final' ? 'Saving…' : 'Mark final'}
+                {saving === 'final' ? 'Saving…' : 'Mark final'}
               </Button>
             </>
           )}

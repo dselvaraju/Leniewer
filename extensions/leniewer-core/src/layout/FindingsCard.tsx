@@ -3,11 +3,11 @@ import { keyImageStore } from '../keyImages/keyImageStore';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { useOpenStudies } from '../overlays/useStudyRelation';
 import { reportStore } from '../report/reportStore';
+import { reportStatus } from '../report/reportSync';
 import { useReportStudy } from '../report/ReportPanel';
 import { Icon, Tip } from '../ui';
-import { day } from '../ui/dates';
-import { RELATION_LABEL } from '../worklist/patientMatch';
-import { Finding, useFindings } from './findings';
+import { Finding, studyHeading, useFindings } from '../findings/findings';
+import { FindingWords } from '../findings/FindingRow';
 import { keyOf } from '../toolbar/labels';
 import { toggleCard, toggleStrip } from './screen';
 import { focusPanes, keepFromImage } from './focus';
@@ -44,11 +44,11 @@ function Findings({ servicesManager, commandsManager }) {
   return (
     <div data-cy="lw-findings">
       {groups.map(([study, list]) => {
-        const { relation, studyDate } = list[0];
+        const { relation } = list[0];
         return (
           <section key={study}>
             <h3 data-relation={relation} data-cy={relation === 'current' ? undefined : 'lw-finding-relation'}>
-              {[RELATION_LABEL[relation], day(studyDate)].filter(Boolean).join(', ')}
+              {studyHeading(list[0])}
             </h3>
             {list.map(f => {
               const name = f.label || f.tool;
@@ -56,11 +56,7 @@ function Findings({ servicesManager, commandsManager }) {
               return (
                 <div key={f.uid} className="lw-finding" data-selected={selected === f.uid} data-hidden={!f.visible} data-cy="lw-finding">
                   <button type="button" className="lw-finding-main" onClick={() => jump(f.uid)} title={f.seriesName} aria-label={`Go to ${[name, where, f.values.join(', '), f.seriesName].filter(Boolean).join(', ')}`}>
-                    <span className="lw-finding-text">
-                      <span className="lw-finding-label">{name}</span>
-                      {where && <span className="lw-finding-where">{where}</span>}
-                    </span>
-                    <span className="lw-finding-value">{f.values.join(' · ')}</span>
+                    <FindingWords label={name} values={f.values} where={where} />
                   </button>
                   <span className="lw-finding-acts">
                     <Tip content={f.visible ? 'Hide on image' : 'Show on image'}>
@@ -114,7 +110,7 @@ function useUnsaved(servicesManager): string {
   const reportStudy = useReportStudy();
   const studies = new Set<string>(displaySetService.getActiveDisplaySets().map(d => d.StudyInstanceUID));
   const keys = [...studies].some(uid => keyImageSync.state(uid) === 'unsaved');
-  const report = !!reportStudy && ['draft', 'changed'].includes(reportStore.status(reportStudy));
+  const report = !!reportStudy && ['draft', 'changed'].includes(reportStatus(servicesManager.services, reportStudy));
   const what = [keys && 'key images', report && 'report'].filter(Boolean).join(' and ');
   return what && `Not saved to the archive: ${what}`;
 }

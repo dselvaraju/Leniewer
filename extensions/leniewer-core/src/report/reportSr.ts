@@ -1,6 +1,9 @@
 import dcmjs from 'dcmjs';
 import { dicomDate, dicomTime, tzOffset } from '../keyImages/kos';
-import type { ReportFinding, ReportImage } from './collect';
+import { pictureKey } from '../keyImages/frames';
+import type { Finding } from '../findings/findings';
+import type { ReportImage } from './collect';
+import type { Held } from './status';
 
 /**
  * The report as a DICOM Basic Text SR following TID 2000 "Basic Diagnostic
@@ -36,7 +39,7 @@ export interface ReportContent {
   findings: string;
   impression: string;
   final: boolean;
-  measurements: ReportFinding[];
+  measurements: Finding[];
   keyImages: ReportImage[];
 }
 
@@ -70,9 +73,11 @@ const container = (concept: object, items: object[]) => ({
   ContentSequence: items,
 });
 
-/** "Length: 23.4 mm (Se 2 · Im 45)", with the reader's label first when set. */
-export const measurementText = (m: ReportFinding) =>
-  `${m.label ? `${m.label}, ` : ''}${m.kind}: ${m.value}${m.where ? ` (${m.where})` : ''}`;
+/** "Length: 23.4 mm (Se 2 · Im 45)", with the reader's label first when set. An arrow has words only: "Arrow: nodule". */
+export const measurementText = (m: Finding) => {
+  const value = m.values.join(' · ');
+  return `${value && m.label ? `${m.label}, ` : ''}${m.tool}: ${value || m.label}${m.where ? ` (${m.where})` : ''}`;
+};
 
 export function buildReportSr(
   study: Record<string, any>,
@@ -82,22 +87,21 @@ export function buildReportSr(
   const now = options.now ?? new Date();
   const uid = options.uid ?? (() => dcmjs.data.DicomMetaDictionary.uid());
   const SOPInstanceUID = uid();
-  const measured = content.measurements.filter(m => m.sopClassUid);
-  const keyed = content.keyImages.filter(k => k.sopClassUid) as Ref[];
+  const { measurements, keyImages } = content;
 
   const findings = [
     ...(content.findings.trim() ? [textItem(FINDING, content.findings.trim())] : []),
-    ...measured.map(m => textItem(FINDING, measurementText(m), [imageItem(m as Ref, 'INFERRED FROM')])),
+    ...measurements.map(m => textItem(FINDING, measurementText(m), [imageItem(m as Ref, 'INFERRED FROM')])),
   ];
   const sections = [
     ...(findings.length ? [container(FINDINGS, findings)] : []),
     ...(content.impression.trim() ? [container(IMPRESSIONS, [textItem(IMPRESSION, content.impression.trim())])] : []),
-    ...(keyed.length ? [container(KEY_IMAGES, keyed.map(k => imageItem(k, 'CONTAINS')))] : []),
+    ...(keyImages.length ? [container(KEY_IMAGES, keyImages.map(k => imageItem(k, 'CONTAINS')))] : []),
   ];
 
   // Evidence: every image the report points at, grouped by series.
   const bySeries = new Map<string, Ref[]>();
-  [...(measured as Ref[]), ...keyed].forEach(r => {
+  [...(measurements as Ref[]), ...keyImages].forEach(r => {
     const list = bySeries.get(r.seriesInstanceUid) ?? [];
     if (!list.some(x => x.sopInstanceUid === r.sopInstanceUid)) list.push(r);
     bySeries.set(r.seriesInstanceUid, list);
@@ -171,19 +175,24 @@ export function isLeniewerReport(instance: any): boolean {
   );
 }
 
-/** Findings and impression text of a report SR; measurement lines are left out (they are live data). */
-export function readReportSr(instance: any) {
-  const sections = asArray<any>(instance?.ContentSequence);
-  const texts = (section: string, concept: string) =>
-    sections
+/** What a report SR holds: the text, whether it is final, and its measurement lines and key images, which are live data here. */
+export function readReportSr(instance: any): { findings: string; impression: string; final: boolean } & Held {
+  const items = (section: string) =>
+    asArray<any>(instance?.ContentSequence)
       .filter(s => conceptOf(s) === section)
-      .flatMap(s => asArray<any>(s.ContentSequence))
-      .filter(i => i.ValueType === 'TEXT' && conceptOf(i) === concept && !asArray(i.ContentSequence).length)
-      .map(i => String(i.TextValue ?? ''))
-      .join('\n\n');
+      .flatMap(s => asArray<any>(s.ContentSequence));
+  // A measurement line points at its image, the reader's text at none.
+  const texts = (section: string, concept: string, measured = false) =>
+    items(section)
+      .filter(i => i.ValueType === 'TEXT' && conceptOf(i) === concept && !!asArray(i.ContentSequence).length === measured)
+      .map(i => String(i.TextValue ?? ''));
   return {
-    findings: texts(FINDINGS.CodeValue, FINDING.CodeValue),
-    impression: texts(IMPRESSIONS.CodeValue, IMPRESSION.CodeValue),
+    findings: texts(FINDINGS.CodeValue, FINDING.CodeValue).join('\n\n'),
+    impression: texts(IMPRESSIONS.CodeValue, IMPRESSION.CodeValue).join('\n\n'),
     final: instance?.PreliminaryFlag === 'FINAL' || instance?.CompletionFlag === 'COMPLETE',
+    lines: texts(FINDINGS.CodeValue, FINDING.CodeValue, true),
+    images: items(KEY_IMAGES.CodeValue)
+      .flatMap(i => asArray<any>(i.ReferencedSOPSequence))
+      .map(r => pictureKey(r.ReferencedSOPInstanceUID, Number(asArray(r.ReferencedFrameNumber)[0]) || undefined)),
   };
 }

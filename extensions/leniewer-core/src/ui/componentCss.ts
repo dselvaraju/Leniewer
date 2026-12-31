@@ -277,7 +277,8 @@ ${B} .lw-finding-main:focus-visible { outline-offset: -2px; }
 ${B} .lw-finding-text { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 ${B} .lw-finding-label { font: 650 14px/19px var(--lw-font-ui); }
 ${B} .lw-finding-where { font-size: 12.5px; line-height: 16px; color: var(--lw-text-mid); }
-${B} .lw-finding-value { flex-shrink: 0; max-width: 60%; font: 600 14px/18px var(--lw-font-id); text-align: right; }
+${B} .lw-finding-values { display: flex; flex-wrap: wrap; gap: 0 12px; font: 600 14px/19px var(--lw-font-id); }
+${B} .lw-finding-values[data-many='true'] { font-size: 13px; line-height: 18px; }
 ${B} .lw-finding-acts { display: flex; flex: none; width: 0; overflow: hidden; }
 ${B} .lw-finding:is(:hover, :focus-within, [data-hidden='true']) .lw-finding-acts { width: auto; padding-right: 6px; }
 @media (hover: none) { ${B} .lw-finding .lw-finding-acts { width: auto; padding-right: 6px; } }

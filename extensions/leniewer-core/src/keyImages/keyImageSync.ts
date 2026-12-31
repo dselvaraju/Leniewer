@@ -48,14 +48,11 @@ function setSynced(studyUid: string, kosUid: string, time: number, refs: KosRefe
   listeners.forEach(l => l());
 }
 
+/** A study's key images by file and frame. */
+export const keysOf = (studyUid: string): string[] => keyImageStore.list([studyUid]).map(k => imageKey(k.sopInstanceUid, k.frame ?? frameOf(k.imageId)));
+
 /** Order-independent identity of a study's key images. */
-function signature(studyUid: string) {
-  return keyImageStore
-    .list([studyUid])
-    .map(k => imageKey(k.sopInstanceUid, k.frame ?? frameOf(k.imageId)))
-    .sort()
-    .join('|');
-}
+const signature = (studyUid: string) => keysOf(studyUid).sort().join('|');
 
 /**
  * Per study:

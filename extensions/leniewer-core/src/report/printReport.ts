@@ -1,9 +1,10 @@
 import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
-import { collectFindings, collectKeyImages } from './collect';
+import { reportContents } from './collect';
 import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
+import { reportStatus } from './reportSync';
 
 /**
  * Printable report (the browser's print dialog also saves it as PDF): patient
@@ -43,9 +44,8 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const [printedAs, ...others] = savingCheck(study, date).versions;
   const referrer = displayName(inst.ReferringPhysicianName);
   const report = reportStore.get(studyUid);
-  const status = reportStore.status(studyUid);
-  const measurements = collectFindings(servicesManager.services.measurementService, studyUid);
-  const keyImages = collectKeyImages(studyUid);
+  const status = reportStatus(servicesManager.services, studyUid);
+  const { measurements, keyImages } = reportContents(servicesManager.services, studyUid);
   const thumbs = await Promise.all(keyImages.map(k => thumbnail(k.imageId)));
   const statusText =
     status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';

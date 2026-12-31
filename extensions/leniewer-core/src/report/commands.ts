@@ -1,5 +1,6 @@
 import { saveReport } from './reportSync';
 import { printReport } from './printReport';
+import { reportStore } from './reportStore';
 
 /** The current (first) study of the session: the one being reported. */
 function currentStudy(servicesManager): string | undefined {
@@ -20,6 +21,7 @@ export function getReportActions({ servicesManager, extensionManager }) {
     leniewerSaveReport: async ({ final = false }: { final?: boolean } = {}) => {
       const studyUid = currentStudy(servicesManager);
       if (!studyUid) return;
+      if (reportStore.saving(studyUid)) return notify('The report is already being saved.');
       try {
         await saveReport({ servicesManager, extensionManager }, studyUid, final);
         // No success toast: the panel's status line says it, and a toast would
