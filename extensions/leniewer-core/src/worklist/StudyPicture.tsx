@@ -1,5 +1,6 @@
-import React, { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Icon, ScanLine } from '../ui';
+import { useNear } from '../ui/useNear';
 import { Asked, keyOf, Picture, StudyPictures, withoutImages } from './studyPictures';
 
 export const PicturesContext = React.createContext<StudyPictures | null>(null);
@@ -22,17 +23,6 @@ export function usePicture(asked: Asked | null, on: boolean, urgent = false): Pi
 const INSTEAD: Record<string, [icon: string, word: string]> = { ECG: ['ecg', 'ECG'], HD: ['ecg', 'ECG'], SR: ['leniewer-report', 'Report'], DOC: ['document', 'PDF'] };
 /** What stands where a picture can't be. */
 export const instead = (modality: string): [icon: string, word: string] => INSTEAD[modality.toUpperCase()] ?? ['image-off', 'No images'];
-
-/** Whether the element is on screen, or one screen below. */
-function useNear(ref: React.RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const watch = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { root: ref.current?.closest('[data-lw-scroller]') ?? null, rootMargin: '0px 0px 100% 0px' });
-    if (ref.current) watch.observe(ref.current);
-    return () => watch.disconnect();
-  }, [ref]);
-  return near;
-}
 
 /** The small picture of a study or a series: a whole image on black, or in words why there is none. */
 export function Thumb({ study, series, modalities, empty = false }: { study: string; series?: string; modalities: string; /** Known to hold no images at all. */ empty?: boolean }) {

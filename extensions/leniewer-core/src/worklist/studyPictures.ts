@@ -1,16 +1,18 @@
+import { Failed, PictureQueue, Waiting } from '../ui/pictureQueue';
+
 /**
  * Pictures of studies and series, drawn by the archive (WADO-RS rendered). At most four are asked for at
  * once, only for what is on screen, and all stop when a study is opened. They live in memory only.
  */
 export type Asked = { study: string; series?: string; size: number };
-export type Picture =
-  | { kind: 'idle' | 'loading' }
+type More =
+  /** `series`: the one that it shows. */
+  | { kind: 'shown'; url: string; series: string }
   /** The archive sends no pictures at all. */
   | { kind: 'off' }
-  | { kind: 'shown'; url: string; series: string }
   /** Nothing in it is an image. `what` it has instead: its first modality. */
-  | { kind: 'none'; what: string }
-  | { kind: 'failed'; reason: string };
+  | { kind: 'none'; what: string };
+export type Picture = Waiting | Failed | More;
 
 export type Access = { root?: string; headers: () => Record<string, string> };
 
@@ -52,130 +54,42 @@ class Refused extends Told {
   }
 }
 
-type Job = Asked & { urgent: boolean; wanted: number; stop?: AbortController };
-const IDLE: Picture = { kind: 'idle' };
-const LOADING: Picture = { kind: 'loading' };
-const OFF: Picture = { kind: 'off' };
+const OFF: More = { kind: 'off' };
 
-export class StudyPictures {
-  private pictures = new Map<string, Picture>();
-  private jobs = new Map<string, Job>();
-  private listeners = new Map<string, Set<() => void>>();
+export class StudyPictures extends PictureQueue<Asked, More> {
   private lists = new Map<string, Promise<Series[]>>();
-  private running = 0;
   private refused = new Set<string>();
   private answered = false;
-  private stopped = false;
-  private disposed = false;
-  /** For tests: the most that ran at once. */
-  most = 0;
 
-  constructor(private access: Access) {}
+  constructor(private access: Access) {
+    super(AT_ONCE, KEPT);
+  }
+
+  keyOf = keyOf;
 
   get off() {
     return !this.access.root || (!this.answered && this.refused.size >= 3);
   }
 
+  protected get blocked() {
+    return this.off;
+  }
+
   get(key: string): Picture {
-    const picture = this.pictures.get(key) ?? IDLE;
+    const picture = super.get(key);
     return this.off && picture.kind !== 'none' ? OFF : picture;
   }
 
-  subscribe(key: string, listener: () => void) {
-    const all = this.listeners.get(key) ?? new Set();
-    this.listeners.set(key, all.add(listener));
-    return () => {
-      all.delete(listener);
-      if (!all.size) this.listeners.delete(key);
-    };
-  }
-
-  /** Asks for a picture for as long as somebody wants it. */
-  want(asked: Asked, urgent = false): () => void {
-    const key = keyOf(asked);
-    const job = this.jobs.get(key) ?? { ...asked, urgent, wanted: 0 };
-    job.wanted++;
-    job.urgent ||= urgent;
-    this.jobs.set(key, job);
-    this.next();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      job.wanted--;
-      // In a moment, so that a picture handed from one place to another is not asked for twice.
-      window.setTimeout(() => {
-        if (job.wanted || this.jobs.get(key) !== job) return;
-        this.jobs.delete(key);
-        job.stop?.abort();
-      }, 50);
-    };
-  }
-
   retry(asked: Asked) {
-    const key = keyOf(asked);
-    if (this.pictures.get(key)?.kind !== 'failed') return;
-    this.lists.delete(asked.study);
-    this.set(key, IDLE);
-    this.next();
+    if (super.get(keyOf(asked)).kind === 'failed') this.lists.delete(asked.study);
+    super.retry(asked);
   }
 
-  /** Nothing more is asked for: a study is being opened, and its images come first. */
-  stop() {
-    this.stopped = true;
-    this.jobs.forEach(j => j.stop?.abort());
+  protected reasonOf(e: any) {
+    return e instanceof Told ? e.message : e?.name === 'TimeoutError' ? 'The archive took too long.' : 'The archive did not answer.';
   }
 
-  dispose() {
-    this.disposed = true;
-    this.stop();
-    this.pictures.forEach(p => p.kind === 'shown' && URL.revokeObjectURL(p.url));
-    this.pictures.clear();
-    this.jobs.clear();
-  }
-
-  private set(key: string, picture: Picture) {
-    this.pictures.delete(key);
-    if (picture !== IDLE) this.pictures.set(key, picture);
-    this.listeners.get(key)?.forEach(l => l());
-    if (picture.kind !== 'shown') return;
-    let extra = [...this.pictures.values()].filter(p => p.kind === 'shown').length - KEPT;
-    for (const [old, p] of [...this.pictures]) {
-      if (extra <= 0) break;
-      if (p.kind !== 'shown' || this.jobs.has(old)) continue;
-      URL.revokeObjectURL(p.url);
-      this.pictures.delete(old);
-      extra--;
-    }
-  }
-
-  private next() {
-    if (this.stopped || this.off) return;
-    const waiting = [...this.jobs].filter(([key, job]) => !job.stop && !this.pictures.has(key));
-    waiting.sort(([, a], [, b]) => Number(b.urgent) - Number(a.urgent));
-    for (const [key, job] of waiting) {
-      if (this.running >= AT_ONCE) return;
-      this.most = Math.max(this.most, ++this.running);
-      job.stop = new AbortController();
-      this.set(key, LOADING);
-      this.draw(job, job.stop.signal)
-        .catch((e): Picture => {
-          if (job.stop!.signal.aborted) return IDLE;
-          return { kind: 'failed', reason: e instanceof Told ? e.message : e?.name === 'TimeoutError' ? 'The archive took too long.' : 'The archive did not answer.' };
-        })
-        .then(picture => {
-          this.running--;
-          if (this.disposed) return void (picture.kind === 'shown' && URL.revokeObjectURL(picture.url));
-          job.stop = undefined;
-          const wasOff = this.off;
-          this.set(key, picture);
-          if (wasOff) this.listeners.forEach(all => all.forEach(l => l()));
-          this.next();
-        });
-    }
-  }
-
-  private async draw(job: Job, signal: AbortSignal): Promise<Picture> {
+  protected async draw(job: Asked, signal: AbortSignal): Promise<More> {
     let candidates = [job.series];
     if (!job.series) {
       const all = await this.seriesOf(job.study);
@@ -188,7 +102,9 @@ export class StudyPictures {
         const blob = await this.fetch(`${job.study}/series/${series}/rendered?viewport=${job.size},${job.size}`, 'image/jpeg', signal).then(r => r.blob());
         const type = await imageType(blob);
         if (!type) throw new Error('not a picture');
+        const wasOff = this.off;
         this.answered = true;
+        if (wasOff) this.tellAll();
         return { kind: 'shown', url: URL.createObjectURL(new Blob([blob], { type })), series: series! };
       } catch (e) {
         if (signal.aborted) throw e;
@@ -197,7 +113,7 @@ export class StudyPictures {
     }
     if (problem instanceof Refused && [404, 406, 501].includes(problem.status)) {
       this.refused.add(job.study);
-      if (this.off) this.listeners.forEach(all => all.forEach(l => l()));
+      if (this.off) this.tellAll();
     }
     throw problem;
   }

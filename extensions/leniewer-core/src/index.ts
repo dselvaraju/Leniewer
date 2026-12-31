@@ -38,6 +38,7 @@ import { ReportPanel } from './report/ReportPanel';
 import { openExportDialog } from './export/ExportDialog';
 import { getReportActions } from './report/commands';
 import { startReportImport } from './report/reportSync';
+import { dropFindingPictures } from './findings/findingPictures';
 import { startKeyImageImport } from './keyImages/keyImageSync';
 import { installNotices } from './errors/notices';
 import { guardedScreen } from './errors/ScreenBoundary';
@@ -144,6 +145,7 @@ const leniewerCoreExtension = {
   onModeExit: () => {
     // First: a question left open must not save a study whose measurements are gone.
     cancelSavingQuestion();
+    dropFindingPictures();
     stopReports?.();
     stopReports = undefined;
     stopPaneState?.();

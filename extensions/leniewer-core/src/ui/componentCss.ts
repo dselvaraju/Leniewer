@@ -263,25 +263,42 @@ ${B} .lw-card-tabs .lw-card-close { display: grid; place-items: center; flex: no
 @container (max-width: 300px) { ${B} .lw-card-tabs button { padding: 0 8px; font-size: 12.5px; } }
 ${B} .lw-card-tabs :focus-visible { outline-offset: -2px; }
 ${B} .lw-card-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; }
-${B} .lw-card-body h3 { margin: 8px 2px 6px; font: 650 13px/18px var(--lw-font-ui); color: var(--lw-text-mid); }
+${B} .lw-card-body h3 { position: sticky; top: -4px; z-index: 2; margin: 0 -2px; padding: 8px 4px 6px; background: var(--lw-surface-1); font: 650 13px/18px var(--lw-font-ui); color: var(--lw-text-mid); }
 ${B} .lw-card-body section + section h3 { margin-top: 18px; }
 ${B} .lw-card-body h3[data-relation='prior'] { color: var(--lw-prior); }
 ${B} .lw-card-body h3:is([data-relation='different'], [data-relation='unconfirmed']) { color: var(--lw-warning); }
 ${B} .lw-card-empty { margin: 4px 2px; font-size: 13px; line-height: 18px; color: var(--lw-text-mid); }
 ${B} .lw-finding { position: relative; display: flex; align-items: center; margin-bottom: 6px; border-radius: var(--lw-radius-lg); background: var(--lw-surface-2); }
-${B} .lw-finding:hover { background: var(--lw-surface-3); }
+${B} .lw-finding:is(:hover, :focus-within) { background: var(--lw-surface-3); }
 ${B} .lw-finding[data-selected='true'] { box-shadow: inset 0 0 0 2px var(--lw-accent); }
-${B} .lw-finding[data-hidden='true'] .lw-finding-main { opacity: .55; }
+${B} .lw-finding[data-hidden='true'] :is(.lw-finding-pic, .lw-finding-label, .lw-finding-values, .lw-finding-where) { opacity: .55; }
 ${B} .lw-finding-main { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; min-height: 52px; padding: 8px 12px; border: 0; border-radius: var(--lw-radius-lg); background: transparent; color: var(--lw-text-high); text-align: left; cursor: pointer; }
 ${B} .lw-finding-main:focus-visible { outline-offset: -2px; }
 ${B} .lw-finding-text { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
 ${B} .lw-finding-label { font: 650 14px/19px var(--lw-font-ui); }
 ${B} .lw-finding-where { font-size: 12.5px; line-height: 16px; color: var(--lw-text-mid); }
 ${B} .lw-finding-values { display: flex; flex-wrap: wrap; gap: 0 12px; font: 600 14px/19px var(--lw-font-id); }
-${B} .lw-finding-values[data-many='true'] { font-size: 13px; line-height: 18px; }
-${B} .lw-finding-acts { display: flex; flex: none; width: 0; overflow: hidden; }
-${B} .lw-finding:is(:hover, :focus-within, [data-hidden='true']) .lw-finding-acts { width: auto; padding-right: 6px; }
-@media (hover: none) { ${B} .lw-finding .lw-finding-acts { width: auto; padding-right: 6px; } }
+${B} .lw-finding-values[data-many='true'] { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; font-size: 13px; line-height: 18px; }
+${B} .lw-finding-row { min-height: 72px; }
+${B} .lw-finding-row .lw-finding-main { align-self: stretch; min-height: 72px; padding: 8px 12px 8px 8px; }
+${B} .lw-finding-pic { position: relative; display: grid; place-items: center; flex: none; align-self: flex-start; width: 56px; height: 56px; border-radius: 8px; background: #000; color: var(--lw-i-mid); }
+${B} .lw-finding-pic img { width: 56px; height: 56px; border-radius: 8px; animation: lw-fade var(--lw-motion); }
+${B} .lw-finding-pic[data-kind='failed'] { color: var(--lw-i-warning); }
+${B} .lw-finding-pic .lw-scan { position: absolute; left: 8px; right: 8px; bottom: 8px; }
+${B} .lw-finding-mark { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--lw-i-finding); border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; }
+${B} .lw-finding-again { position: absolute; top: 8px; left: 8px; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+${B} .lw-finding-note { font-size: 12.5px; line-height: 16px; color: var(--lw-text-high); }
+${B} .lw-finding-tag { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; vertical-align: top; font-weight: 650; }
+${B} .lw-finding-acts { position: absolute; top: 2px; right: 4px; display: flex; padding-left: 28px; background: linear-gradient(90deg, transparent, var(--lw-surface-3) 24px); opacity: 0; pointer-events: none; }
+${B} .lw-finding:is(:hover, :focus-within, [data-hidden='true']) .lw-finding-acts { opacity: 1; pointer-events: auto; }
+${B} .lw-finding[data-hidden='true']:not(:hover, :focus-within) .lw-finding-acts { background: none; }
+${B} .lw-finding-acts .lw-finding-act { width: 28px; height: 26px; }
+${B} .lw-finding[data-hidden='true'] .lw-finding-label { padding-right: 56px; }
+@media (hover: none) {
+  ${B} .lw-finding .lw-finding-acts { background: none; opacity: 1; pointer-events: auto; }
+  ${B} .lw-finding-acts .lw-finding-act { width: 36px; height: 36px; }
+  ${B} .lw-finding-row .lw-finding-text { padding-right: 72px; }
+}
 ${B} .lw-finding-act { width: 30px; height: 30px; }
 ${B} .lw-finding-act:focus-visible { outline-offset: -2px; }
 ${B} .lw-pill { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 8px 0 14px; border: 0; border-radius: 99px; background: var(--lw-surface-1); box-shadow: inset 0 0 0 1px var(--lw-line); color: var(--lw-text-high); font: 650 13px/18px var(--lw-font-ui); white-space: nowrap; cursor: pointer; transition: background var(--lw-motion); }

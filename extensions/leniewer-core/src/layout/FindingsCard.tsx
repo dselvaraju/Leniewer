@@ -7,7 +7,7 @@ import { reportStatus } from '../report/reportSync';
 import { useReportStudy } from '../report/ReportPanel';
 import { Icon, Tip } from '../ui';
 import { Finding, studyHeading, useFindings } from '../findings/findings';
-import { FindingWords } from '../findings/FindingRow';
+import { FindingRow } from '../findings/FindingRow';
 import { keyOf } from '../toolbar/labels';
 import { toggleCard, toggleStrip } from './screen';
 import { focusPanes, keepFromImage } from './focus';
@@ -50,34 +50,25 @@ function Findings({ servicesManager, commandsManager }) {
             <h3 data-relation={relation} data-cy={relation === 'current' ? undefined : 'lw-finding-relation'}>
               {studyHeading(list[0])}
             </h3>
-            {list.map(f => {
-              const name = f.label || f.tool;
-              const where = [f.label && f.tool, f.image && `${f.label ? 'image' : 'Image'} ${f.image}`].filter(Boolean).join(', ');
-              return (
-                <div key={f.uid} className="lw-finding" data-selected={selected === f.uid} data-hidden={!f.visible} data-cy="lw-finding">
-                  <button type="button" className="lw-finding-main" onClick={() => jump(f.uid)} title={f.seriesName} aria-label={`Go to ${[name, where, f.values.join(', '), f.seriesName].filter(Boolean).join(', ')}`}>
-                    <FindingWords label={name} values={f.values} where={where} />
+            {list.map(f => (
+              <FindingRow key={f.uid} finding={f} selected={selected === f.uid} onPress={() => jump(f.uid)}>
+                <Tip content={f.visible ? 'Hide on image' : 'Show on image'}>
+                  <button
+                    type="button"
+                    className="lw-btn lw-btn--icon lw-finding-act"
+                    aria-label={f.visible ? 'Hide finding' : 'Show finding'}
+                    onClick={() => measurementService.toggleVisibilityMeasurement(f.uid, !f.visible)}
+                  >
+                    <Icon name={f.visible ? 'eye' : 'eye-off'} size={16} />
                   </button>
-                  <span className="lw-finding-acts">
-                    <Tip content={f.visible ? 'Hide on image' : 'Show on image'}>
-                      <button
-                        type="button"
-                        className="lw-btn lw-btn--icon lw-finding-act"
-                        aria-label={f.visible ? 'Hide finding' : 'Show finding'}
-                        onClick={() => measurementService.toggleVisibilityMeasurement(f.uid, !f.visible)}
-                      >
-                        <Icon name={f.visible ? 'eye' : 'eye-off'} size={16} />
-                      </button>
-                    </Tip>
-                    <Tip content="Delete">
-                      <button type="button" className="lw-btn lw-btn--icon lw-finding-act" aria-label="Delete finding" data-cy="lw-finding-delete" onClick={() => measurementService.remove(f.uid)}>
-                        <Icon name="trash" size={16} />
-                      </button>
-                    </Tip>
-                  </span>
-                </div>
-              );
-            })}
+                </Tip>
+                <Tip content="Delete">
+                  <button type="button" className="lw-btn lw-btn--icon lw-finding-act" aria-label="Delete finding" data-cy="lw-finding-delete" onClick={() => measurementService.remove(f.uid)}>
+                    <Icon name="trash" size={16} />
+                  </button>
+                </Tip>
+              </FindingRow>
+            ))}
           </section>
         );
       })}
@@ -224,7 +215,7 @@ export function FindingsCard({ servicesManager, commandsManager, extensionManage
           </button>
         </Tip>
       </div>
-      <div className="lw-card-body" role="tabpanel">
+      <div className="lw-card-body" role="tabpanel" data-lw-scroller>
         {PanelContent ? (
           <PanelContent servicesManager={servicesManager} commandsManager={commandsManager} extensionManager={extensionManager} />
         ) : (

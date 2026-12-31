@@ -1,9 +1,11 @@
 import { useEffect, useReducer } from 'react';
+import { metaData } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { frameOf, imageName, manyFrames, placeOf } from '../keyImages/frames';
 import { matchOf, onStudiesChanged } from '../overlays/useStudyRelation';
 import { day } from '../ui/dates';
 import { RELATION_LABEL, StudyRelation } from '../worklist/patientMatch';
+import { middleOf, placeOnPicture } from './place';
 import { toolLabel, valueLines } from './toolValues';
 
 /** A measurement or annotation, as every list, the report and the print give it. */
@@ -27,6 +29,10 @@ export type Finding = {
   /** Not there for one drawn on a plane. */
   sopInstanceUid?: string;
   sopClassUid?: string;
+  /** Its image as the engine names it, where that is among the open series. */
+  imageId?: string;
+  /** Its middle on a square picture of the whole image, as parts of the side. Not there where it is not known. */
+  mark?: [number, number];
   /** Only for a file of many frames, which would otherwise be meant as a whole. */
   frameNumber?: number;
 };
@@ -66,6 +72,8 @@ export function readFindings({ measurementService, displaySetService }: any): Fi
       seriesInstanceUid: m.referenceSeriesUID,
       sopInstanceUid: m.SOPInstanceUID,
       sopClassUid: instance.SOPClassUID,
+      imageId: place?.imageId,
+      mark: place && placeOnPicture(middleOf(m.toolName, m.points), metaData.get('imagePlaneModule', place.imageId)),
       ...(frame ? { frameNumber: frame } : {}),
     };
   });

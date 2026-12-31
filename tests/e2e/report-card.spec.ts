@@ -71,6 +71,53 @@ const line = async (page: Page, y = 0) => {
   await drag(page, [-60, y], [60, y]);
 };
 
+/** Where a pixel of the image in the first pane is, from the middle of the pane. */
+const ofPixel = (page: Page, x: number, y: number): Promise<At> =>
+  page.evaluate(([x, y]) => {
+    const { viewport } = (window as any).cornerstone.getEnabledElements()[0];
+    const [a, b] = viewport.worldToCanvas(viewport.getImageData().imageData.indexToWorld([x, y, 0]));
+    return [a - viewport.element.clientWidth / 2, b - viewport.element.clientHeight / 2];
+  }, [x, y]) as Promise<At>;
+/** A line across the lesion of image or frame `n`, from 0. */
+async function acrossLesion(page: Page, n: number) {
+  await pick(page, 'Length');
+  await drag(page, await ofPixel(page, 34 + n, 84), await ofPixel(page, 46 + n, 84));
+}
+
+/** Findings on images that need not be loaded. */
+const place = (page: Page, images: number[]) =>
+  page.evaluate(images => {
+    const { cornerstone: cs, cornerstoneTools: tools, services } = window as any;
+    const ds = services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT');
+    for (const n of images) {
+      const { imageId, FrameOfReferenceUID } = ds.images[n];
+      const [x, y, z] = [40 + n - 96, 84 - 64, -2 * n];
+      const annotation = {
+        annotationUID: `finding-${n}`, highlighted: false, invalidated: true, isLocked: false, isVisible: true,
+        metadata: { toolName: 'Length', referencedImageId: imageId, FrameOfReferenceUID, viewPlaneNormal: [0, 0, -1], viewUp: [0, -1, 0] },
+        data: { label: '', cachedStats: { [`imageId:${imageId}`]: { length: 12, unit: 'mm' } }, handles: { points: [[x - 6, y, z], [x + 6, y, z]], activeHandleIndex: null, textBox: { hasMoved: false, worldPosition: [0, 0, 0], worldBoundingBox: {} } } },
+      };
+      tools.annotation.state.addAnnotation(annotation, FrameOfReferenceUID);
+      cs.triggerEvent(cs.eventTarget, tools.Enums.Events.ANNOTATION_COMPLETED, { annotation });
+    }
+  }, images);
+
+const picture = (page: Page, n = 0) => rows(page).nth(n).locator('[data-cy=lw-finding-picture]');
+/** What a picture shows, in pixels of the image: the middle of its lesion and of its mark, and whether the block is in its corner. */
+const seen = (page: Page, n: number) =>
+  picture(page, n).evaluate(async (box: HTMLElement) => {
+    const img = box.querySelector('img')!;
+    await img.decode();
+    const canvas = Object.assign(document.createElement('canvas'), { width: 192, height: 192 });
+    const context = canvas.getContext('2d')!;
+    context.drawImage(img, 0, 0, 192, 192);
+    // The image is 192 x 128, so it lies in the middle of the square.
+    const bright = (x: number, y: number) => context.getImageData(x, y + 32, 1, 1).data[0] > 235;
+    const row = [...Array(192).keys()].filter(x => bright(x, 84));
+    const mark = box.querySelector<HTMLElement>('[data-cy=lw-finding-mark]')!.style;
+    return { lesion: (row[0] + row[row.length - 1]) / 2, corner: bright(16, 12) && !bright(176, 12) && !bright(16, 116), mark: [parseFloat(mark.left) * 1.92, parseFloat(mark.top) * 1.92 - 32] };
+  });
+
 /** The lines of the text boxes on the images. */
 const drawn = (page: Page) =>
   page.locator('[data-cy=viewport-pane] svg text').evaluateAll(all => all.flatMap(t => [...t.querySelectorAll('tspan')].map(s => (s.textContent ?? '').replace(/\s+/g, ' ').trim())).filter(Boolean));
@@ -248,6 +295,9 @@ test('safety: what is left out of the report is said, with why', async ({ page }
   await line(page);
   await expect(rows(page)).toHaveCount(3);
   await expect(page.locator('[data-cy=lw-finding-relation]')).toHaveText(/^Prior, /);
+  await expect(rows(page).nth(0).locator('[data-cy=lw-finding-note]')).toHaveText('Hidden, not in the report');
+  await expect(page.locator('[data-cy=lw-finding-tag]')).toHaveCount(1);
+  await expect(rows(page).nth(2).locator('[data-cy=lw-finding-tag]')).toHaveText('Prior');
   await openCard(page, 'report');
   await expect(reportRows(page)).toHaveCount(1);
   await expect(page.locator('[data-cy=lw-report-left-out]')).toHaveText(/^Not in this report: 1 hidden, 1 on the prior of \d+ \w+ \d{4}\.$/);
@@ -297,4 +347,122 @@ test('a report opened again says which of its findings are not open, and stays s
   expect(length).toMatch(/mm$/);
   await expect(reportRows(there)).toHaveCount(1);
   await other.close();
+});
+
+test('safety: a picture, its number and the press on it are of the image the finding is on, and the mark is on the finding', async ({ page }) => {
+  await open(page);
+  // Turned over in the pane; never in the picture.
+  await page.evaluate(() => (window as any).cornerstone.getEnabledElements()[0].viewport.setCamera({ flipHorizontal: true }));
+  for (const n of [9, 89]) {
+    await go(page, n);
+    await acrossLesion(page, n);
+  }
+  await page.locator('[data-cy=lw-series-thumb]', { hasText: 'XA' }).dblclick();
+  await expect(pane(page)).toContainText('1 / 60');
+  for (const n of [0, 45]) {
+    await go(page, n);
+    await page.waitForTimeout(500);
+    await acrossLesion(page, n);
+  }
+  await expect(rows(page)).toHaveCount(4);
+  for (const [row, n] of [9, 89, 0, 45].entries()) {
+    await expect(picture(page, row)).toHaveAttribute('data-kind', 'shown');
+    await expect(rows(page).nth(row)).toContainText(`Image ${n + 1}`);
+    const { lesion, corner, mark } = await seen(page, row);
+    expect(corner, 'as filed').toBe(true);
+    expect(Math.abs(lesion - (40 + n)), `lesion of image ${n + 1}`).toBeLessThan(2);
+    expect(Math.abs(mark[0] - (40.5 + n)), `mark on image ${n + 1}`).toBeLessThan(2);
+    expect(Math.abs(mark[1] - 84.5)).toBeLessThan(2);
+    await rows(page).nth(row).locator('.lw-finding-main').click();
+    await expect(pane(page)).toContainText(`${n + 1} / ${row < 2 ? 100 : 60}`, { timeout: 15_000 });
+  }
+});
+
+test('an image that does not come is said, keeps its value, and is asked for again at a press', async ({ page }) => {
+  let down = true;
+  let asked = 0;
+  const instance = async () => page.evaluate(() => (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'CT').images[70].SOPInstanceUID);
+  const hold = new Set<string>();
+  await page.route('**/frames/**', async r => {
+    if (!down || ![...hold].some(uid => r.request().url().includes(uid))) return r.fallback();
+    asked++;
+    await r.fulfill({ status: 503, body: '' });
+  });
+  // The first visit is only to learn the name of the image.
+  await open(page);
+  hold.add(await instance());
+  await page.reload();
+  await ready(page, study!);
+  await openCard(page, 'findings');
+  await place(page, [70]);
+  await expect(picture(page)).toHaveAttribute('data-kind', 'failed', { timeout: 20_000 });
+  await expect(rows(page)).toContainText('12.0 mm');
+  await expect(rows(page).locator('[data-cy=lw-finding-note]')).toHaveText('Image not loaded');
+  expect(asked).toBeGreaterThan(0);
+  await page.screenshot({ path: '/tmp/card-failed.png' });
+  down = false;
+  await page.locator('[data-cy=lw-finding-again]').click();
+  await expect(picture(page)).toHaveAttribute('data-kind', 'shown');
+  await expect(rows(page).locator('[data-cy=lw-finding-note]')).toHaveCount(0);
+});
+
+test('safety: a picture that comes after its study was closed is shown nowhere', async ({ page }) => {
+  const answer = gate();
+  let held = 0;
+  await page.route('**/frames/**', async r => {
+    if (!r.request().url().includes(study!)) return r.fallback();
+    if (held++) await answer.shut;
+    await r.fallback().catch(() => undefined);
+  });
+  await page.goto('/');
+  await goTo(page, study!);
+  await ready(page, study!);
+  await openCard(page, 'findings');
+  await place(page, [70]);
+  await expect(picture(page)).toHaveAttribute('data-kind', 'loading');
+  await goTo(page, prior!);
+  await ready(page, prior!);
+  await line(page);
+  await expect(picture(page)).toHaveAttribute('data-kind', 'shown');
+  const before = await picture(page).locator('img').getAttribute('src');
+  answer.open();
+  await page.waitForTimeout(1000);
+  await expect(rows(page)).toHaveCount(1);
+  expect(await picture(page).locator('img').getAttribute('src')).toBe(before);
+});
+
+test('sixty findings: only the rows near the screen ask for a picture, and the heading stays', async ({ page }) => {
+  await open(page);
+  await place(page, Array.from({ length: 60 }, (_, n) => n));
+  await expect(rows(page)).toHaveCount(60);
+  await expect(picture(page)).toHaveAttribute('data-kind', 'shown');
+  await page.waitForTimeout(3000);
+  expect(await rows(page).locator('img').count()).toBeLessThan(40);
+  await rows(page).last().scrollIntoViewIfNeeded();
+  await expect(picture(page, 59)).toHaveAttribute('data-kind', 'shown');
+  expect(Math.abs((await seen(page, 59)).lesion - 99)).toBeLessThan(2);
+  await expect(card(page).locator('h3')).toBeInViewport();
+  const [heading, row] = [(await card(page).locator('h3').boundingBox())!, (await rows(page).last().boundingBox())!];
+  expect(row.height).toBeGreaterThanOrEqual(72);
+  expect(heading.y).toBeLessThan(row.y);
+});
+
+test('a finding drawn on a plane says so, has no number, and stays out of the report', async ({ page }) => {
+  await open(page);
+  await pick(page, 'leniewer.mpr');
+  await page.waitForFunction(() => (window as any).cornerstone.getEnabledElements().length >= 3, null, { timeout: 30_000 });
+  await page.waitForTimeout(3000);
+  await pick(page, 'Length');
+  const box = (await page.locator('[data-cy=viewport-pane]').last().boundingBox())!;
+  // The first press only makes the pane the active one.
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2 + 60);
+  await page.mouse.move(box.x + box.width / 2 - 40, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 5, { steps: 8 });
+  await page.mouse.up();
+  await expect(picture(page)).toHaveAttribute('data-kind', 'plane');
+  await expect(rows(page).locator('[data-cy=lw-finding-note]')).toHaveText('Drawn on a plane, no stored image');
+  await expect(rows(page)).not.toContainText(/image \d/i);
+  await openCard(page, 'report');
+  await expect(page.locator('[data-cy=lw-report-left-out]')).toHaveText('Not in this report: 1 drawn on a plane.');
 });

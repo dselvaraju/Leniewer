@@ -1,5 +1,5 @@
-import { utilities } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
+import { drawImage } from '../rendering/drawImage';
 import { reportContents } from './collect';
 import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
@@ -19,23 +19,6 @@ const name = (pn: unknown) => displayName(pn) || NO_NAME;
 const paragraphs = (t: string) =>
   t.trim() ? t.trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('') : '<p class="none">None recorded.</p>';
 
-const IMAGE_WAIT_MS = 10_000;
-
-async function thumbnail(imageId: string): Promise<string | undefined> {
-  try {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 256;
-    // An image that never comes must not keep the report from printing.
-    await Promise.race([
-      utilities.loadImageToCanvas({ canvas, imageId, thumbnail: true }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('no answer')), IMAGE_WAIT_MS)),
-    ]);
-    return canvas.toDataURL('image/png');
-  } catch {
-    return undefined;
-  }
-}
-
 export async function buildReportHtml({ servicesManager }, studyUid: string, regulatoryLabel: string) {
   const study: any = DicomMetadataStore.getStudy(studyUid) ?? {};
   const inst: any = firstInstances(study)[0] ?? {};
@@ -46,7 +29,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const report = reportStore.get(studyUid);
   const status = reportStatus(servicesManager.services, studyUid);
   const { measurements, keyImages } = reportContents(servicesManager.services, studyUid);
-  const thumbs = await Promise.all(keyImages.map(k => thumbnail(k.imageId)));
+  const thumbs = await Promise.all(keyImages.map(k => drawImage(k.imageId).then(canvas => canvas.toDataURL('image/png'), () => undefined)));
   const statusText =
     status === 'final' ? 'Final (not signed)' : status === 'saved' ? 'Preliminary' : 'Draft, not saved to the archive';
 

@@ -183,7 +183,7 @@ test('findings card: P opens it beside the images, P or Esc closes it, rows say 
 
   await page.locator('.lw-panes').focus();
   await page.keyboard.press('p');
-  await expect(card.locator('[data-cy=lw-finding]')).toContainText(/^Length\s*Image 3\s*[\d.]+ mm$/);
+  await expect(card.locator('[data-cy=lw-finding]')).toContainText(/^Length\s*[\d.]+ mm\s*Image 3$/);
   expect(await width()).toBeLessThan(full);
   expect(await card.evaluate(e => e.getBoundingClientRect().left >= document.querySelector('.lw-panes')!.getBoundingClientRect().right)).toBe(true);
   await page.keyboard.press('p');

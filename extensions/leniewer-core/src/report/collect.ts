@@ -1,7 +1,7 @@
-import { metaData } from '@cornerstonejs/core';
 import { DicomMetadataStore } from '@ohif/core';
 import { Finding, readFindings } from '../findings/findings';
 import { imageName, isLocal } from '../keyImages/frames';
+import { isImageOf } from '../rendering/drawImage';
 import { keyImageStore } from '../keyImages/keyImageStore';
 import { LeftOutReason } from './status';
 
@@ -48,7 +48,7 @@ function collectKeyImages(studyUid: string): ReportImage[] {
     const inst: any = DicomMetadataStore.getInstance(studyUid, k.seriesInstanceUid, k.sopInstanceUid) ?? {};
     return {
       // A file of this device that is not open now: its id may stand for another file.
-      imageId: isLocal(k.imageId) && metaData.get('instance', k.imageId)?.SOPInstanceUID !== k.sopInstanceUid ? '' : k.imageId,
+      imageId: isLocal(k.imageId) && !isImageOf(k.imageId, k.sopInstanceUid) ? '' : k.imageId,
       seriesInstanceUid: k.seriesInstanceUid,
       sopInstanceUid: k.sopInstanceUid,
       sopClassUid: inst.SOPClassUID,
