@@ -580,8 +580,11 @@ test('T17: leaving asks only when a begun report would lose findings', async ({ 
   await page.keyboard.press('Control+k');
   await page.locator('[data-cy=lw-command-input]').fill('Back to the worklist');
   await page.keyboard.press('Enter');
-  await expect(leaving(page)).toBeVisible();
+  await expect(page.locator('[data-cy=lw-leaving-stay]')).toBeFocused();
+  // The dialog listens a moment after it is drawn; until then the question just stays.
+  await page.waitForTimeout(150);
   await page.keyboard.press('Escape');
+  await expect(leaving(page)).toHaveCount(0);
   // Saved: nothing is lost, and nothing is asked.
   await finishReport(page, 'final');
   await expect(status(page)).toHaveText(FINAL);
