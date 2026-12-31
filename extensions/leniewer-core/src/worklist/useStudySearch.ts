@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArchiveCheck } from './patientMatch';
-import { searchSameId, searchStudies, WorklistStudy } from './archiveSearch';
+import { findStudies, Found, searchSameId, WorklistStudy } from './archiveSearch';
 
 export type { WorklistStudy } from './archiveSearch';
 
@@ -12,7 +12,8 @@ export type WorklistSeries = {
   description: string;
 };
 
-export type DateRange = 'today' | '3d' | '7d' | '30d' | 'all';
+/** A preset, or days chosen by the reader (YYYYMMDD). */
+export type DateRange = 'today' | '3d' | '7d' | '30d' | 'all' | { from: string; to: string };
 
 export type WorklistFilters = {
   text: string;
@@ -25,6 +26,7 @@ const ymd = (d: Date) =>
 
 function rangeToDates(range: DateRange): { startDate?: string; endDate?: string } {
   if (range === 'all') return {};
+  if (typeof range === 'object') return { startDate: range.from, endDate: range.to };
   const days = { today: 0, '3d': 2, '7d': 6, '30d': 29 }[range];
   const end = new Date();
   const start = new Date();
@@ -32,104 +34,85 @@ function rangeToDates(range: DateRange): { startDate?: string; endDate?: string 
   return { startDate: ymd(start), endDate: ymd(end) };
 }
 
+type Answer = Found & { /** The filters it answers. */ key: string; error: string | null };
+const NONE: Answer = { studies: [], limited: false, failed: [], key: '', error: null };
+
 /**
- * One search box covers name, MRN and accession: digits-heavy input is tried
- * as MRN and accession, anything else as a patient name. Results are merged
- * and de-duplicated by StudyInstanceUID.
+ * One search box covers ID, accession, name and description. `waiting` is true from
+ * the moment a filter changes until its own answer is here: what is listed until
+ * then belongs to the filters before, and must not be opened by Enter.
  */
 export function useStudySearch(dataSource, filters: WorklistFilters) {
-  const [studies, setStudies] = useState<WorklistStudy[]>([]);
+  const [answer, setAnswer] = useState<Answer>(NONE);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const asked = useRef('');
+  const key = JSON.stringify(filters);
 
   const run = useCallback(async () => {
     if (!dataSource) return;
     const id = ++requestId.current;
+    asked.current = key;
     setLoading(true);
-    setError(null);
-    const base = {
-      ...rangeToDates(filters.range),
-      modalitiesInStudy: filters.modalities.length ? filters.modalities.join('\\') : undefined,
-      limit: 200,
-    };
-    const text = filters.text.trim();
-    // Names match anywhere and case-insensitively (*text*), as readers type a
-    // fragment of a surname; MRN and accession stay exact.
-    const byName = { ...base, patientName: text, disableWildcard: false };
-    const queries = !text
-      ? [base]
-      : /\d/.test(text)
-        ? [
-            { ...base, patientId: text },
-            { ...base, accessionNumber: text },
-            byName,
-          ]
-        : [byName];
+    let next: Answer;
     try {
-      const results = await Promise.all(queries.map(q => searchStudies(dataSource, q)));
-      if (id !== requestId.current) return;
-      const byUid = new Map<string, WorklistStudy>();
-      results.flat().forEach((s: WorklistStudy) => byUid.set(s.studyInstanceUid, s));
-      const sorted = [...byUid.values()].sort((a, b) =>
-        `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`)
-      );
-      setStudies(sorted);
+      next = { ...(await findStudies(dataSource, filters.text, filters.modalities, rangeToDates(filters.range))), key, error: null };
     } catch (e) {
-      if (id !== requestId.current) return;
       // What was found before is no answer to this search.
-      setStudies([]);
-      setError((e as Error)?.message ?? 'Search failed');
-    } finally {
-      if (id === requestId.current) setLoading(false);
+      next = { ...NONE, key, error: (e as Error)?.message ?? 'Search failed' };
     }
-  }, [dataSource, filters.text, filters.modalities, filters.range]);
+    if (id !== requestId.current) return;
+    setAnswer(next);
+    setLoading(false);
+  }, [dataSource, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const t = window.setTimeout(run, 250);
+    // An answer still on its way is to the filters before.
+    requestId.current++;
+    asked.current = '';
+    const t = window.setTimeout(() => asked.current !== key && run(), 250);
     return () => window.clearTimeout(t);
-  }, [run]);
+  }, [run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { studies, loading, error, refresh: run };
+  /** Asks at once, for a reader who does not wait. */
+  const hurry = () => void (asked.current !== key && run());
+  return { ...answer, loading, waiting: answer.key !== key, refresh: run, hurry };
 }
 
-/** Series of the selected study, and the other studies filed under the same ID. */
+type Details = { study: WorklistStudy | null; series: WorklistSeries[]; seriesCheck: ArchiveCheck; others: WorklistStudy[]; check: ArchiveCheck };
+const nothingYet = (study: WorklistStudy | null): Details => ({ study, series: [], seriesCheck: 'searching', others: [], check: 'searching' });
+
+/** Series of the selected study, and the other studies filed under the same ID. Never those of the study before; asked again with every new list. */
 export function useStudyDetails(dataSource, study: WorklistStudy | null) {
-  const [series, setSeries] = useState<WorklistSeries[]>([]);
-  const [seriesCheck, setSeriesCheck] = useState<ArchiveCheck>('searching');
-  const [others, setOthers] = useState<WorklistStudy[]>([]);
-  const [check, setCheck] = useState<ArchiveCheck>('searching');
+  const [tries, setTries] = useState(0);
+  const [details, setDetails] = useState<Details>(nothingYet(null));
 
   useEffect(() => {
-    let cancelled = false;
-    setSeries([]);
-    setSeriesCheck('searching');
-    setOthers([]);
-    setCheck('searching');
+    setDetails(nothingYet(study));
     if (!dataSource || !study) return;
-    dataSource.query.series
-      .search(study.studyInstanceUid)
-      .then(
-        // Every study has a series: an empty list means that the answer could not be read.
-        (s: WorklistSeries[] | undefined) => {
-          if (cancelled) return;
-          setSeries(s ?? []);
-          setSeriesCheck(s?.length ? 'done' : 'failed');
-        },
-        () => !cancelled && setSeriesCheck('failed')
-      );
-    searchSameId(dataSource, study.studyInstanceUid, study.mrn).then(
-      found => {
-        if (cancelled) return;
-        setOthers(found);
-        setCheck('done');
-      },
-      () => !cancelled && setCheck('failed')
+    let current = true;
+    const uid = study.studyInstanceUid;
+    const add = (part: Partial<Details>) => current && setDetails(d => ({ ...d, ...part }));
+    // Open files answer at once, without a promise.
+    const ask = () => {
+    Promise.resolve(dataSource.query.series.search(uid)).then(
+      // Every study has a series: an empty list means that the answer could not be read.
+      (s: WorklistSeries[] | undefined) => add({ series: s ?? [], seriesCheck: s?.length ? 'done' : 'failed' }),
+      () => add({ seriesCheck: 'failed' })
     );
-    return () => {
-      cancelled = true;
+    searchSameId(dataSource, uid, study.mrn).then(
+      others => add({ others, check: 'done' }),
+      () => add({ check: 'failed' })
+    );
     };
-  }, [dataSource, study]);
+    // Not for every study that the arrow keys pass by.
+    const timer = window.setTimeout(ask, 120);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [dataSource, study, tries]);
 
-  return { series, seriesCheck, others, check };
+  const again = useCallback(() => setTries(n => n + 1), []);
+  return useMemo(() => ({ ...(details.study === study ? details : nothingYet(study)), again }), [details, study, again]);
 }

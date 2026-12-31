@@ -63,7 +63,9 @@ function labelOf(num: any, childrenOf: Children): Label {
   const measured = first(num.MeasuredValueSequence);
   const number = asStated(measured?.NumericValue);
   const why = wordsOf(num.NumericValueQualifierCodeSequence);
-  return { label, value: number ? `${number} ${unitOf(measured)}`.trim() + (why ? ` (${why})` : '') : `not stated${why ? ` (${why})` : ''}` };
+  // With no-break spaces, so that no row of a label ends between a number and its unit.
+  const amount = `${number} ${unitOf(measured)}`.trim().replace(/ /g, '\u00a0');
+  return { label, value: number ? amount + (why ? ` (${why})` : '') : `not stated${why ? ` (${why})` : ''}` };
 }
 
 /** What is said of the group: its name, what was found, where, when, and remarks. */
@@ -83,6 +85,7 @@ const isLine = (item: any) => ['SCOORD', 'SCOORD3D'].includes(item?.ValueType) &
 const LINES: Record<string, (points: number) => boolean> = { POINT: n => n === 1, MULTIPOINT: n => n > 0, POLYLINE: n => n > 1, CIRCLE: n => n === 2, ELLIPSE: n => n === 4 };
 const canDraw = ({ ValueType, GraphicType, GraphicData }: any) => {
   if (ValueType !== 'SCOORD' || !LINES[GraphicType] || !GraphicData) return false;
+  // Sent apart by the archive: `fetchLines` asks again once it is there.
   if (GraphicData.BulkDataURI) return true;
   const numbers = Array.from(GraphicData as ArrayLike<unknown>, Number);
   return numbers.length % 2 === 0 && numbers.every(Number.isFinite) && LINES[GraphicType](numbers.length / 2);
@@ -101,7 +104,7 @@ const forEngine = (line: any, under: any) => {
   return {
     ValueType: line.ValueType,
     GraphicType: line.GraphicType,
-    GraphicData: line.GraphicData?.BulkDataURI ? { ...line.GraphicData } : line.GraphicData,
+    GraphicData: line.GraphicData,
     ReferencedFrameOfReferenceUID: line.ReferencedFrameOfReferenceUID,
     ContentSequence: {
       ReferencedFrameOfReferenceSequence: under?.ReferencedFrameOfReferenceSequence,
@@ -198,6 +201,21 @@ export function readContent(root: any): { entries: Entry[]; unread: number; rema
     });
   walk(root, false);
   return { entries, unread: [...values].filter(v => !read.has(v)).length, remarks };
+}
+
+/** Points as the archive sends them apart: numbers of four bytes, the lowest first. None, if it is anything else. */
+const pointsIn = (sent: any) => (sent instanceof ArrayBuffer && sent.byteLength % 4 === 0 ? new Float32Array(sent) : []);
+
+/** Fetches the lines that the archive sends apart, and leaves out those that turn out to be broken. */
+export async function fetchLines(entries: Entry[], fetch: (BulkDataURI: string) => Promise<unknown>): Promise<void> {
+  await Promise.all(
+    entries.map(async entry => {
+      const lines = await Promise.all(entry.lines.map(async line => (line.GraphicData.BulkDataURI ? { ...line, GraphicData: pointsIn(await fetch(line.GraphicData.BulkDataURI)) } : line)));
+      const drawn = lines.filter(canDraw);
+      entry.missing += lines.length - drawn.length;
+      entry.lines = drawn;
+    })
+  );
 }
 
 /** The entries as a report the engine can read: only lines, one group for each entry, in order. */

@@ -2,7 +2,8 @@ import { annotation } from '@cornerstonejs/tools';
 import { classes } from '@ohif/core';
 import { imagePosition } from '../layout/imagePosition';
 import { labelLines, numberLabels } from '../rendering/reportLabels';
-import { linesOnly, readContent } from './reportContent';
+import { fetchLines, linesOnly, readContent } from './reportContent';
+import { within } from '../worklist/within';
 import { fromInstance, isSamePatient } from '../worklist/patientMatch';
 
 /**
@@ -67,7 +68,7 @@ export function installUnknownImages() {
   };
 }
 
-export function installMeasurementReports({ services }: any) {
+export function installMeasurementReports({ services, extensionManager }: any) {
   const { displaySetService } = services;
   const wrap = (sets: any[] = []) =>
     sets.filter(ds => isReport(ds) && !wrapped.has(ds)).forEach(ds => {
@@ -77,9 +78,14 @@ export function installMeasurementReports({ services }: any) {
       // findings there are, without asking. So it never says so, however the reading ends.
       Object.defineProperty(ds, 'isRehydratable', { get: () => false, set: () => {}, configurable: true, enumerable: true });
       let reading: Promise<unknown> | undefined;
-      const readOnce = async () => {
+      const readOnce = async (): Promise<void> => {
         const stored = ds.instance;
         const { entries, unread, remarks } = readContent(stored);
+        // Before the engine sees them: it takes a broken line, and then stops at it. If this fails, it can be tried again.
+        const { StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID } = stored;
+        await fetchLines(entries, BulkDataURI => within(20_000, extensionManager.getDataSources()[0].retrieve.bulkDataURI({ BulkDataURI, StudyInstanceUID, SeriesInstanceUID, SOPInstanceUID })));
+        // A newer report came into the series meanwhile.
+        if (ds.instance !== stored) return readOnce();
         let done: Promise<unknown>;
         ds.instance = Object.create(stored, { ContentSequence: { value: linesOnly(entries), enumerable: true } });
         try {

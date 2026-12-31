@@ -31,7 +31,9 @@ test('worklist: unread marks, sorting and saved lists', async ({ page }) => {
   await page.locator('[data-cy=lw-list-unread]').click();
   await expect(rows).toHaveCount(total);
 
-  // Sorting by patient name, both directions.
+  // Sorting by patient name, both directions, from the headings of the compact table.
+  await page.keyboard.press('Escape');
+  await page.locator('[data-cy=lw-view-compact]').click();
   const names = async () => (await rows.locator('td:nth-child(2)').allInnerTexts()).map(t => t.toUpperCase());
   await page.getByRole('button', { name: 'Patient' }).click();
   const asc = await names();
@@ -45,8 +47,9 @@ test('worklist: unread marks, sorting and saved lists', async ({ page }) => {
   await page.locator('[data-cy=lw-save-list]').click();
   await page.locator('[data-cy=lw-list-name]').fill('CT reads');
   await page.locator('[data-cy=lw-list-save]').click();
-  await expect(page.locator('[data-cy=lw-saved-list]', { hasText: 'CT reads' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('[data-cy=lw-saved-list]', { hasText: 'CT reads' })).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
+  await expect(page.locator('.lw-wl-table')).toBeVisible({ timeout: 30_000 });
   await page.locator('[data-cy=lw-saved-list]', { hasText: 'CT reads' }).click();
   await expect(page.getByRole('button', { name: 'CT', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

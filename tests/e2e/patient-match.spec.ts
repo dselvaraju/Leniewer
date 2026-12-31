@@ -114,7 +114,7 @@ for (const { row, relation, tag, head, gap, note, hangs, listed = true } of ROWS
     const list = page.locator('[data-cy=leniewer-worklist-priors]');
     const item = list.locator('li', { hasText: `Row ${row} other` });
     await expect(item).toHaveAttribute('data-relation', relation);
-    await expect(item.locator('[data-cy=lw-wl-relation]')).toHaveText(tag);
+    await expect(item.locator('[data-cy=lw-wl-relation]')).toHaveText(gap ? `${tag}, ${gap}` : tag);
     if (note) await expect(item.locator('[data-cy=lw-match-note]')).toContainText(note);
     const box = item.locator('input');
     if (hangs) {

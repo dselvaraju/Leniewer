@@ -15,6 +15,16 @@ function store<T>(key: string, fallback: T) {
     value = fallback;
   }
   const listeners = new Set<() => void>();
+  // Another tab of this workstation wrote: this one must not overwrite it with what it had.
+  window.addEventListener('storage', e => {
+    if (e.key !== key || !e.newValue) return;
+    try {
+      value = { ...fallback, ...JSON.parse(e.newValue) };
+      listeners.forEach(l => l());
+    } catch {
+      // Not ours to read.
+    }
+  });
   return {
     get: () => value,
     set(next: T) {
@@ -47,6 +57,11 @@ export function markOpened(studyUids: string[]) {
   opened.set(Object.fromEntries(entries));
 }
 
+export function markUnopened(studyUid: string) {
+  const { [studyUid]: _, ...rest } = opened.get();
+  opened.set(rest);
+}
+
 export function useOpened(): Record<string, string> {
   return useSyncExternalStore(opened.subscribe, opened.get);
 }
@@ -72,6 +87,21 @@ export function saveList(list: Omit<SavedList, 'id'>) {
   return id;
 }
 
-export function deleteList(id: string) {
+/** Returns what puts it back in its place. */
+export function deleteList(id: string): () => void {
+  const at = lists.get().items.findIndex(l => l.id === id);
+  const list = lists.get().items[at];
   lists.set({ items: lists.get().items.filter(l => l.id !== id) });
+  return () => {
+    const items = lists.get().items;
+    if (list && !items.some(l => l.id === id)) lists.set({ items: [...items.slice(0, at), list, ...items.slice(at)] });
+  };
 }
+
+export function renameList(id: string, name: string) {
+  lists.set({ items: lists.get().items.map(l => (l.id === id ? { ...l, name } : l)) });
+}
+
+const view = store<{ kind: 'cards' | 'compact' }>('leniewer.worklistView.v1', { kind: 'cards' });
+export const useView = () => useSyncExternalStore(view.subscribe, view.get).kind;
+export const setView = (kind: 'cards' | 'compact') => view.set({ kind });

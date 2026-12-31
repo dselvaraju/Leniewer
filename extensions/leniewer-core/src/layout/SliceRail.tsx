@@ -89,7 +89,9 @@ function Rail({ pane, active, number, servicesManager, hotkeysManager }: { pane:
 
   if (!data) return null;
   const { count, index } = data;
-  const top = (i: number) => indexToY(i, count, height);
+  const top = (i: number, tall = height) => indexToY(i, count, tall);
+  /** Read at every press and drag: a new size is told a moment later than it is there. */
+  const tallNow = () => ref.current!.clientHeight;
   // A key held down is faster than the drawing, so steps are counted from where the pane is going.
   const now = () => indexNow(cornerstoneViewportService.getCornerstoneViewport(pane.id));
   const go = (i: number) => i !== now() && goTo(servicesManager, pane.id, i);
@@ -117,15 +119,16 @@ function Rail({ pane, active, number, servicesManager, hotkeysManager }: { pane:
         e.currentTarget.setPointerCapture(e.pointerId);
         if (!active) viewportGridService.setActiveViewportId(pane.id);
         const y = yOf(e);
-        const onThumb = Math.abs(y - top(index)) <= THUMB;
-        const to = pressedIndex(y, [...data.findings, ...data.keys].filter(m => !onThumb || m !== index), count, height);
-        const mark = [...data.findings, ...data.keys].includes(to) && Math.abs(top(to) - y) <= 4;
+        const tall = tallNow();
+        const onThumb = Math.abs(y - top(index, tall)) <= THUMB;
+        const to = pressedIndex(y, [...data.findings, ...data.keys].filter(m => !onThumb || m !== index), count, tall);
+        const mark = [...data.findings, ...data.keys].includes(to) && Math.abs(top(to, tall) - y) <= 4;
         // Taken up by the thumb it does not jump, unless a mark was pressed.
         const from = onThumb && !mark ? index : to;
-        drag.current = y - top(from);
+        drag.current = y - top(from, tall);
         go(from);
       }}
-      onPointerMove={e => drag.current !== null && go(yToIndex(yOf(e) - drag.current, count, height))}
+      onPointerMove={e => drag.current !== null && go(yToIndex(yOf(e) - drag.current, count, tallNow()))}
       onPointerUp={() => (drag.current = null)}
       onPointerCancel={() => (drag.current = null)}
       onKeyPress={keepFromImage(hotkeysManager)}

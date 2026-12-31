@@ -430,6 +430,7 @@ for (const width of [1024, 1280, 1366, 1440, 1920]) {
     await page.goto('/');
     const row = page.locator('[data-cy=leniewer-worklist-row]').filter({ hasText: /LENIEWER-SYN-NI(?!2)/ }).first();
     await expect(row).toBeVisible({ timeout: 30_000 });
+    await page.locator('[data-cy=lw-view-compact]').click();
     const bad = await page.locator('.lw-wl-table tbody tr').evaluateAll(rows =>
       rows.flatMap(r => {
         const box = r.getBoundingClientRect();

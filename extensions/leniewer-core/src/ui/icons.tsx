@@ -106,6 +106,13 @@ const GLYPHS: Record<string, React.ReactNode> = {
   'rotate-left': g(<rect x="8" y="8" width="9" height="9" rx="1" />, P('M12 3.5H8.5a5 5 0 0 0-5 5V11'), P('M5.5 9.25L3.5 11.25l-2-2')),
   'flip-down': g(P('M2.5 10h15', { strokeDasharray: '2 2' }), P('M5 7.5L15 3v4.5zM5 12.5L15 17v-4.5z')),
   text: g24(P('M4 7V4h16v3M9 20h6M12 4v16')),
+  // Worklist
+  sort: g(P('M6 4v12M3.5 13.5L6 16l2.5-2.5M11.5 5H17M11.5 10h4M11.5 15h2.5')),
+  cards: g(<rect x="3" y="3.5" width="14" height="5.5" rx="1.5" />, <rect x="3" y="11.5" width="14" height="5.5" rx="1.5" />),
+  rows: g(P('M3 4.5h14M3 8.2h14M3 11.8h14M3 15.5h14')),
+  plus: g(P('M10 4.5v11M4.5 10h11')),
+  'arrow-right': g(P('M4 10h12M11 5l5 5-5 5')),
+  ecg: g(P('M2 10.5h3.5l1.8-5.5 3.4 10 2-4.5H18')),
   // Fallback: a neutral square, never the engine's glyph.
   unknown: g(<rect x="4.5" y="4.5" width="11" height="11" rx="1" strokeDasharray="2 2" />),
 };

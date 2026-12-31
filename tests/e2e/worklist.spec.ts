@@ -7,7 +7,7 @@ test.skip(!current || !prior, 'Set LENIEWER_CURRENT_STUDY and LENIEWER_PRIOR_STU
 
 test('worklist: keyboard opens the newest study with its prior, and returns', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Worklist' })).toBeVisible();
+  await expect(page.locator('[data-cy=leniewer-worklist] h1')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('OHIF');
   await expect(page.locator('body')).not.toContainText('Study List');
 
@@ -36,6 +36,8 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   if ((await ctChip.getAttribute('aria-pressed')) === 'true') {
     await ctChip.click(); // turn the chip back off
   }
+  // Enter opens nothing until the list answers the filters
+  await expect(page.locator('.lw-wl-total')).toHaveText('3 studies');
 
   // Same MRN with a different name/DOB is listed but flagged, never pre-ticked
   await expect(page.locator('[data-cy=leniewer-prior-mismatch]')).toHaveCount(1);
@@ -44,6 +46,8 @@ test('worklist: keyboard opens the newest study with its prior, and returns', as
   // Newest study is selected and its verified prior is pre-ticked
   await expect(page.locator('[data-cy=leniewer-prior-verified]')).toHaveCount(1);
   await expect(page.locator('[data-cy=leniewer-worklist-priors] input:checked')).toHaveCount(1);
+  // A row chosen within 0.4 s of a change of the list can't be opened yet
+  await page.waitForTimeout(500);
   // Clicking the newest row moves focus off any control; Enter then opens it
   await rows.first().click();
   await page.keyboard.press('Enter');
