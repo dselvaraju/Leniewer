@@ -10,6 +10,20 @@ export type Stored = Held & {
 
 export type ReportStatus = 'empty' | 'draft' | 'changed' | 'saved' | 'final';
 
+export const STATUS_TEXT: Record<ReportStatus, string> = {
+  empty: '',
+  draft: 'Draft on this workstation. Not saved to the archive.',
+  changed: 'Changed since the last save.',
+  saved: 'Saved to the archive as preliminary.',
+  // Leniewer has no signing yet: a final report is complete but unverified.
+  final: 'Saved to the archive as final (not signed).',
+};
+export const NO_REPORTS_HERE = 'Kept on this workstation. This archive does not accept reports.';
+
+/** What saving again would leave out of the saved report. */
+export const notOpenText = (n: number) =>
+  `The saved report has ${n === 1 ? '1 finding that is' : `${n} findings that are`} not open here. Saving again leaves ${n === 1 ? 'it' : 'them'} out.`;
+
 /** The entries of `a` that are not in `b`; each entry of `b` stands for one. */
 export function notIn(a: string[], b: string[]): string[] {
   const left = [...b];

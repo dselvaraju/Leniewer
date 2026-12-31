@@ -1,5 +1,7 @@
 import { frameOf, isLocal, pictureKey as imageKey, placeOf } from './frames';
 import { DicomMetadataStore } from '@ohif/core';
+import { notIn } from '../report/status';
+import { sendToArchive } from '../saving/send';
 import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
 import {
@@ -8,7 +10,6 @@ import {
   kosTime,
   KosReference,
   readKeyObjectSelection,
-  toPart10,
 } from './kos';
 
 /**
@@ -71,6 +72,8 @@ export const keyImageSync = {
     if (!sig) return s?.signature ? 'archiveOnly' : 'empty';
     return s?.signature === sig ? 'saved' : 'unsaved';
   },
+  /** Key images that the archive's KOS does not name. */
+  notSaved: (studyUid: string): number => notIn(keysOf(studyUid), synced[studyUid]?.signature.split('|') ?? []).length,
   /** Images in the archive's KOS for the study (as last read or saved here). */
   archivedCount: (studyUid: string) => synced[studyUid]?.count ?? 0,
   /** Whether the active data source accepts stored objects (STOW-RS). */
@@ -119,7 +122,7 @@ export async function saveKeyImagesToArchive({ extensionManager }, studyUids: st
     }
     if (!refs.length) continue;
     const dataset = buildKeyObjectSelection({ ...tags.get(studyUid), StudyInstanceUID: studyUid }, refs);
-    await dataSource.store.dicom(toPart10(dataset));
+    await sendToArchive(dataSource, dataset);
     setSynced(studyUid, dataset.SOPInstanceUID, kosTime(dataset), refs);
     saved.push(studyUid);
   }

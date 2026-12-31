@@ -7,6 +7,8 @@ import { useAppConfig } from '@state';
 import { useStudyBanner } from './useStudyBanner';
 import { CineBar } from './CineBar';
 import { Dock } from './Dock';
+import { ReportReview } from '../report/ReportReview';
+import { useLeaving } from '../report/useLeaving';
 import { ImageMenus } from '../contextMenu/ImageMenus';
 import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
@@ -161,11 +163,13 @@ function LeniewerLayout({
     };
   });
 
-  const goToWorklist = () => {
+  const toWorklist = () => {
     const query = new URLSearchParams();
     preserveQueryParameters(query, customizationService);
     navigate({ pathname: '/', search: decodeURIComponent(query.toString()) });
   };
+
+  const { leave: goToWorklist, question: leavingQuestion } = useLeaving(servicesManager.services, toWorklist);
 
   const showPanels = () => {
     toggleFocus();
@@ -262,6 +266,8 @@ function LeniewerLayout({
       </div>
 
       <ImageMenus />
+      <ReportReview onWorklist={canGoBack ? goToWorklist : undefined} />
+      {leavingQuestion}
       <CommandPalette
         servicesManager={servicesManager}
         hotkeysManager={hotkeysManager}

@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openCard, pick } from './dock';
+import { closeReview, finishReport, openCard, pick, review, saveFromReview } from './dock';
 
 /**
  * The card beside the images: what a finding and the report say is what is
@@ -15,7 +15,6 @@ const values = (page: Page, n = 0) => rows(page).nth(n).locator('[data-cy=lw-fin
 const reportRows = (page: Page) => page.locator('[data-cy=leniewer-report-measurements] li');
 const text = (page: Page) => page.locator('[data-cy=leniewer-report-findings]');
 const status = (page: Page) => page.locator('[data-cy=leniewer-report-status]');
-const save = (page: Page) => page.locator('[data-cy=leniewer-report-save]');
 const pane = (page: Page) => page.locator('[data-cy=viewport-pane]').first();
 const DRAFT = 'Draft on this workstation. Not saved to the archive.';
 const SAVED = 'Saved to the archive as preliminary.';
@@ -192,10 +191,10 @@ test('safety: every tool: the image, the list, the report, the stored report and
   await text(page).fill('Text');
   await expect(reportRows(page)).toHaveCount(TOOLS.length);
   for (const n of all.keys()) expect(await reportRows(page).nth(n).locator('[data-cy=lw-finding-values] > span').allInnerTexts()).toEqual(all[n]);
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
-  await page.locator('[data-cy=leniewer-report-print]').click();
+  await finishReport(page, 'print');
   const print = page.frameLocator('#leniewer-report-print').locator('body');
   for (const [n, onImage] of all.entries()) {
     const words = `${TOOLS[n][1]}: ${onImage.join(' · ')} (Se 1 · Im ${indexOf(n) + 1})`;
@@ -212,39 +211,46 @@ test('safety: the status follows findings, key images and text, also those of a 
   await openCard(page, 'report');
   await text(page).fill('Text');
   await expect(status(page)).toHaveText(DRAFT);
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
 
   await drag(page, [60, 0], [90, 30]);
   await expect(status(page)).toHaveText(CHANGED);
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
 
   await page.keyboard.press('k');
   await expect(status(page)).toHaveText(CHANGED);
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
 
   // Typed while the archive has not answered yet.
   await text(page).fill('Text two');
   const answer = gate();
   wait = answer.shut;
-  await save(page).click();
+  await finishReport(page, 'save');
   await expect.poll(() => sent.length).toBe(4);
-  await expect(save(page)).toBeDisabled();
-  await text(page).fill('Text two and three');
-  // From somewhere else, while it runs: refused, and said.
-  await page.evaluate(() => (window as any).commandsManager.runCommand('leniewerSaveReport', { final: true }));
-  await expect(page.locator('[data-cy=lw-notice]', { hasText: 'already being saved' })).toBeVisible();
+  const save = review(page).locator('[data-cy=leniewer-report-save]');
+  await expect(save).toBeDisabled();
+  // The review holds the keyboard, so the text comes as from a program.
+  await text(page).evaluate((el: HTMLTextAreaElement) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, 'Text two and three');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // Asked for from somewhere else, while it runs: the same review, whose buttons are off.
+  await page.evaluate(() => (window as any).commandsManager.runCommand('leniewerReviewReport', { focus: 'final' }));
+  await expect(review(page).getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await expect(review(page).locator('[data-cy=leniewer-report-final]')).toBeDisabled();
   answer.open();
-  await expect(save(page)).toBeEnabled();
+  await expect(save).toBeEnabled();
+  await closeReview(page);
   await expect(status(page)).toHaveText(CHANGED);
   expect(sent).toHaveLength(4);
   expect(sent[3]).toContain('Text two');
   expect(sent[3]).not.toContain('and three');
 
   // A finding that is taken away is a change too.
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
   await openCard(page, 'findings');
   await rows(page).hover();
@@ -262,7 +268,7 @@ test('safety: a save begun on one study and answered in the next stays with the 
   await openCard(page, 'report');
   await line(page);
   await text(page).fill('Of the first study');
-  await save(page).click();
+  await finishReport(page, 'save');
   await expect.poll(() => sent.length).toBe(1);
   await goTo(page, prior!);
   await ready(page, prior!);
@@ -302,7 +308,7 @@ test('safety: what is left out of the report is said, with why', async ({ page }
   await expect(reportRows(page)).toHaveCount(1);
   await expect(page.locator('[data-cy=lw-report-left-out]')).toHaveText(/^Not in this report: 1 hidden, 1 on the prior of \d+ \w+ \d{4}\.$/);
   await text(page).fill('Text');
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
   expect(sent[0].match(/Length: /g)).toHaveLength(1);
 
@@ -324,7 +330,7 @@ test('a report opened again says which of its findings are not open, and stays s
   const [length] = await values(page);
   await openCard(page, 'report');
   await text(page).fill('Stored text');
-  await save(page).click();
+  await saveFromReview(page);
   await expect(status(page)).toHaveText(SAVED);
   await page.reload();
   await ready(page, study!);

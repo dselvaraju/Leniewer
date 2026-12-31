@@ -1,5 +1,5 @@
 import { APIRequestContext, expect, Page, test } from '@playwright/test';
-import { openCard, pick } from './dock';
+import { finishReport, openCard, openReview, pick, review, saveFromReview } from './dock';
 
 // The prior CT is used alone, so this spec never touches the current study's archive state.
 const study = process.env.LENIEWER_PRIOR_STUDY;
@@ -59,7 +59,7 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   await expect(status()).toHaveText('Draft on this workstation. Not saved to the archive.');
 
   // Save draft: one SR in the study, with the text and the measurement inferred from its image
-  await panel.locator('[data-cy=leniewer-report-save]').click();
+  await saveFromReview(page);
   await expect(status()).toHaveText('Saved to the archive as preliminary.', { timeout: 15_000 });
   const series = await reportSeries(request);
   expect(series).toHaveLength(1);
@@ -89,13 +89,14 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   // Edit, then mark final
   await panel.locator('[data-cy=leniewer-report-impression]').fill('Stable since the prior. No follow-up needed.');
   await expect(status()).toHaveText('Changed since the last save.');
-  await panel.locator('[data-cy=leniewer-report-final]').click();
+  await saveFromReview(page, 'final');
   await expect(status()).toHaveText('Saved to the archive as final (not signed).', { timeout: 15_000 });
-  await expect(panel.locator('[data-cy=leniewer-report-final]')).toBeDisabled();
+  await openReview(page);
+  await expect(review(page).locator('[data-cy=leniewer-report-final]')).toBeDisabled();
 
   // Print (dialog suppressed in the test): header, text and the regulatory notice
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
-  await panel.locator('[data-cy=leniewer-report-print]').click();
+  await finishReport(page, 'print');
   const printed = page.frameLocator('#leniewer-report-print');
   await expect(printed.locator('body')).toContainText('No follow-up needed.');
   await expect(printed.locator('body')).toContainText('LENIEWER-SYN-001');

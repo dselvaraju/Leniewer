@@ -4,6 +4,7 @@ import { DOCK_GROUPS } from '../toolbar/toolbarButtons';
 import { keyOf, SHORT_LABELS } from '../toolbar/labels';
 import { windowPresets } from '../toolbar/presets';
 import { isNonImageViewport, NOT_FOR_THIS_ITEM, toolApplies } from '../nonImage/active';
+import type { Press } from '../report/reviewNotes';
 import { openSettings } from '../settings/SettingsMenu';
 
 /**
@@ -94,14 +95,13 @@ function buildActions({ servicesManager, commandsManager, hotkeysManager, extras
       return false;
     }
   };
-  if (has('leniewerSaveReport')) {
-    list.push(
-      { id: 'report-save', group: 'Report', label: 'Save report draft', icon: 'check', keywords: 'report save draft', run: () => commandsManager.run('leniewerSaveReport') },
-      { id: 'report-final', group: 'Report', label: 'Mark report final', icon: 'check', keywords: 'report sign final', run: () => commandsManager.run('leniewerSaveReport', { final: true }) }
-    );
-  }
-  if (has('leniewerPrintReport')) {
-    list.push({ id: 'report-print', group: 'Report', label: 'Print report', icon: 'capture', keywords: 'report print pdf export', run: () => commandsManager.run('leniewerPrintReport') });
+  if (has('leniewerReviewReport')) {
+    const review = (id: string, label: string, icon: string, keywords: string, focus?: Press) =>
+      list.push({ id, group: 'Report', label, icon, hint: focus ? undefined : keyOf(hotkeysManager, 'leniewer.review'), keywords, run: () => commandsManager.run('leniewerReviewReport', { focus }) });
+    review('report-review', 'Review and finish report', 'check', 'report finish check');
+    review('report-save', 'Save report draft', 'check', 'report save draft', 'save');
+    review('report-final', 'Mark report final', 'check', 'report sign final', 'final');
+    review('report-print', 'Print report', 'capture', 'report print pdf export', 'print');
   }
   // Tools of one group stand together, whatever added them.
   const order = [...new Set(list.map(a => a.group))];

@@ -189,7 +189,7 @@ ${B} .svg-layer line:is(${Object.values(PLANE_COLOURS).map(c => `[stroke='${c}']
 /* Dialog */
 /* Whose images these are and the regulatory label are never dimmed, and no dialog lies over them */
 ${B} :is(.lw-cap, .lw-reg, .lw-line, .lw-wl-foot) { position: relative; z-index: 902; }
-${B} .lw-dialog-overlay { position: fixed; inset: 0; z-index: 900; background: rgb(0 0 0 / .55); animation: lw-fade var(--lw-motion); }
+${B} .lw-dialog-overlay { position: fixed; inset: 0; z-index: 901; background: rgb(0 0 0 / .55); animation: lw-fade var(--lw-motion); }
 ${B} .lw-dialog {
   position: fixed; z-index: 901; left: calc(50% + var(--lw-column, 0px) / 2); top: calc(50% + var(--lw-line-h, 0px) / 2); transform: translate(-50%, -50%);
   max-height: calc(100vh - var(--lw-line-h, 0px) - 64px); display: flex; flex-direction: column; padding: 16px 20px 18px;
@@ -203,9 +203,58 @@ ${B} > [role='dialog']:not(.lw-dialog) {
   max-width: min(768px, calc(100vw - var(--lw-column, 0px) - 32px)); max-height: calc(100vh - var(--lw-line-h, 0px) - 32px); overflow: auto;
 }
 ${B} .lw-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-${B} .lw-dialog-title { margin: 0; font: 650 16px/20px var(--lw-font-ui); }
+${B} .lw-dialog-title { margin: 0; outline: none; font: 650 16px/20px var(--lw-font-ui); }
 ${B} .lw-dialog-desc { margin: -6px 0 12px; color: var(--lw-text-mid); font-size: 12px; }
 ${B} .lw-dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--lw-line); }
+/* Review and finish: whose report it is and the buttons stay, the middle scrolls. */
+${B} .lw-review { padding: 0; overflow: hidden; background: var(--lw-surface-1); }
+${B} .lw-review .lw-dialog-head { margin: 0; padding: 14px 14px 0 22px; }
+${B} .lw-review-who { padding: 6px 22px 14px; border-bottom: 1px solid var(--lw-line); color: var(--lw-text-mid); font: 500 13px/19px var(--lw-font-ui); overflow-wrap: anywhere; }
+${B} .lw-review-who > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; }
+${B} .lw-review-who > div > * { min-width: 0; }
+${B} .lw-review-who strong { font: 700 20px/27px var(--lw-font-ui); color: var(--lw-text-high); }
+${B} .lw-review-who b { font: 600 14px/20px var(--lw-font-id); color: var(--lw-text-high); }
+${B} .lw-review-body { container-type: inline-size; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 22px 18px; }
+${B} .lw-review-notes { margin: 0; padding: 16px 0 0; background: var(--lw-surface-1); }
+${B} .lw-review-notes[data-blocks='true'] { position: sticky; top: 0; z-index: 1; }
+${B} .lw-review-notes[data-blocks='true'] + .lw-review-notes { padding-top: 6px; }
+${B} .lw-review-note { display: flex; gap: 10px; padding: 9px 12px; border-radius: 10px; background: var(--lw-surface-2); font: 500 13px/19px var(--lw-font-ui); overflow-wrap: anywhere; }
+${B} .lw-review-note + .lw-review-note { margin-top: 6px; }
+${B} .lw-review-note > svg { flex: none; margin-top: 1px; color: var(--lw-text-mid); }
+${B} .lw-review-note > div { flex: 1; min-width: 0; }
+${B} .lw-review-note ul { margin: 3px 0 0; padding-left: 16px; color: var(--lw-text-mid); }
+${B} .lw-review-note .lw-btn { flex: none; margin: -2px -4px -2px 0; }
+${B} [data-blocks='true'] > .lw-review-note { background: color-mix(in srgb, var(--lw-warning) 13%, var(--lw-surface-1)); font-weight: 600; }
+${B} [data-blocks='true'] > .lw-review-note > svg { color: var(--lw-warning); }
+${B} .lw-review-parts { display: grid; gap: 20px 28px; padding-top: 18px; }
+${B} .lw-review-parts > div { min-width: 0; }
+${B} .lw-review-parts section + section { margin-top: 20px; }
+${B} .lw-review-parts h3 { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin: 0 0 4px; font: 650 13px/18px var(--lw-font-ui); color: var(--lw-text-mid); }
+${B} .lw-review-parts h3 .lw-btn { margin-right: -14px; }
+${B} .lw-review-text { max-width: 72ch; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 15px/23px var(--lw-font-ui); }
+${B} .lw-review-text[data-empty='true'] { color: var(--lw-text-mid); }
+@container (min-width: 780px) {
+  ${B} .lw-review-parts { grid-template-columns: minmax(0, 1fr) minmax(320px, 36%); }
+}
+${B} .lw-review-foot { display: flex; align-items: center; gap: 10px 18px; padding: 14px 22px 16px; border-top: 1px solid var(--lw-line); }
+${B} .lw-review-say { flex: 1; min-width: 0; outline: none; font: 600 13px/18px var(--lw-font-ui); overflow-wrap: anywhere; }
+${B} .lw-review-say [data-bad='true'] { color: var(--lw-warning); }
+${B} .lw-review-say .lw-set-hint { display: block; font-weight: 400; }
+${B} .lw-review-acts { display: flex; flex: none; gap: 8px; }
+${B} .lw-review-acts .lw-btn { height: 38px; padding: 0 16px; }
+@media (max-width: 700px) {
+  ${B} .lw-review { width: calc(100vw - 16px) !important; max-height: calc(100vh - var(--lw-line-h, 0px) - 16px); }
+  ${B} .lw-review .lw-dialog-head { padding: 10px 8px 0 14px; }
+  ${B} .lw-review-who { padding: 2px 14px 10px; }
+  ${B} .lw-review-body { padding: 0 14px 14px; }
+  ${B} .lw-review-note { flex-wrap: wrap; }
+  ${B} .lw-review-note > div { flex-basis: calc(100% - 27px); }
+  ${B} .lw-review-note .lw-btn { margin: 0 0 2px 27px; }
+  ${B} .lw-review-foot { flex-direction: column; align-items: stretch; padding: 10px 14px 14px; }
+  ${B} .lw-review-acts { display: grid; grid-template-columns: 1fr 1fr; }
+  ${B} .lw-review-acts .lw-btn { height: 44px; justify-content: center; }
+  ${B} .lw-review-acts .lw-btn:is(.lw-btn--primary, .lw-review-back) { grid-column: 1 / -1; }
+}
 ${B} .lw-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 ${B} .lw-row-gap { display: flex; gap: 8px; }
 ${B} .lw-flex-1 { flex: 1; }

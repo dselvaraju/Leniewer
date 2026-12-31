@@ -39,6 +39,7 @@ import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { ReportPanel } from './report/ReportPanel';
 import { openExportDialog } from './export/ExportDialog';
 import { getReportActions } from './report/commands';
+import { reviewStore } from './report/reviewStore';
 import { startReportImport } from './report/reportSync';
 import { dropFindingPictures } from './findings/findingPictures';
 import { startKeyImageImport } from './keyImages/keyImageSync';
@@ -149,6 +150,7 @@ const leniewerCoreExtension = {
   onModeExit: () => {
     // First: a question left open must not save a study whose measurements are gone.
     cancelSavingQuestion();
+    reviewStore.close();
     dropFindingPictures();
     stopReports?.();
     stopReports = undefined;
@@ -325,7 +327,7 @@ const leniewerCoreExtension = {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, commandsManager, extensionManager }),
-      ...getReportActions({ servicesManager, extensionManager }),
+      ...getReportActions({ servicesManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),

@@ -24,8 +24,7 @@ const ALLOWED = new Set([
   'leniewerToggleCard',
   'leniewerToggleFocus',
   'leniewerSaveKeyImages',
-  'leniewerSaveReport',
-  'leniewerPrintReport',
+  'leniewerReviewReport',
   // The viewer's own bookkeeping. No key or button is bound to these; stopping
   // them half way would lose undo steps or leave an overlay partly loaded.
   'leniewerMarkStudyOpen',

@@ -1,9 +1,11 @@
 import { DicomMetadataStore } from '@ohif/core';
-import { kosTime, toPart10 } from '../keyImages/kos';
+import { kosTime } from '../keyImages/kos';
 import { keyImageSync, keysOf } from '../keyImages/keyImageSync';
-import { tagsForSaving } from '../saving/whoseStudy';
+import { openStudy } from '../overlays/useStudyRelation';
+import { sendToArchive } from '../saving/send';
+import { patientVersions, tagsForSaving } from '../saving/whoseStudy';
 import { reportContents } from './collect';
-import { displayName, NO_NAME } from '../worklist/patientMatch';
+import { displayName, NO_NAME, savedTags } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, measurementText, readReportSr } from './reportSr';
 import { reportStore } from './reportStore';
 import { notIn, ReportStatus, statusOf, Stored, textOf } from './status';
@@ -30,6 +32,15 @@ export function notOpenHere(services: any, studyUid: string): string[] {
   return held && !held.here ? notIn(held.lines, linesOf(services, studyUid)) : [];
 }
 
+/** Why the report of a study that names two people is not saved, and what of one that already was. */
+export function refusedText(studyUid: string, status: ReportStatus): string {
+  const { savedSrUid } = reportStore.get(studyUid);
+  if (!savedSrUid) return 'More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.';
+  const name = storedReportName(studyUid);
+  const changed = status === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
+  return `More than one patient in this study. The saved report is in the archive under ${name ? `the name ${name}` : 'one of their names'} and needs checking.${changed}`;
+}
+
 /** The name that the study's report has in the archive, where it is known. */
 export function storedReportName(studyUid: string): string | undefined {
   const { savedSrUid } = reportStore.get(studyUid);
@@ -39,32 +50,53 @@ export function storedReportName(studyUid: string): string | undefined {
   return sr ? displayName(sr.PatientName) || NO_NAME : storedNames.get(savedSrUid);
 }
 
+/** How many findings leaving the study would lose from a report that was begun on this workstation. */
+export function findingsToLose(services: any, studyUid: string): number {
+  const { savedText, savedImages, ...report } = reportStore.get(studyUid);
+  const begun = (report.findings.trim() || report.impression.trim()) && (savedImages || savedText !== textOf(report));
+  return begun ? notIn(linesOf(services, studyUid), storedOf(studyUid)?.lines ?? []).length : 0;
+}
+
+/** Everything the report of a study would hold if it were saved now, and the versions of the patient's details where series differ. */
+export function reportNow(services: any, studyUid: string) {
+  const { findings, impression } = reportStore.get(studyUid);
+  const tags = savedTags(openStudy(services.displaySetService, studyUid));
+  return { tags, versions: patientVersions(studyUid), findings, impression, ...reportContents(services, studyUid) };
+}
+export type ReportNow = ReturnType<typeof reportNow>;
+
+/** The same for two reports that would be written the same. */
+const asWritten = ({ tags, findings, impression, measurements, keyImages }: ReportNow) =>
+  JSON.stringify([tags, findings, impression, measurements.map(m => [measurementText(m), m.sopInstanceUid, m.frameNumber]), keyImages.map(k => [k.sopInstanceUid, k.frameNumber])]);
+export const sameReport = (a: ReportNow, b: ReportNow) => asWritten(a) === asWritten(b);
+
 /**
- * Saves the study's report to the archive as a new SR. Returns its SOP Instance
- * UID, or undefined when the reader chose not to, or while another save of it runs.
+ * Saves the study's report to the archive as a new SR, if it still is what the
+ * reader was `shown`. Undefined when the reader chose not to, or while another
+ * save of it runs.
  */
-export async function saveReport({ servicesManager, extensionManager }, studyUid: string, final: boolean) {
+export async function saveReport({ servicesManager, extensionManager }, studyUid: string, final: boolean, shown: ReportNow): Promise<'saved' | 'changed' | undefined> {
   if (!keyImageSync.canSave(extensionManager)) {
     throw new Error('This archive does not accept reports');
   }
   const end = reportStore.startSaving(studyUid, final ? 'final' : 'draft');
   if (!end) return undefined;
   try {
-    const tags = await tagsForSaving([studyUid], 'report');
-    if (!tags) return undefined;
+    if (!(await tagsForSaving([studyUid], 'report'))) return undefined;
     const [dataSource] = extensionManager.getActiveDataSource();
     // What is sent is what is recorded: the reader may go on typing while the archive answers.
-    const { findings, impression } = reportStore.get(studyUid);
-    const { measurements, keyImages } = reportContents(servicesManager.services, studyUid);
+    const now = reportNow(servicesManager.services, studyUid);
+    if (!sameReport(now, shown)) return 'changed';
+    const { tags, findings, impression, measurements, keyImages } = now;
     const images = keysOf(studyUid);
-    const dataset = buildReportSr({ ...tags.get(studyUid), StudyInstanceUID: studyUid }, { findings, impression, final, measurements, keyImages });
+    const dataset = buildReportSr({ ...tags, StudyInstanceUID: studyUid }, { findings, impression, final, measurements, keyImages });
     const srUid = dataset.SOPInstanceUID;
     const opening = visit;
-    await dataSource.store.dicom(toPart10(dataset));
+    await sendToArchive(dataSource, dataset);
     storedNames.set(srUid, displayName(dataset.PatientName) || NO_NAME);
     stored.set(srUid, { lines: measurements.map(measurementText), images, here: opening === visit });
     reportStore.markSaved(studyUid, { srUid, at: kosTime(dataset), final, findings, impression, images });
-    return srUid;
+    return 'saved';
   } finally {
     end();
   }

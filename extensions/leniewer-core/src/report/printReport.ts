@@ -80,9 +80,10 @@ ${
 </body></html>`;
 }
 
-/** Opens the print dialog for the report. Returns the frame (for tests), removed after printing. */
-export async function printReport(ctx, studyUid: string, regulatoryLabel: string) {
+/** Opens the print dialog for the report, unless it is no longer `wanted` when the pictures are there. */
+export async function printReport(ctx, studyUid: string, regulatoryLabel: string, wanted: () => boolean): Promise<boolean> {
   const html = await buildReportHtml(ctx, studyUid, regulatoryLabel);
+  if (!wanted()) return false;
   document.getElementById('leniewer-report-print')?.remove();
   const frame = document.createElement('iframe');
   frame.id = 'leniewer-report-print';
@@ -97,5 +98,5 @@ export async function printReport(ctx, studyUid: string, regulatoryLabel: string
   // Let images decode before the dialog captures the page.
   await Promise.all([...frame.contentDocument!.images].map(img => img.decode?.().catch(() => undefined)));
   if (!(window as any).__LENIEWER_NO_PRINT_DIALOG__) win.print();
-  return frame;
+  return true;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
-import { Button, Tip } from '../ui';
+import { Button } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
@@ -9,31 +9,8 @@ import { FindingWords } from '../findings/FindingRow';
 import { day } from '../ui/dates';
 import { reportContents } from './collect';
 import { reportStore } from './reportStore';
-import { notOpenHere, reportStatus, storedReportName } from './reportSync';
-import { leftOutText, ReportStatus } from './status';
-
-/**
- * Right panel "Report": findings and impression for the current study, with
- * its measurements and key images listed live. Saves to the archive as a DICOM
- * SR (preliminary or final) and prints (or saves as PDF).
- */
-const STATUS: Record<ReportStatus, string> = {
-  empty: '',
-  draft: 'Draft on this workstation. Not saved to the archive.',
-  changed: 'Changed since the last save.',
-  saved: 'Saved to the archive as preliminary.',
-  // Leniewer has no signing yet: a final report is complete but unverified.
-  final: 'Saved to the archive as final (not signed).',
-};
-
-/** Why the report of a study that names two people is not saved, and what of one that already was. */
-function refusedText(studyUid: string, status: ReportStatus): string {
-  const { savedSrUid } = reportStore.get(studyUid);
-  if (!savedSrUid) return 'More than one patient in this study: this report cannot be saved to the archive. The draft stays on this workstation.';
-  const name = storedReportName(studyUid);
-  const changed = status === 'changed' ? ' Your changes cannot be saved to the archive and stay on this workstation.' : '';
-  return `More than one patient in this study. The saved report is in the archive under ${name ? `the name ${name}` : 'one of their names'} and needs checking.${changed}`;
-}
+import { notOpenHere, refusedText, reportStatus } from './reportSync';
+import { leftOutText, NO_REPORTS_HERE, notOpenText, STATUS_TEXT } from './status';
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -49,6 +26,11 @@ export function useReportStudy() {
   return fromUrl || displaySetService.getActiveDisplaySets()[0]?.StudyInstanceUID;
 }
 
+/**
+ * Right panel "Report": findings and impression for the current study, with
+ * its measurements and key images listed live. Saving and printing go through
+ * the review (ReportReview.tsx).
+ */
 export function ReportPanel() {
   const { servicesManager, commandsManager, extensionManager } = useSystem();
   const { services } = servicesManager;
@@ -56,25 +38,13 @@ export function ReportPanel() {
   const studyUid = useReportStudy();
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
-  const [printing, setPrinting] = useState(false);
 
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
   const report = reportStore.get(studyUid);
   const status = reportStatus(services, studyUid);
-  const saving = reportStore.saving(studyUid);
-  const busy = !!saving || printing;
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
   const notOpen = notOpenHere(services, studyUid).length;
   const canSave = keyImageSync.canSave(extensionManager);
-  const save = (final: boolean) => commandsManager.run('leniewerSaveReport', { final });
-  const print = async () => {
-    setPrinting(true);
-    try {
-      await commandsManager.run('leniewerPrintReport');
-    } finally {
-      setPrinting(false);
-    }
-  };
 
   return (
     <div className="lw-keys" data-cy="leniewer-report-panel" style={{ overflowY: 'auto' }}>
@@ -136,11 +106,10 @@ export function ReportPanel() {
       )}
       {notOpen > 0 && (
         <p className="lw-match-note" data-cy="lw-report-not-open">
-          The saved report has {notOpen === 1 ? '1 finding that is' : `${notOpen} findings that are`} not open here. Saving again leaves {notOpen === 1 ? 'it' : 'them'} out.
+          {notOpenText(notOpen)}
         </p>
       )}
 
-      {/* Above the buttons, where notices do not cover it. */}
       {canSave && namesTwoPeople(studyUid) && (
         <p className="lw-match-note" data-relation="different" data-cy="lw-report-refused">
           {refusedText(studyUid, status)}
@@ -149,39 +118,11 @@ export function ReportPanel() {
 
       <div className="lw-keys-foot" style={{ flexWrap: 'wrap' }}>
         <span className="lw-set-hint" data-cy="leniewer-report-status">
-          {canSave ? STATUS[status] : 'Kept on this workstation. This archive does not accept reports.'}
+          {canSave ? STATUS_TEXT[status] : NO_REPORTS_HERE}
         </span>
-        <span style={{ display: 'flex', gap: 6, marginLeft: 'auto' }}>
-          <Tip content="Print, or save as PDF">
-            <Button
-              data-cy="leniewer-report-print"
-              disabled={busy}
-              onClick={print}
-            >
-              {printing ? 'Preparing…' : 'Print'}
-            </Button>
-          </Tip>
-          {canSave && (
-            <>
-              <Button
-                variant="secondary"
-                data-cy="leniewer-report-save"
-                disabled={busy || status === 'empty'}
-                onClick={() => save(false)}
-              >
-                {saving === 'draft' ? 'Saving…' : 'Save draft'}
-              </Button>
-              <Button
-                variant="primary"
-                data-cy="leniewer-report-final"
-                disabled={busy || status === 'empty' || status === 'final'}
-                onClick={() => save(true)}
-              >
-                {saving === 'final' ? 'Saving…' : 'Mark final'}
-              </Button>
-            </>
-          )}
-        </span>
+        <Button variant="primary" style={{ marginLeft: 'auto' }} data-cy="leniewer-report-review" onClick={() => commandsManager.run('leniewerReviewReport')}>
+          Review and finish
+        </Button>
       </div>
     </div>
   );

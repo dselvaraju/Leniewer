@@ -5,6 +5,7 @@ const KEYS = [
   { commandName: 'leniewerToggleStrip', label: 'Series, narrow or wide', keys: 's' },
   { commandName: 'leniewerToggleCard', label: 'Findings, key images and report', keys: 'p' },
   { commandName: 'leniewerToggleFocus', label: 'Focus view', keys: 'f' },
+  { commandName: 'leniewerReviewReport', label: 'Review and finish report', keys: '' },
 ];
 
 /**

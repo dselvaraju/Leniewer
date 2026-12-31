@@ -146,18 +146,19 @@ export function Dialog({
   className?: string;
   children: React.ReactNode;
   'data-cy'?: string;
-}) {
+} & Pick<React.ComponentProps<typeof RadixDialog.Content>, 'onOpenAutoFocus' | 'onCloseAutoFocus' | 'onPointerDownOutside' | 'onKeyDown' | 'onKeyPress'>) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className="lw-dialog-overlay" />
+        {/* A press beside the dialog leaves the keyboard in it. */}
+        <RadixDialog.Overlay className="lw-dialog-overlay" onMouseDown={e => e.preventDefault()} />
         <RadixDialog.Content
           className={['lw-dialog', className].filter(Boolean).join(' ')}
           style={{ width: `min(${width}px, calc(100vw - var(--lw-column, 0px) - 32px))` }}
           {...rest}
         >
           <div className="lw-dialog-head">
-            <RadixDialog.Title className="lw-dialog-title">{title}</RadixDialog.Title>
+            <RadixDialog.Title className="lw-dialog-title" tabIndex={-1}>{title}</RadixDialog.Title>
             <RadixDialog.Close asChild>
               <Button size="icon" icon="close" aria-label="Close" data-cy="lw-dialog-close" />
             </RadixDialog.Close>

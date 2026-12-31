@@ -1,5 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test';
-import { openCard, pick, setLayout } from './dock';
+import { finishReport, openCard, pick, review, setLayout } from './dock';
 
 /**
  * The fixes after the first test of patient-match-and-order. The archive's
@@ -76,7 +76,7 @@ test('a study that holds two people says so, names the one in the active pane an
 
   await openCard(page, 'report');
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
-  await page.locator('[data-cy=leniewer-report-print]').click();
+  await finishReport(page, 'print');
   await expect(page.frameLocator('#leniewer-report-print').locator('[data-cy=report-two-people]')).toContainText('One, Ann, 01-Jan-1970; Two, Bob, 01-Jan-1980');
 });
 
