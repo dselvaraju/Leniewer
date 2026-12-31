@@ -361,7 +361,7 @@ ${B} .lw-finding-text { display: flex; flex-direction: column; min-width: 0; fle
 ${B} .lw-finding-label { font: 650 14px/19px var(--lw-font-ui); }
 ${B} .lw-finding-where { font-size: 12.5px; line-height: 16px; color: var(--lw-text-mid); }
 ${B} .lw-finding-values { display: flex; flex-wrap: wrap; gap: 0 12px; font: 600 14px/19px var(--lw-font-id); }
-${B} .lw-finding-values[data-many='true'] { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; font-size: 13px; line-height: 18px; }
+${B} .lw-finding-values[data-many='true'] { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); font-size: 13px; line-height: 18px; }
 ${B} .lw-finding-row { min-height: 72px; }
 ${B} .lw-finding-row .lw-finding-main { align-self: stretch; min-height: 72px; padding: 8px 12px 8px 8px; }
 ${B} .lw-finding-pic { position: relative; display: grid; place-items: center; flex: none; align-self: flex-start; width: 56px; height: 56px; border-radius: 8px; background: #000; color: var(--lw-i-mid); }
