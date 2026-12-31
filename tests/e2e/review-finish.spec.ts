@@ -320,7 +320,7 @@ test('T7 safety: a series with other patient details arrives between opening and
   await again.click();
   await write(page, 'Text', 'Text');
   await openReview(page);
-  await expect(note(page, 'unchecked')).toHaveText('1 series is still loading, so it was not checked.');
+  await expect(note(page, 'unchecked')).toHaveText('1 series is still loading, so it was not checked. A saved report may be missing.');
   await expect(note(page, 'details')).toHaveCount(0);
   arrive();
   await expect(note(page, 'details')).toContainText('Patient details differ between series. The report will be saved as:', { timeout: 20_000 });
@@ -464,7 +464,7 @@ for (const [how, head] of [['final', 'final'], ['save', 'preliminary']] as const
     await expect(note(page, 'lost')).toContainText('A print says so too.');
     await print(page);
     await expect(paper(page).locator('[data-cy=report-status]')).toHaveText(`Not the complete ${head} report`);
-    await expect(paper(page).locator('[data-cy=report-not-open]')).toContainText('The saved report has 1 finding that is not part of this print.');
+    await expect(paper(page).locator('[data-cy=report-not-open]')).toContainText('The saved report has 1 finding that was not open when this was printed.');
     await expect(paper(page).locator('[data-cy=report-saved-lines] li')).toHaveText([measured]);
 
     // Its key image is taken away too.

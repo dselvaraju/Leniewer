@@ -15,10 +15,10 @@ import { clock, day } from '../ui/dates';
 import { displayName, firstInstances, NO_NAME, uncheckedText } from '../worklist/patientMatch';
 import { printReport } from './printReport';
 import { reportStore } from './reportStore';
-import { notOpenHere, refusedText, ReportNow, reportNow, reportStatus, sameReport, saveReport } from './reportSync';
+import { notOpenHere, otherReport, refusedText, ReportNow, reportNow, reportStatus, sameReport, saveReport, writtenImages } from './reportSync';
 import { Press, ReviewNote, reviewNotes } from './reviewNotes';
 import { Review, reviewStore } from './reviewStore';
-import { leftOutText, NO_REPORTS_HERE, STATUS_TEXT } from './status';
+import { leftOutText, NO_REPORTS_HERE, otherReportText, STATUS_TEXT } from './status';
 
 /** A press this soon after the review came, or changed, was not meant for what it shows. */
 const TOO_SOON_MS = 400;
@@ -47,10 +47,13 @@ function notesNow(services: any, studyUid: string, now: ReportNow, canSave: bool
   const open = !!openStudy(displaySetService, studyUid);
   const status = reportStatus(services, studyUid);
   const twoPeople = namesTwoPeople(studyUid);
+  const notOpen = notOpenHere(services, studyUid);
+  const newer = otherReport(studyUid);
   return {
     open,
     status,
     twoPeople,
+    notOpen,
     ...reviewNotes({
       open,
       canSave,
@@ -67,8 +70,9 @@ function notesNow(services: any, studyUid: string, now: ReportNow, canSave: bool
           relation: matchOf(displaySetService, uid).relation,
           date: day(firstInstances(DicomMetadataStore.getStudy(uid)).map(i => i.StudyDate).find(Boolean)),
         })),
-      notOpen: notOpenHere(services, studyUid),
-      keyImagesNotSaved: keyImageSync.notSaved(studyUid),
+      notOpen,
+      otherReport: newer && otherReportText(newer, (date, time) => [day(date), clock(time)].filter(Boolean).join(' ')),
+      keyImagesNotSaved: keyImageSync.notSaved(studyUid, writtenImages(services, studyUid)),
     }),
   };
 }
@@ -102,7 +106,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
 
   const canSave = keyImageSync.canSave(extensionManager);
   const now = reportNow(services, studyUid);
-  const { open, status, twoPeople, notes, blocked } = notesNow(services, studyUid, now, canSave);
+  const { open, status, twoPeople, notOpen, notes, blocked } = notesNow(services, studyUid, now, canSave);
   /** What the reader looks at, and all that can be sent. It changes only when that is said. */
   const [shown, setShown] = useState(now);
   const [working, setWorking] = useState<'print' | 'keyImages'>();
@@ -173,6 +177,8 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
     try {
       const saved = await saveKeyImagesToArchive({ extensionManager }, [studyUid]);
       if (!saved) return undefined;
+      const left = keyImageSync.notSaved(studyUid);
+      if (saved.length && left) return { text: `Key images saved to the archive, but not ${left === 1 ? 'one whose image is' : `${left} whose images are`} not loaded.`, bad: true };
       return saved.length ? { text: 'Key images saved to the archive.' } : { text: 'Not saved: the details of these images are not loaded. Try again when they are.', bad: true };
     } catch (error) {
       return failed(error, 'the key images');
@@ -295,7 +301,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
       <div className="lw-review-foot" onKeyDown={e => e.repeat && e.preventDefault()}>
         <div className="lw-review-say" ref={words} tabIndex={-1}>
           <span role="status" data-bad={!!said?.bad} data-cy="lw-review-status">
-            {said?.text ?? (!canSave ? NO_REPORTS_HERE : status === 'final' && !savedNow ? `${STATUS_TEXT.final} Nothing has changed since.` : STATUS_TEXT[status])}
+            {said?.text ?? (!canSave ? NO_REPORTS_HERE : status === 'final' && !savedNow && notOpen !== 'unknown' ? `${STATUS_TEXT.final} Nothing has changed since.` : STATUS_TEXT[status])}
           </span>
           {canSave && <span className="lw-set-hint">Final means complete. It is not signed.</span>}
         </div>

@@ -104,6 +104,11 @@ export function ReportPanel() {
           Not in this report: {leftOutText(leftOut, day)}.
         </p>
       )}
+      {notOpen === 'unknown' && (
+        <p className="lw-match-note" data-cy="lw-report-not-read">
+          The saved report was not read here. It may have findings and key images that are not shown.
+        </p>
+      )}
       {notOpenText(notOpen) && (
         <p className="lw-match-note" data-cy="lw-report-not-open">
           {notOpenText(notOpen)} {canSave && leavesOutText(notOpen)}

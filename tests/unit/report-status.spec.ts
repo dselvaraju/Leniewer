@@ -31,6 +31,7 @@ test('a finding that is missing is a change only in the opening that saved it', 
 test('key images saved from this workstation are compared both ways, those read from the archive one way', () => {
   const stored = { lines: [], images: ['a#'], here: false };
   expect(statusOf({ ...saved, savedImages: ['a#'] }, none, stored)).toBe('changed');
+  expect(statusOf(saved, { ...none, written: ['b#'] }, { ...stored, here: true }), 'one the stored report could not name').toBe('changed');
   expect(statusOf(saved, none, stored), 'they come with the key images, not with the report').toBe('final');
 });
 

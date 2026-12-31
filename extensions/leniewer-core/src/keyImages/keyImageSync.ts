@@ -72,8 +72,8 @@ export const keyImageSync = {
     if (!sig) return s?.signature ? 'archiveOnly' : 'empty';
     return s?.signature === sig ? 'saved' : 'unsaved';
   },
-  /** Key images that the archive's KOS does not name. */
-  notSaved: (studyUid: string): number => notIn(keysOf(studyUid), synced[studyUid]?.signature.split('|') ?? []).length,
+  /** How many of these key images the archive's KOS does not name. */
+  notSaved: (studyUid: string, keys = keysOf(studyUid)): number => notIn(keys, synced[studyUid]?.signature.split('|') ?? []).length,
   /** Images in the archive's KOS for the study (as last read or saved here). */
   archivedCount: (studyUid: string) => synced[studyUid]?.count ?? 0,
   /** Whether the active data source accepts stored objects (STOW-RS). */

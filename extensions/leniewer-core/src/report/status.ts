@@ -20,18 +20,24 @@ export const STATUS_TEXT: Record<ReportStatus, string> = {
 };
 export const NO_REPORTS_HERE = 'Kept on this workstation. This archive does not accept reports.';
 
-/** What the saved report holds and this workstation does not: lines and how many key images. 'unknown': it was not read here. */
+/** What the saved report holds and the report here does not: lines and how many key images. 'unknown': it was not read here. */
+/** A report of the study in the archive, newer than what this workstation last read or saved, that did not replace the text here. */
+export type OtherReport = { final: boolean; date?: string; time?: string };
+export const otherReportText = ({ final, date, time }: OtherReport, when: (date?: string, time?: string) => string) =>
+  `The archive has a newer ${final ? 'final' : 'preliminary'} report of this study${when(date, time) ? `, of ${when(date, time)}` : ''}. It is not shown, as there is unsaved text on this workstation.`;
+
 export type NotOpen = { lines: string[]; images: number } | 'unknown';
 
 const some = (n: number, what: string) => (n ? [`${n} ${what}${n === 1 ? '' : 's'}`] : []);
 
 /** "The saved report has 1 finding and 2 key images that are not open here." Empty when all of it is here, or that is not known. */
-export function notOpenText(notOpen: NotOpen, where = 'open here'): string {
+export function notOpenText(notOpen: NotOpen, printed = false): string {
   if (notOpen === 'unknown') return '';
   const { lines, images } = notOpen;
   const n = lines.length + images;
   if (!n) return '';
-  return `The saved report has ${[...some(lines.length, 'finding'), ...some(images, 'key image')].join(' and ')} that ${n === 1 ? 'is' : 'are'} not ${where}.`;
+  const be = printed ? ['was', 'were'] : ['is', 'are'];
+  return `The saved report has ${[...some(lines.length, 'finding'), ...some(images, 'key image')].join(' and ')} that ${be[n === 1 ? 0 : 1]} not open ${printed ? 'when this was printed' : 'here'}.`;
 }
 export const leavesOutText = (notOpen: NotOpen) =>
   notOpen !== 'unknown' && notOpen.lines.length + notOpen.images === 1 ? 'Saving again leaves it out.' : 'Saving again leaves them out.';
@@ -52,15 +58,17 @@ const same = (a: string[], b: string[]) => !notIn(a, b).length && !notIn(b, a).l
 /**
  * draft: nothing saved; changed: not what was last saved; saved / final.
  * Findings are lost when a study is closed, so one that is missing is a change
- * only where it was saved in this opening.
+ * only where it was saved in this opening. `images` are all that are flagged,
+ * `written` those that a report can name now.
  */
-export function statusOf(report: StudyReport, now: Held, stored?: Stored): ReportStatus {
+export function statusOf(report: StudyReport, now: Held & { written?: string[] }, stored?: Stored): ReportStatus {
   if (!report.savedSrUid) return report.findings.trim() || report.impression.trim() ? 'draft' : 'empty';
   const lines = stored?.lines ?? [];
   const changed =
     report.savedText !== textOf(report) ||
     notIn(now.lines, lines).length > 0 ||
     (stored?.here && notIn(lines, now.lines).length > 0) ||
+    (stored && notIn(now.written ?? [], stored.images).length > 0) ||
     (report.savedImages ? !same(now.images, report.savedImages) : !!stored && notIn(now.images, stored.images).length > 0);
   if (changed) return 'changed';
   return report.savedFinal ? 'final' : 'saved';

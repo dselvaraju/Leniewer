@@ -105,6 +105,8 @@ If 1 and 2 would take more than a third of the height, 2 scrolls with the middle
 | Saved report has findings that are not open now | None | "The saved report has 3 findings that are not open here. Saving again leaves them out." The lines are listed |
 | The same for its key images | None | Counted with the findings. A print carries the saved lines under "In the saved report", names what is missing, and is headed "Not the complete final report" |
 | Saved report still loading or not loaded | None | "The saved report was not read here ..." in the review and on paper; the paper is not headed final |
+| Any series still loading or not loaded | None | Today's words, then "A saved report may be missing.", also on paper |
+| The archive has a newer report, and text here is unsaved | None | "The archive has a newer final report of this study, of 31 Dec 2026 14:05. It is not shown, as there is unsaved text on this workstation. Saving adds a second report beside it." Also on paper |
 | Key images not saved | None | "2 key images are named in this report but not saved to the archive as key images." **Save key images**, for this study only |
 | Already final, nothing changed | Save draft, Mark final | "Saved to the archive as final (not signed). Nothing has changed since." |
 | Already final, then changed | Save draft only | "This report was marked final. Mark final saves a new final version; the earlier one stays in the archive." |
@@ -164,8 +166,13 @@ Data: `chest-ct`, `petct-*`, `breast-mg`, `--match-pairs`, and still to be made:
 
 **Gate 5, 31 Dec 2026. Commit 6c57d5b. Decision: RETURN.** A reopened report printed as final without its measurements and without a word (major); a saved report whose content was not read was treated as complete; leaving with only hidden, prior or plane findings asked nothing; "Save key images" could end without a word. All fixed in the next commit.
 
+**Gate 4, 31 Dec 2026. Commit fdea23f. Decision: PASS.** Two should-fixes that were there before: another reader's newer report was not named where text here was unsaved; a report that failed to load was not named on paper. Both fixed in the next commit.
+
+**Gate 5, 31 Dec 2026. Commit fdea23f. Decision: RETURN** (second). A key image flagged here whose image did not come was neither printed nor named, under "Final" (major); a report that arrived while a print was prepared mixed two moments on paper (medium). Both fixed in the next commit, with `tests/e2e/saved-report.spec.ts`.
+
 Open, minor, accepted:
 - A drag in a pane that is not active only activates it (before this feature).
 - A whole line that is moved without a change of its value leaves the status as saved.
 - The third number of Probe on fused PET/CT is not the image number.
 - Two tabs of one study do not know of each other (before this feature).
+- A file without an image number: the review names its series only for a finding, and its place for a key image, as the stored report does.

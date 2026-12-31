@@ -34,13 +34,14 @@ test('what only warns', () => {
   expect(warns({ impression: '' })).toEqual(['Impression is empty.']);
   expect(warns({ findings: '' })).toEqual(['Findings text is empty.']);
   expect(warns({ versions: ['A', 'B'] })).toEqual(['Patient details differ between series. The report will be saved as: A. Other series say:']);
-  expect(warns({ unchecked: ['1 series is still loading.'] })).toEqual(['1 series is still loading.']);
+  expect(warns({ unchecked: ['1 series is still loading.'] })).toEqual(['1 series is still loading. A saved report may be missing.']);
   expect(warns({ others: [{ relation: 'prior', date: '1 Jan 2026' }, { relation: 'different', date: '3 Feb 2026' }, { relation: 'unconfirmed', date: '' }] })).toEqual([
     "Multiple patients: the study of 3 Feb 2026 is another patient's. Nothing of it is in this report.",
     'Patient not confirmed: a study without a date. Nothing of it is in this report.',
   ]);
   expect(warns({ notOpen: { lines: ['Length: 5 mm'], images: 0 } })).toEqual(['The saved report has 1 finding that is not open here. Saving again leaves it out. A print says so too.']);
   expect(warns({ notOpen: { lines: ['a', 'b'], images: 1 } })).toEqual(['The saved report has 2 findings and 1 key image that are not open here. Saving again leaves them out. A print says so too.']);
+  expect(warns({ otherReport: 'A newer one.' })).toEqual(['A newer one. Saving adds a second report beside it.']);
   expect(warns({ notOpen: 'unknown' })[0]).toMatch(/^The saved report was not read here: .* Saving again or printing may leave out findings and key images that it has\.$/);
   expect(warns({ keyImagesNotSaved: 2 })).toEqual(['2 key images are named in this report but not saved to the archive as key images.']);
 });

@@ -1,15 +1,16 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { kosTime } from '../keyImages/kos';
+import { frameOf, pictureKey } from '../keyImages/frames';
 import { keyImageSync, keysOf } from '../keyImages/keyImageSync';
 import { openStudy } from '../overlays/useStudyRelation';
 import { sendToArchive } from '../saving/send';
 import { patientVersions, tagsForSaving } from '../saving/whoseStudy';
 import { readFindings } from '../findings/findings';
-import { reportContents } from './collect';
+import { ReportImage, reportContents } from './collect';
 import { displayName, NO_NAME, savedTags } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, measurementText, readReportSr } from './reportSr';
 import { reportStore } from './reportStore';
-import { notIn, NotOpen, ReportStatus, statusOf, Stored, textOf } from './status';
+import { notIn, NotOpen, OtherReport, ReportStatus, statusOf, Stored, textOf } from './status';
 
 /** The name on each report stored in this session, by its SOP Instance UID. Never written to this workstation. */
 const storedNames = new Map<string, string>();
@@ -17,22 +18,39 @@ const storedNames = new Map<string, string>();
 /** What the reports stored or read in this session hold, by SOP Instance UID. Never written to this workstation: lines carry the reader's words. */
 const stored = new Map<string, Stored>();
 
+/** The newest report of each study that the archive listed, by study. Never written to this workstation. */
+const newestInArchive = new Map<string, OtherReport & { srUid: string; at: number }>();
+
 /** Counts the openings of a study: findings live no longer than one. */
 let visit = 0;
 
 const linesOf = (services: any, studyUid: string) => reportContents(services, studyUid).measurements.map(measurementText);
+const imagesOf = (keyImages: ReportImage[]) => keyImages.map(k => pictureKey(k.sopInstanceUid, k.frameNumber ?? frameOf(k.imageId)));
 const storedOf = (studyUid: string) => stored.get(reportStore.get(studyUid).savedSrUid ?? '');
+
+/** The key images that a report would name: not those whose image is not here. */
+export const writtenImages = (services: any, studyUid: string) => imagesOf(reportContents(services, studyUid).keyImages);
 
 /** Whether the archive has the report as it is now: text, findings and key images. */
 export const reportStatus = (services: any, studyUid: string): ReportStatus =>
-  statusOf(reportStore.get(studyUid), { lines: linesOf(services, studyUid), images: keysOf(studyUid) }, storedOf(studyUid));
+  statusOf(reportStore.get(studyUid), { lines: linesOf(services, studyUid), images: keysOf(studyUid), written: writtenImages(services, studyUid) }, storedOf(studyUid));
 
 /** What the saved report has that is not open: saving again leaves it out, and paper cannot show it. */
 export function notOpenHere(services: any, studyUid: string): NotOpen {
   const held = storedOf(studyUid);
   if (!held) return reportStore.get(studyUid).savedSrUid ? 'unknown' : { lines: [], images: 0 };
   if (held.here) return { lines: [], images: 0 };
-  return { lines: notIn(held.lines, linesOf(services, studyUid)), images: notIn(held.images, keysOf(studyUid)).length };
+  return { lines: notIn(held.lines, linesOf(services, studyUid)), images: notIn(held.images, writtenImages(services, studyUid)).length };
+}
+
+/** Whether the report was saved in this opening of the study. */
+export const savedHere = (studyUid: string) => !!storedOf(studyUid)?.here;
+
+/** A newer report in the archive that was not taken over because of unsaved text here. */
+export function otherReport(studyUid: string): OtherReport | undefined {
+  const { savedSrUid, savedAt = 0 } = reportStore.get(studyUid);
+  const newest = newestInArchive.get(studyUid);
+  return newest && newest.srUid !== savedSrUid && newest.at > savedAt ? newest : undefined;
 }
 
 /** Why the report of a study that names two people is not saved, and what of one that already was. */
@@ -100,7 +118,7 @@ export async function saveReport({ servicesManager, extensionManager }, studyUid
     const opening = visit;
     await sendToArchive(dataSource, dataset);
     storedNames.set(srUid, displayName(dataset.PatientName) || NO_NAME);
-    stored.set(srUid, { lines: measurements.map(measurementText), images, here: opening === visit });
+    stored.set(srUid, { lines: measurements.map(measurementText), images: imagesOf(keyImages), here: opening === visit });
     reportStore.markSaved(studyUid, { srUid, at: kosTime(dataset), final, findings, impression, images });
     return 'saved';
   } finally {
@@ -127,11 +145,14 @@ export function startReportImport() {
     if (!stored.has(newest.SOPInstanceUID)) stored.set(newest.SOPInstanceUID, { lines, images, here: false });
     const local = reportStore.get(studyUid);
     const at = kosTime(newest);
+    if (at >= (newestInArchive.get(studyUid)?.at ?? 0)) {
+      newestInArchive.set(studyUid, { srUid: newest.SOPInstanceUID, at, final: read.final, date: newest.ContentDate, time: newest.ContentTime });
+    }
     // Known already, but not what it holds: that is kept in memory only.
     if (local.savedSrUid === newest.SOPInstanceUID) return reportStore.touch();
     if (local.savedAt && at <= local.savedAt) return;
     const unsavedLocalEdits = local.updatedAt > at && textOf(local) !== (local.savedText ?? textOf({ findings: '', impression: '' }));
-    if (unsavedLocalEdits) return;
+    if (unsavedLocalEdits) return reportStore.touch();
     reportStore.markSaved(studyUid, { srUid: newest.SOPInstanceUID, at, ...read }, true);
   };
 

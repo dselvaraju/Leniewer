@@ -1,11 +1,12 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { drawImage } from '../rendering/drawImage';
 import { reportContents } from './collect';
-import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck } from '../worklist/patientMatch';
+import { displayName, firstInstances, NO_NAME, peopleOf, savingCheck, uncheckedText } from '../worklist/patientMatch';
 import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
-import { notOpenHere, reportStatus } from './reportSync';
-import { notOpenText } from './status';
+import { notOpenHere, otherReport, reportStatus, savedHere } from './reportSync';
+import { notOpenText, otherReportText } from './status';
+import { seriesNotLoaded } from '../errors/studyLoad';
 
 /**
  * Printable report (the browser's print dialog also saves it as PDF): patient
@@ -27,12 +28,16 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   const patient = people[0] ?? {};
   const [printedAs, ...others] = savingCheck(study, date).versions;
   const referrer = displayName(inst.ReferringPhysicianName);
+  // All of one moment: whatever arrives while the pictures are drawn is not in this print.
   const report = reportStore.get(studyUid);
   const status = reportStatus(servicesManager.services, studyUid);
   const { measurements, keyImages } = reportContents(servicesManager.services, studyUid);
-  const thumbs = await Promise.all(keyImages.map(k => drawImage(k.imageId).then(canvas => canvas.toDataURL('image/png'), () => undefined)));
   const notOpen = notOpenHere(servicesManager.services, studyUid);
-  const missing = notOpenText(notOpen, 'part of this print');
+  const newer = otherReport(studyUid);
+  const unread = uncheckedText(seriesNotLoaded(studyUid));
+  const here = savedHere(studyUid);
+  const thumbs = await Promise.all(keyImages.map(k => drawImage(k.imageId).then(canvas => canvas.toDataURL('image/png'), () => undefined)));
+  const missing = notOpenText(notOpen, true);
   const savedLines = notOpen === 'unknown' ? [] : notOpen.lines;
   const statusText =
     status !== 'final' && status !== 'saved'
@@ -41,14 +46,16 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
         ? 'Not checked against the saved report'
         : missing
           ? `Not the complete ${status === 'final' ? 'final' : 'preliminary'} report`
-          : status === 'final'
-            ? 'Final (not signed)'
-            : 'Preliminary';
+          : unread.length && !here
+            ? 'Not checked against every series'
+            : status === 'final'
+              ? 'Final (not signed)'
+              : 'Preliminary';
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Report ${esc(name(patient.name))}</title>
 <style>
   @page { margin: 16mm; }
-  body { font: 11pt/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0; }
+  body { font: 11pt/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; margin: 0; overflow-wrap: anywhere; }
   header { border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 14px; }
   h1 { font-size: 16pt; margin: 0 0 6px; }
   h2 { font-size: 12pt; margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .06em; }
@@ -68,7 +75,9 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
   ${others.length ? `<p data-cy="report-details-differ"><strong>Patient details differ between series. Printed as: ${esc(printedAs)}. Other series say: ${esc(others.join('; '))}.</strong></p>` : ''}
   ${notOpen === 'unknown' ? '<p data-cy="report-not-open"><strong>The saved report was not read when this was printed. It may have measurements and key images that are not on this page.</strong></p>' : ''}
-  ${missing ? `<p data-cy="report-not-open"><strong>${esc(missing)}${savedLines.length ? ' Its measurements are listed under "In the saved report".' : ''}</strong></p>` : ''}
+  ${newer ? `<p data-cy="report-newer"><strong>${esc(otherReportText(newer, d => date(d)))}</strong></p>` : ''}
+  ${unread.length ? `<p data-cy="report-unread"><strong>${esc(unread.join(' '))} A saved report may be missing.</strong></p>` : ''}
+  ${missing ? `<p data-cy="report-not-open"><strong>${esc(missing)}${savedLines.length ? ' The measurements are listed under "In the saved report".' : ''}</strong></p>` : ''}
   <dl>
     <dt>Patient</dt><dd>${esc(name(patient.name))}</dd>
     <dt>MRN</dt><dd>${esc(patient.mrn)}</dd>
@@ -82,7 +91,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
 </header>
 <h2>Findings</h2>${paragraphs(report.findings)}
 ${measurements.length ? `<h2>Measurements</h2><ul>${measurements.map(m => `<li>${esc(measurementText(m))}</li>`).join('')}</ul>` : ''}
-${savedLines.length ? `<h2>In the saved report</h2><p>Copied from the report in the archive. Not open when this was printed.</p><ul data-cy="report-saved-lines">${savedLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
+${savedLines.length ? `<h2>In the saved report</h2><p>Copied from the report in the archive.</p><ul data-cy="report-saved-lines">${savedLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
 <h2>Impression</h2>${paragraphs(report.impression)}
 ${
   keyImages.length

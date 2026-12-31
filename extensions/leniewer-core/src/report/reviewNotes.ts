@@ -23,6 +23,8 @@ export type ReviewFacts = {
   others: { relation: StudyRelation; date: string }[];
   /** What of the saved report is not open. */
   notOpen: NotOpen;
+  /** What to say of a newer report in the archive that is not shown. */
+  otherReport?: string;
   keyImagesNotSaved: number;
 };
 
@@ -40,6 +42,7 @@ export function reviewNotes(f: ReviewFacts): { notes: ReviewNote[]; blocked: Pre
           text: 'This report was marked final. Mark final saves a new final version; the earlier one stays in the archive.',
           blocks: ['save'],
         },
+        !!f.otherReport && { id: 'otherReport', text: `${f.otherReport}${f.canSave ? ' Saving adds a second report beside it.' : ''}` },
         written[0] && !written[1] && { id: 'impression', text: 'Impression is empty.' },
         !written[0] && written[1] && { id: 'findings', text: 'Findings text is empty.' },
         f.versions.length > 0 && {
@@ -47,7 +50,7 @@ export function reviewNotes(f: ReviewFacts): { notes: ReviewNote[]; blocked: Pre
           text: `Patient details differ between series. The report ${f.canSave ? 'will be saved' : 'is printed'} as: ${f.versions[0]}. Other series say:`,
           lines: f.versions.slice(1),
         },
-        ...f.unchecked.map(text => ({ id: 'unchecked', text })),
+        ...f.unchecked.map(text => ({ id: 'unchecked', text: `${text} A saved report may be missing.` })),
         ...f.others.flatMap(({ relation, date }) =>
           relation === 'different'
             ? [{ id: 'other', text: `Multiple patients: ${studyOf(date)} is another patient's. Nothing of it is in this report.` }]
