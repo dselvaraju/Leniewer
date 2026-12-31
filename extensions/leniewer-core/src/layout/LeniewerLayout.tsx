@@ -7,7 +7,7 @@ import { useAppConfig } from '@state';
 import { useStudyBanner } from './useStudyBanner';
 import { CineBar } from './CineBar';
 import { Dock } from './Dock';
-import { ViewportMenu } from '../contextMenu/ViewportMenu';
+import { ImageMenus } from '../contextMenu/ImageMenus';
 import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
@@ -261,7 +261,7 @@ function LeniewerLayout({
       )}
       </div>
 
-      <ViewportMenu />
+      <ImageMenus />
       <CommandPalette
         servicesManager={servicesManager}
         hotkeysManager={hotkeysManager}

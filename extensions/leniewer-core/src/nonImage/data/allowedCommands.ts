@@ -16,8 +16,6 @@ const ALLOWED = new Set([
   'leniewerShowKeyImage',
   // Windows and menus, and saving what is already there.
   'closeContextMenu',
-  'leniewerCloseViewportMenu',
-  'leniewerViewportRightClick',
   'openDICOMTagViewer',
   'leniewerOpenExport',
   'leniewerSetTheme',

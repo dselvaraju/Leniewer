@@ -1,4 +1,4 @@
-import { Locator, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { DOCK_GROUPS } from '../../extensions/leniewer-core/src/toolbar/toolbarButtons';
 
 /** The dock as a reader uses it: press the group, then the tool in its menu. */
@@ -30,6 +30,13 @@ export async function toolState(page: Page, id: string): Promise<{ on: boolean; 
 export async function setLayout(page: Page, size: string) {
   await page.locator('[data-cy=lw-dock-compare]').click();
   await page.locator(`[data-cy=lw-grid-${size}]`).click();
+}
+
+/** The list of all tools: a right-click opens the ring, and a click without moving the list. */
+export async function openAllTools(page: Page, x: number, y: number) {
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(page.locator('[data-cy=lw-tool-ring]')).toBeVisible();
+  await page.mouse.click(x, y);
 }
 
 /** Opens the card beside the images on one of its tabs. */

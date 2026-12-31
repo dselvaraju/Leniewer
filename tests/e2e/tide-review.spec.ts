@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { dockTool, pick, setLayout } from './dock';
+import { dockTool, openAllTools, pick, setLayout } from './dock';
 
 /** Points of the review of the Tide reading screen. Synthetic fixtures; names and texts are rewritten on the way. */
 const ct = process.env.LENIEWER_CURRENT_STUDY!;
@@ -341,14 +341,14 @@ for (const [width, height] of [[1366, 768], [1024, 600]]) {
     const box = (await page.locator('[data-viewportid]').first().boundingBox())!;
     const menu = page.locator('[data-cy=leniewer-viewport-menu]');
     for (const [fx, fy] of [[0.5, 0.5], [0.97, 0.97], [0.03, 0.03]]) {
-      await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy, { button: 'right' });
+      await openAllTools(page, box.x + box.width * fx, box.y + box.height * fy);
       await expect(menu).toBeVisible();
       const m = (await menu.boundingBox())!;
       expect(m.x >= 0 && m.y >= 0 && m.x + m.width <= width && m.y + m.height <= height).toBe(true);
       expect(await menu.evaluate(e => e.scrollHeight <= e.clientHeight + 2)).toBe(true);
       await page.keyboard.press('Escape');
     }
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: 'right' });
+    await openAllTools(page, box.x + box.width / 2, box.y + box.height / 2);
     await expect(menu).toBeVisible();
     const presets = await menu.locator('[data-cy^=menu-preset-]').evaluateAll(els =>
       els.map(e => ({ text: e.textContent ?? '', wl: e.querySelector('.lw-vmenu-hint > span')?.textContent ?? '', key: e.querySelector('kbd')?.textContent ?? '' }))

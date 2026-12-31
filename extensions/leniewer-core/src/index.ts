@@ -2,6 +2,7 @@ import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
 import { installReportLabels } from './rendering/reportLabels';
+import { forgetSteps } from './rendering/firstTouch';
 import { installSettledValues } from './rendering/settledValues';
 import { guardPaneData, installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
@@ -94,6 +95,7 @@ const leniewerCoreExtension = {
     const dataSource = extensionManager.getActiveDataSource?.()?.[0];
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
+    forgetSteps();
     keepGridTargets(services);
     guardPaneData(services);
     installKeepPlace(services.cornerstoneViewportService);

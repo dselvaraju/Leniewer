@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Area, boxAround } from '../contextMenu/ringMath';
 import { Icon } from '../ui';
 
 export type DockEntry = {
@@ -35,20 +36,23 @@ function moveInMenu(root: HTMLElement, key: string): boolean {
 }
 
 /**
- * The menu of a dock button, above it and always inside the window. It never
+ * The menu of a dock button, above it and always inside the window, or, given
+ * `around`, centred on a point of the images and kept inside them. A dock menu never
  * takes the keyboard from the image unless it was opened with a key.
  */
 export function DockMenu({
   id,
   label,
   anchor,
+  around,
   sections,
   byKey,
   onClose,
 }: {
   id: string;
   label: string;
-  anchor: HTMLElement | null;
+  anchor?: HTMLElement | null;
+  around?: { area: Area; x: number; y: number };
   sections: DockSectionOfMenu[];
   byKey: boolean;
   /** `toPane`: the keyboard goes back to the image. */
@@ -59,7 +63,9 @@ export function DockMenu({
 
   useLayoutEffect(() => {
     const put = () => {
-      if (!ref.current || !anchor) return;
+      if (!ref.current) return;
+      if (around) setPlace({ ...boxAround(around.area, around.x, around.y, ref.current.offsetWidth, ref.current.offsetHeight), maxHeight: around.area.height - 16 });
+      if (!anchor) return;
       const a = anchor.getBoundingClientRect();
       const width = ref.current.offsetWidth;
       const left = Math.max(8, Math.min(a.left + a.width / 2 - width / 2, window.innerWidth - width - 8));
@@ -72,8 +78,8 @@ export function DockMenu({
   }, [anchor, id, sections.length]);
 
   useLayoutEffect(() => {
-    if (!byKey) return;
     const root = ref.current;
+    if (!byKey) return around && root?.focus({ preventScroll: true });
     (root?.querySelector<HTMLElement>('[data-menu-item][data-active=true]') ?? root?.querySelector<HTMLElement>('[data-menu-item]'))?.focus();
   }, [byKey, id, place.visibility]); // once it can be seen
 
@@ -82,6 +88,7 @@ export function DockMenu({
       ref={ref}
       className="lw-menu lw-dock-menu"
       role="menu"
+      tabIndex={-1}
       aria-label={label}
       data-cy={`lw-dock-menu-${id}`}
       style={place}

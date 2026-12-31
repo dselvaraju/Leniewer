@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test';
 import { DOCK_GROUPS } from '../../extensions/leniewer-core/src/toolbar/toolbarButtons';
-import { dockTool, pick, toolState } from './dock';
+import { dockTool, openAllTools, pick, toolState } from './dock';
 
 const petct = process.env.LENIEWER_PETCT_STUDY;
 
@@ -185,7 +185,7 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   const cy = box.y + box.height / 2;
   const menu = page.locator('[data-cy=leniewer-viewport-menu]');
 
-  await page.mouse.click(cx, cy, { button: 'right' });
+  await openAllTools(page, cx, cy);
   await expect(menu).toBeVisible();
   for (const text of ['W/L', 'Soft tissue', 'Length', 'Invert', 'MPR', 'Fusion']) {
     await expect(menu.getByText(text, { exact: true })).toBeVisible();
@@ -202,7 +202,7 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   await expect(page.locator('[data-cy=lw-dock-measure]')).toContainText('Length');
 
   // Keyboard: Escape closes
-  await page.mouse.click(cx, cy, { button: 'right' });
+  await openAllTools(page, cx, cy);
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -215,6 +215,7 @@ test('right-click on the image opens the tool menu; right-drag still zooms', asy
   // Give any late contextmenu/click handler time to (wrongly) open the menu
   await page.waitForTimeout(600);
   await expect(menu).toHaveCount(0);
+  await expect(page.locator('[data-cy=lw-tool-ring]')).toHaveCount(0);
 });
 
 test('settings: corner text and tool names can be turned off and persist', async ({ page }) => {

@@ -84,6 +84,7 @@ ${B} .lw-menu-item[aria-checked='true'] .lw-icon { color: var(--lw-accent); }
 ${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - 8px); overflow-y: auto; }
 ${B} .lw-vmenu-part + .lw-vmenu-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--lw-line); }
 ${B} .lw-vmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
+${B} :is(.lw-vmenu, .lw-vmenu-item):focus { outline: none; }
 ${B} .lw-vmenu-item[data-focused='true'] { background: var(--lw-surface-3); }
 ${B} .lw-vmenu-item[data-active='true'] { color: var(--lw-accent); font-weight: 650; }
 ${B} .lw-vmenu-item[aria-disabled='true'] { color: var(--lw-text-mid); opacity: .45; background: transparent; cursor: not-allowed; }
@@ -91,6 +92,31 @@ ${B} .lw-vmenu-icon { display: grid; place-items: center; flex: none; width: 16p
 ${B} [data-active='true'] > .lw-vmenu-icon { color: inherit; }
 ${B} .lw-vmenu-hint { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-mid); }
 ${B} .lw-vmenu-hint kbd { min-width: 12px; font: inherit; text-align: center; color: var(--lw-text-high); }
+/* Tool ring: it opens on the image, with the ground around it taking the press that closes it */
+${B} :is(.lw-menu-ground, .lw-ring-ground) { position: fixed; inset: 0; z-index: 1000; touch-action: none; }
+${B} .lw-ring {
+  position: absolute; width: 232px; height: 232px; border-radius: 50%; outline: none; user-select: none;
+  background: var(--lw-surface-2); box-shadow: inset 0 0 0 1px var(--lw-line), 0 14px 36px rgb(0 0 0 / .55); animation: lw-ring-in 140ms ease-out;
+}
+${B} .lw-ring-place {
+  position: absolute; left: 84px; top: 84px; display: grid; place-items: center; align-content: center; gap: 3px; width: 64px; height: 64px; padding: 0;
+  border: 0; border-radius: 24px; background: transparent; color: var(--lw-text-high); font: 600 12px/14px var(--lw-font-ui); text-align: center; cursor: pointer;
+}
+${B} .lw-ring-place > .lw-icon { color: var(--lw-text-mid); }
+${B} .lw-ring-place[data-at='true'] { background: var(--lw-surface-3); }
+${B} .lw-ring-place[data-active='true'] { background: var(--lw-accent); color: var(--lw-accent-ink); }
+${B} .lw-ring-place[data-active='true'] > .lw-icon { color: inherit; }
+${B} .lw-ring-place[aria-disabled='true'] { cursor: not-allowed; }
+${B} .lw-ring-place[aria-disabled='true'] > * { opacity: .45; }
+${B} .lw-ring-place:focus, ${B} .lw-dock-menu:focus { outline: none; }
+${B} [data-keys='true'] > .lw-ring-place:focus { outline: 2px solid var(--lw-accent); outline-offset: -2px; }
+${B} [data-keys='true'] > .lw-ring-place[data-active='true']:focus { outline-offset: 2px; }
+${B} .lw-ring-core { border-radius: 50%; background: var(--lw-surface-1); box-shadow: inset 0 0 0 1px var(--lw-line); color: var(--lw-text-mid); }
+${B} .lw-ring-core[data-at='true'] { color: var(--lw-text-high); }
+${B} .lw-ring-reason {
+  position: absolute; transform: translateX(-50%); width: max-content; padding: 7px 12px; border-radius: 9px;
+  background: var(--lw-surface-2); color: var(--lw-text-high); font: 500 12px/16px var(--lw-font-ui); text-align: center; box-shadow: inset 0 0 0 1px var(--lw-line), 0 6px 20px rgb(0 0 0 / .45);
+}
 ${B} .lw-menu-sep { height: 1px; margin: 4px 6px; background: var(--lw-line); }
 
 /* Scan line: Leniewer's loading signature, used instead of any spinner. It rests for .8 s: without a
@@ -228,6 +254,9 @@ ${B} .lw-set-row { display: flex; align-items: center; justify-content: space-be
 ${B} .lw-set-row:last-child { border-bottom: 0; }
 ${B} .lw-set-label { font-size: 13px; color: var(--lw-text-high); }
 ${B} .lw-set-hint { margin: 2px 0 0; font-size: 12px; line-height: 17px; color: var(--lw-text-mid); }
+${B} .lw-set-ring { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px 24px; padding: 11px 0; }
+${B} .lw-set-ring label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+${B} .lw-set-ring select { width: 150px; }
 ${B} .lw-set-lead { margin-bottom: 10px; }
 ${B} .lw-set-control { flex-shrink: 0; }
 ${B} .lw-shortcuts { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
@@ -485,6 +514,7 @@ ${B} .lw-vprompt-actions { display: flex; gap: 6px; margin-left: auto; }
 
 
 @keyframes lw-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(360%); } }
+@keyframes lw-ring-in { from { opacity: 0; transform: scale(.92); } }
 @keyframes lw-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   ${B} *, ${B} *::before, ${B} *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }

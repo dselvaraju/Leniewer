@@ -58,23 +58,14 @@ function onModeEnter(this: any, args: withAppTypes) {
   args.commandsManager.runCommand('leniewerMarkStudyOpen');
   longitudinalModeInstance.onModeEnter.call(this, args);
   styleCrosshair(args.servicesManager.services);
-  // Mode scope (reset on every mode enter): corner text, Leniewer's keys
-  // and the right-click tool menu.
+  // Mode scope (reset on every mode enter): corner text and Leniewer's keys.
   args.servicesManager.services.customizationService.setCustomizations({
     ...leniewerOverlayCustomizations,
     'ohif.hotkeyBindings': {
       $push: leniewerHotkeys(def => HotkeysManager.prototype.generateHash(def)),
     },
-    // Right-click opens the Leniewer tool menu (annotation menu on annotations);
-    // left-click anywhere closes it.
-    cornerstoneViewportClickCommands: {
-      button1: { $set: ['closeContextMenu', 'leniewerCloseViewportMenu'] },
-      // requireNearbyToolData only makes OHIF look up annotations under the
-      // pointer; the command handles both cases (annotation menu or tool menu).
-      button3: {
-        $set: [{ commandName: 'leniewerViewportRightClick', commandOptions: { requireNearbyToolData: true } }],
-      },
-    },
+    // The right-click is Leniewer's own (contextMenu/openGestures); a click closes a measurement's menu.
+    cornerstoneViewportClickCommands: { button1: { $set: ['closeContextMenu'] }, button3: { $set: [] } },
   });
 }
 
