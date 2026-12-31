@@ -170,6 +170,18 @@ Data: `chest-ct`, `petct-*`, `breast-mg`, `--match-pairs`, and still to be made:
 
 **Gate 5, 31 Dec 2026. Commit fdea23f. Decision: RETURN** (second). A key image flagged here whose image did not come was neither printed nor named, under "Final" (major); a report that arrived while a print was prepared mixed two moments on paper (medium). Both fixed in the next commit, with `tests/e2e/saved-report.spec.ts`.
 
+**Gate 4, 31 Dec 2026. Commit 408551f. Decision: PASS.** One should-fix, listed below.
+
+**Gate 5, 31 Dec 2026. Commit 408551f. Decision: APPROVE,** with green CI on that commit as the condition.
+
+**Clinical lead, 31 Dec 2026. Commit 408551f. Decision: ACCEPT.** Criteria 13, 14 and 15 are met. The questions for a radiologist stay open.
+
+To do next, none blocking:
+- After a press on a finding its pane shows the image but is not made active, so K may flag the other study's image (do first).
+- The newer-report note can stay after a save when the other reader's clock is ahead, or after the text is put back, and then gives a wrong reason. Paper gives that report's date without the time.
+- Key images on a prior are left out of the report, but "Not in this report" counts only findings; paper does not name a key image whose image did not come where the saved report lacks it too.
+- "but not one whose image is not loaded" can be misread. The printed date uses the browser's format.
+
 Open, minor, accepted:
 - A drag in a pane that is not active only activates it (before this feature).
 - A whole line that is moved without a change of its value leaves the status as saved.
