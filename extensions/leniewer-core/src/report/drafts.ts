@@ -32,13 +32,15 @@ function withAside({ aside: _, ...v }: Version, texts: Text[]): Version {
   return aside.length ? { ...v, aside } : v;
 }
 
+/** The same words, with at least the same put aside. */
+const covers = (o: Version, v: Version) => sameText(o, v) && (v.aside ?? []).every(t => o.aside?.some(a => sameText(a, t)));
+
 export function merge(a: Draft, b: Draft): Draft {
   const lives = (v: Version, other: Draft) => other.versions.some(o => sameVersion(o, v)) || v.n > (other.seen[v.window] ?? 0);
   const both = [...a.versions.filter(v => lives(v, b)), ...b.versions.filter(v => lives(v, a))].sort(order);
-  // The same words twice are one text: the later one stands for both.
-  const versions = both
-    .filter((v, i) => !both.slice(i + 1).some(o => sameText(o, v)))
-    .map(v => withAside(v, both.filter(o => sameText(o, v)).flatMap(o => o.aside ?? [])));
+  // The same words twice are one text, and one of them goes if the other has all that was put aside with it. Else both stay:
+  // a version is never changed, or a window that knows it as it was could replace it without what it was given since.
+  const versions = both.filter((v, i) => !both.some((o, k) => k !== i && covers(o, v) && (k > i || !covers(v, o))));
   // A window's name begins with when it was opened: the oldest are forgotten first.
   const windows = [...new Set([...Object.keys(a.seen), ...Object.keys(b.seen)])].sort().slice(-MAX_WINDOWS);
   const seen = Object.fromEntries(windows.map(w => [w, Math.max(a.seen[w] ?? 0, b.seen[w] ?? 0)]));
@@ -46,13 +48,23 @@ export function merge(a: Draft, b: Draft): Draft {
   return { versions, seen, ...(saved ? { saved } : {}) };
 }
 
+/** The different texts of a draft, oldest first, each with all that was put aside with these words. */
+export const textsIn = ({ versions }: Draft): Version[] =>
+  versions
+    .filter((v, i) => !versions.slice(i + 1).some(o => sameText(o, v)))
+    .map(v => withAside(v, versions.filter(o => sameText(o, v)).flatMap(o => o.aside ?? [])));
+
 /** The text a window shows: its own, or else the last one written. */
-export const shownIn = (draft: Draft, window: string): Version | undefined => draft.versions.find(v => v.window === window) ?? draft.versions.at(-1);
+export function shownIn(draft: Draft, window: string): Version | undefined {
+  const texts = textsIn(draft);
+  const own = draft.versions.find(v => v.window === window);
+  return (own && texts.find(t => sameText(t, own))) ?? texts.at(-1);
+}
 
 /** A new text from a window, in place of the one it showed. What was put aside stays so. */
 export function write(draft: Draft, window: string, text: Text, at: number): Draft {
   const before = shownIn(draft, window);
-  return put(draft, window, text, at, before ? [before] : [], before?.aside ?? []);
+  return put(draft, window, text, at, before ? [before] : [], before?.aside);
 }
 
 /**
@@ -68,17 +80,37 @@ export function choose(draft: Draft, window: string, text: Text, at: number, use
 export function dropAside(draft: Draft, window: string, gone: Text[]): Draft {
   const shown = shownIn(draft, window);
   const left = shown?.aside?.filter(t => !gone.some(g => sameText(g, t)));
-  return shown && left?.length !== shown.aside?.length ? put(draft, window, shown, shown.at, [shown], left ?? []) : draft;
+  return shown && left?.length !== shown.aside?.length ? put(draft, window, shown, shown.at, [shown], left) : draft;
 }
 
-function put(draft: Draft, window: string, text: Text, at: number, instead: Version[], aside: Text[]): Draft {
+/** `instead`: of these words, whichever window wrote them. */
+function put(draft: Draft, window: string, text: Text, at: number, instead: Text[], aside: Text[] = []): Draft {
   const n = (draft.seen[window] ?? 0) + 1;
   const version = withAside({ ...plain(text), window, n, at }, aside);
-  return { ...draft, versions: [...draft.versions.filter(v => !instead.includes(v)), version].sort(order), seen: { ...draft.seen, [window]: n } };
+  return { ...draft, versions: [...draft.versions.filter(v => !instead.some(i => sameText(i, v))), version].sort(order), seen: { ...draft.seen, [window]: n } };
 }
 
 /** All texts one after the other, each field for itself; equal ones once. */
 export function together(texts: Text[]): Text {
   const join = (field: keyof Text) => [...new Set(texts.map(t => t[field].trim()).filter(Boolean))].join('\n\nFrom the other window:\n');
   return { findings: join('findings'), impression: join('impression') };
+}
+
+const isString = (v: unknown) => (typeof v === 'string' ? v : '');
+/** Every text that can be read, in a list or alone. */
+const textsOf = (value: unknown): any[] => (Array.isArray(value) ? value : [value])
+    .filter((t: any) => typeof t?.findings === 'string' || typeof t?.impression === 'string')
+    .map((t: any) => ({ ...t, findings: isString(t.findings), impression: isString(t.impression) }));
+
+/** A draft as it was read from storage: what is damaged is left out or put right, so that the study opens, typing works and no text that can be read is lost. */
+export function soundDraft(value: any): Draft | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const versions = textsOf(value.versions)
+    .map((v: any, i) => ({ ...v, window: typeof v.window === 'string' ? v.window : `damaged ${i}`, n: Number.isFinite(v.n) ? v.n : 1, at: Number.isFinite(v.at) ? v.at : 0 }))
+    .map((v: any) => withAside(v, textsOf(v.aside)));
+  const seen: Draft['seen'] = Object.fromEntries(Object.entries(value.seen ?? {}).filter((e): e is [string, number] => Number.isFinite(e[1])));
+  versions.forEach(v => (seen[v.window] = Math.max(seen[v.window] ?? 0, v.n)));
+  const s = value.saved;
+  const isSaved = s && typeof s.srUid === 'string' && typeof s.text === 'string' && Number.isFinite(s.n) && Number.isFinite(s.at);
+  return { versions, seen, ...(isSaved ? { saved: { ...s, images: Array.isArray(s.images) ? s.images : undefined } } : {}) };
 }

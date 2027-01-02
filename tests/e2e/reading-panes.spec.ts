@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
+import { openCard, pick } from './dock';
 
 /** Panes of the reading screen: what is written on them, and where. Synthetic fixtures (tests/fixtures). */
 const study = process.env.LENIEWER_CURRENT_STUDY!;
@@ -17,7 +18,7 @@ const run = (page: Page, name: string, options = {}) => page.evaluate(([n, o]) =
 test('every pane says whose image it is, the window, the zoom and the image number', async ({ page }) => {
   await openStudy(page, `${study},${prior}`);
   await expect(panes(page)).toHaveCount(2);
-  for (const [i, tag] of ['Current', 'Prior'].entries()) {
+  for (const [i, tag] of ['Current', /^Prior · 5 mo earlier$/].entries()) {
     const pane = panes(page).nth(i);
     await expect(pane.locator('[data-cy=lw-viewport-study-tag]')).toHaveText(tag);
     // Told apart by shape as well as by colour.
@@ -109,4 +110,39 @@ test('mammogram: all text is away from the chest wall, and follows a flip', asyn
   await expect.poll(() => side(0)).toBe('right');
   await run(page, 'rotateViewportCW');
   await expect(panes(page).first()).toHaveAttribute('data-air', /top|bottom/);
+});
+
+test('a finding or key image pressed makes the pane that shows it the active one, and the other pane stays as it was', async ({ page }) => {
+  await openStudy(page, `${study},${prior}`);
+  await expect(panes(page)).toHaveCount(2);
+  const grid = () => page.evaluate(() => {
+    const state = (window as any).services.viewportGridService.getState();
+    const all = [...state.viewports.keys()];
+    return { active: all.indexOf(state.activeViewportId), series: [...state.viewports.values()].map((v: any) => v.displaySetInstanceUIDs[0]) };
+  });
+  const active = async () => (await grid()).active;
+  const activate = (n: number) => page.evaluate(i => {
+    const { viewportGridService: g } = (window as any).services;
+    g.setActiveViewportId([...g.getState().viewports.keys()][i]);
+  }, n);
+  await expect(panes(page).first().locator('[data-part=n]')).toHaveText(/^\d+ \/ \d+$/);
+  await activate(0);
+  await pick(page, 'Length');
+  const b = (await panes(page).first().boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2 - 40, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.keyboard.press('k');
+  const before = (await grid()).series;
+
+  for (const [tab, row] of [['findings', '[data-cy=lw-findings]'], ['keyImages', '[data-cy=leniewer-key-images-panel]'], ['report', '[data-cy=leniewer-report-measurements]']] as const) {
+    await openCard(page, tab);
+    await activate(1);
+    await expect.poll(active).toBe(1);
+    await page.locator(`${row} .lw-finding-main`).first().click();
+    await expect.poll(active).toBe(0);
+    await page.waitForTimeout(300);
+    expect((await grid()).series).toEqual(before);
+  }
 });

@@ -14,6 +14,12 @@ import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
+import { currentPrior } from './currentPrior';
+import { scrollTogether } from '../scroll/follower';
+import { SameIdSearch } from '../worklist/sameIdStudies';
+import { MatchBar } from '../scroll/MatchBar';
+import { TogetherAloud } from '../scroll/PaneLink';
+import { PLANES_ON } from '../scroll/words';
 import { focusPanes } from './focus';
 import { IdentityLine } from './IdentityLine';
 import { installRegionKeys } from './regions';
@@ -256,6 +262,9 @@ function LeniewerLayout({
         )}
       </div>
 
+      <MatchBar hotkeysManager={hotkeysManager} />
+      <TogetherAloud />
+      <SameIdSearch servicesManager={servicesManager} extensionManager={extensionManager} />
       {!focus && <CineBar servicesManager={servicesManager} />}
       {!focus && (
         <footer className="lw-band">
@@ -299,6 +308,35 @@ function LeniewerLayout({
             hint: keyOf(hotkeysManager, 'leniewer.focus'),
             keywords: 'focus full screen hide panels images only',
             run: toggleFocus,
+          },
+          {
+            id: 'leniewer.currentPrior',
+            group: 'Compare',
+            label: 'Current beside prior',
+            icon: 'prior',
+            keywords: 'compare previous study side by side old',
+            off: () => currentPrior(servicesManager.services).off,
+            run: () => commandsManager.run('leniewerCurrentPrior'),
+          },
+          {
+            id: 'leniewer.scrollTogether',
+            group: 'Compare',
+            label: 'Scroll together',
+            icon: 'link',
+            hint: keyOf(hotkeysManager, 'leniewer.scrollTogether'),
+            keywords: 'sync synchronize link panes series slices follow',
+            off: () => (scrollTogether.isPlanes() ? PLANES_ON : undefined),
+            run: () => commandsManager.run('leniewerScrollTogether'),
+          },
+          {
+            id: 'leniewer.matchSlices',
+            group: 'Compare',
+            label: 'Match slices',
+            icon: 'link',
+            hint: keyOf(hotkeysManager, 'leniewer.matchSlices'),
+            keywords: 'sync manual offset align panes scroll together prior',
+            off: () => (scrollTogether.isPlanes() ? PLANES_ON : undefined),
+            run: () => scrollTogether.openMatching(),
           },
           ...(canGoBack
             ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]

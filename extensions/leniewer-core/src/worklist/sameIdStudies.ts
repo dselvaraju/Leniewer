@@ -17,10 +17,12 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+export const sameIdStudies = (): Found => found;
 export const useSameIdStudies = (): Found => useSyncExternalStore(subscribe, () => found);
 
-/** Searches once the study being read has arrived. For one place on the screen. */
-export function useSameIdSearch(servicesManager: any, dataSource: any) {
+/** Searches once the study being read has arrived, whether the series list is on the screen or not. One of it on a screen. */
+export function SameIdSearch({ servicesManager, extensionManager }: any): null {
+  const dataSource = extensionManager.getActiveDataSource()?.[0];
   const { displaySetService } = servicesManager.services;
   useOpenStudies(displaySetService);
   const uid = currentStudyUid();
@@ -37,4 +39,5 @@ export function useSameIdSearch(servicesManager: any, dataSource: any) {
     );
     return () => void (live = false);
   }, [uid, arrived, id, dataSource]);
+  return null;
 }

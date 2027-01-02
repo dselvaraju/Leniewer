@@ -216,3 +216,32 @@ test('the findings button warns while key images are not saved', async ({ page }
   await page.keyboard.press('k');
   await expect(pill.locator('[data-unsaved=true]')).toHaveCount(0);
 });
+
+test('safety: no menu, Find or dialog covers the patient line in a small window', async ({ page }) => {
+  for (const [width, height] of [[360, 740], [390, 844], [844, 390], [768, 1024]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/reading?StudyInstanceUIDs=${process.env.LENIEWER_CURRENT_STUDY}`);
+    await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible();
+    const line = page.locator('.lw-line');
+    /** At points all over the line, the line itself is on top. */
+    const isFree = () =>
+      line.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return [0.02, 0.2, 0.4, 0.6, 0.8, 0.98].every(x => [0.1, 0.5, 0.9].every(y => el.contains(document.elementsFromPoint(r.left + r.width * x, r.top + r.height * y).find(e => !e.matches('.lw-ring-ground, .lw-menu-ground'))!)));
+      });
+    for (const button of await page.locator('[data-cy^=lw-dock-]:visible').evaluateAll(list => list.map(b => b.getAttribute('data-cy')!))) {
+      await page.locator(`[data-cy=${button}]`).click();
+      const menu = page.locator('.lw-dock-menu');
+      if (!(await menu.count())) continue;
+      await expect(menu).toBeVisible();
+      expect(await isFree(), `${button} at ${width} x ${height}`).toBe(true);
+      // All of it can be reached.
+      expect(await menu.evaluate(el => el.scrollHeight <= el.clientHeight || getComputedStyle(el).overflowY === 'auto')).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+    await page.mouse.click(width / 2, height / 2, { button: 'right' });
+    await page.waitForTimeout(300);
+    expect(await isFree(), `ring at ${width} x ${height}`).toBe(true);
+    await page.keyboard.press('Escape');
+  }
+});

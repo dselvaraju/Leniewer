@@ -63,7 +63,8 @@ test('ring: why a place is dimmed', () => {
   expect(whyDimmed('Length', image)).toBeUndefined();
   expect(whyDimmed('Length', image, 'its own')).toBe('its own');
   expect(whyDimmed('Length', { ...image, empty: true })).toBe('Open an image first');
-  expect(whyDimmed(COMPARE, { ...image, empty: true, nonImage: true }, 'x')).toBeUndefined();
+  expect(whyDimmed(COMPARE, { ...image, empty: true, nonImage: true })).toBeUndefined();
+  expect(whyDimmed(COMPARE, image, 'No prior found')).toBe('No prior found');
   expect(whyDimmed('Zoom', { ...image, nonImage: true }, 'Works on images only')).toBe('Works on images only');
   expect(whyDimmed('leniewer.keyImage', { ...image, plane: true })).toBe('Works on original images, not on planes');
   expect(whyDimmed('leniewer.undo', { ...image, canUndo: false })).toBe('Nothing to undo');

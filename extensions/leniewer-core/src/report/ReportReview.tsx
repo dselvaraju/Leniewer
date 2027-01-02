@@ -11,7 +11,7 @@ import { matchOf, openStudy, openStudyUids } from '../overlays/useStudyRelation'
 import { NoAnswer } from '../saving/send';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { Button, Dialog, Icon } from '../ui';
-import { clock, day } from '../ui/dates';
+import { clock, day, dayAndTime } from '../ui/dates';
 import { displayName, firstInstances, NO_NAME, uncheckedText } from '../worklist/patientMatch';
 import { printReport } from './printReport';
 import { reportStore } from './reportStore';
@@ -72,7 +72,7 @@ function notesNow(services: any, studyUid: string, now: ReportNow, canSave: bool
           date: day(firstInstances(DicomMetadataStore.getStudy(uid)).map(i => i.StudyDate).find(Boolean)),
         })),
       notOpen,
-      otherReport: newer && otherReportText(newer, (date, time) => [day(date), clock(time)].filter(Boolean).join(' ')),
+      otherReport: newer && otherReportText(newer, dayAndTime, status),
       keyImagesNotSaved: keyImageSync.notSaved(studyUid, writtenImages(services, studyUid)),
     }),
   };
@@ -286,7 +286,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
             <section>
               <h3>Measurements ({measurements.length})</h3>
               {measurements.map(f => (
-                <FindingRow key={f.uid} finding={f} asWritten onPress={() => goTo('jumpToMeasurement', { uid: f.uid })} />
+                <FindingRow key={f.uid} finding={f} asWritten onPress={() => goTo('leniewerShowFinding', { uid: f.uid })} />
               ))}
             </section>
             <section>

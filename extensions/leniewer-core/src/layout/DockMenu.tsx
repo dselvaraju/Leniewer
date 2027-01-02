@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Area, boxAround } from '../contextMenu/ringMath';
 import { Icon } from '../ui';
+import { lineHeight } from './screen';
 
 export type DockEntry = {
   id: string;
@@ -70,7 +71,7 @@ export function DockMenu({
       const width = ref.current.offsetWidth;
       const left = Math.max(8, Math.min(a.left + a.width / 2 - width / 2, window.innerWidth - width - 8));
       const bottom = window.innerHeight - a.top + 12;
-      setPlace({ left, bottom, maxHeight: Math.max(120, window.innerHeight - bottom - 8) });
+      setPlace({ left, bottom, maxHeight: window.innerHeight - bottom - lineHeight() - 8 });
     };
     put();
     window.addEventListener('resize', put);

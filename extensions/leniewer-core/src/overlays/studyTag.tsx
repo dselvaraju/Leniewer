@@ -20,12 +20,16 @@ export const RELATION_ICON: Record<StudyRelation, string> = {
  * read is open, so a comparison can never be read the wrong way round.
  */
 export function StudyTag({ instance, servicesManager }: { instance: any; servicesManager: any }) {
-  const relation = useStudyMatch(servicesManager, instance)?.relation;
-  if (!relation) return null;
+  const match = useStudyMatch(servicesManager, instance);
+  if (!match) return null;
+  const { relation, gap } = match;
   return (
     <span className="lw-vp-tag" data-relation={relation} data-cy="lw-viewport-study-tag">
       <Icon name={RELATION_ICON[relation]} size={13} />
-      {RELATION_LABEL[relation]}
+      <span>
+        {RELATION_LABEL[relation]}
+        {gap && <span className="lw-vp-gap"><span> · </span>{gap}</span>}
+      </span>
     </span>
   );
 }

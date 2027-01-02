@@ -25,7 +25,10 @@ import { LoadingCount, LoadingScreen } from './ui/ScanLine';
 import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
+import { toggleCurrentPrior } from './layout/currentPrior';
 import { installPaneState } from './overlays/paneState';
+import { followKeptPanes } from './layout/keptPanes';
+import { installScrollTogether } from './scroll/follower';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
 import { fusionPartner } from './toolbar/fusion';
@@ -34,6 +37,7 @@ import { markSeries } from './toolbar/markSeries';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
+import { getFindingActions } from './findings/commands';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { ReportPanel } from './report/ReportPanel';
@@ -67,6 +71,8 @@ let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
 let stopPaneState: (() => void) | undefined;
+let stopKeptPanes: (() => void) | undefined;
+let stopScrollTogether: (() => void) | undefined;
 let stopReports: (() => void) | undefined;
 
 /**
@@ -115,6 +121,10 @@ const leniewerCoreExtension = {
     installReportLabels();
     stopPaneState?.();
     stopPaneState = installPaneState({ servicesManager });
+    stopKeptPanes?.();
+    stopKeptPanes = followKeptPanes(servicesManager);
+    stopScrollTogether?.();
+    stopScrollTogether = installScrollTogether({ servicesManager });
     stopDropDegenerate?.();
     stopDropDegenerate = installDropDegenerateMeasurements({ servicesManager, extensionManager });
     // Key images saved to the archive (KOS) by any workstation: read into the
@@ -156,6 +166,10 @@ const leniewerCoreExtension = {
     stopReports = undefined;
     stopPaneState?.();
     stopPaneState = undefined;
+    stopKeptPanes?.();
+    stopKeptPanes = undefined;
+    stopScrollTogether?.();
+    stopScrollTogether = undefined;
     stopStudyHanging?.();
     stopStudyHanging = undefined;
     stopKeyImageImport?.();
@@ -326,10 +340,12 @@ const leniewerCoreExtension = {
   getCommandsModule: ({ servicesManager, commandsManager, extensionManager }) => {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
+      ...getFindingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, commandsManager, extensionManager }),
       ...getReportActions({ servicesManager }),
     };
     const actions = {
+      leniewerCurrentPrior: () => toggleCurrentPrior({ servicesManager, extensionManager }),
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
       leniewerOpenExport: () => openExportDialog({ servicesManager, extensionManager }),

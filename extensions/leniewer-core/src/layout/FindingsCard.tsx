@@ -13,7 +13,7 @@ import { toggleCard, toggleStrip } from './screen';
 import { focusPanes, keepFromImage } from './focus';
 
 function Findings({ servicesManager, commandsManager }) {
-  const { measurementService, viewportGridService } = servicesManager.services;
+  const { measurementService } = servicesManager.services;
   const findings = useFindings(servicesManager);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -25,12 +25,7 @@ function Findings({ servicesManager, commandsManager }) {
 
   const jump = (uid: string) => {
     setSelected(uid);
-    const viewportId = viewportGridService.getActiveViewportId();
-    try {
-      commandsManager.run('jumpToMeasurement', { uid, viewportId, measurementUID: uid });
-    } catch {
-      measurementService.jumpToMeasurement(viewportId, uid);
-    }
+    commandsManager.run('leniewerShowFinding', { uid });
   };
 
   if (!findings.length) {

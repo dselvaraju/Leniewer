@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Enums, eventTarget, utilities as csUtils } from '@cornerstonejs/core';
 import { keyImageStore } from '../keyImages/keyImageStore';
 import { onGridChanged } from '../overlays/useStudyRelation';
+import { LinkButton } from '../scroll/PaneLink';
 import { keepFromImage } from './focus';
 import { indexNow, isStack, RailData, readRail } from './railData';
 import { indexToY, keyToIndex, pressedIndex, THUMB, yToIndex } from './railMath';
@@ -204,7 +205,12 @@ export function SliceRails({ servicesManager, hotkeysManager }: { servicesManage
       {any &&
         panes.map((p, i) => (
           <div key={p.id} className="lw-rail-pane" style={p.box}>
-            {p.stack && <Rail pane={p} number={i + 1} active={p.id === activeId} servicesManager={servicesManager} hotkeysManager={hotkeysManager} />}
+            {p.stack && (
+              <>
+                <Rail pane={p} number={i + 1} active={p.id === activeId} servicesManager={servicesManager} hotkeysManager={hotkeysManager} />
+                <LinkButton viewportId={p.id} number={i + 1} />
+              </>
+            )}
           </div>
         ))}
     </div>

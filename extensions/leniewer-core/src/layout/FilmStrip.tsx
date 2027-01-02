@@ -7,10 +7,10 @@ import { Words } from '../ui/Words';
 import { RELATION_ICON } from '../overlays/studyTag';
 import { viewName } from '../overlays/viewName';
 import { onCannotShowChanged } from '../nonImage/item';
-import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { openFromArchive } from '../worklist/openPrior';
 import { focusPanes, keepFromImage } from './focus';
 import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
-import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
+import { useSameIdStudies } from '../worklist/sameIdStudies';
 import { WorklistStudy } from '../worklist/archiveSearch';
 import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relationText, strangeSeries, StudyMatch, whoText } from '../worklist/patientMatch';
 
@@ -286,11 +286,10 @@ function Film({
 }
 
 export function FilmStrip({ servicesManager, commandsManager, extensionManager, hotkeysManager, wide, opening }) {
-  const { displaySetService, customizationService, viewportGridService, hangingProtocolService, uiNotificationService } = servicesManager.services;
+  const { displaySetService, customizationService, viewportGridService, hangingProtocolService } = servicesManager.services;
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   const groups = useStudyGroups(servicesManager, dataSource);
   const { shown, active } = useShown(servicesManager);
-  useSameIdSearch(servicesManager, dataSource);
   const archive = useSameIdStudies();
 
   const getImageSrc = useMemo(() => {
@@ -374,15 +373,7 @@ export function FilmStrip({ servicesManager, commandsManager, extensionManager, 
     [customizationService, viewportGridService, commandsManager, servicesManager, extensionManager, hangingProtocolService]
   );
 
-  const loadStudy = async (uid: string) => {
-    if (displaySetService.getActiveDisplaySets().some(ds => ds.StudyInstanceUID === uid)) return;
-    try {
-      await dataSource?.retrieve?.series?.metadata?.({ StudyInstanceUID: uid });
-      fillEmptySlots(servicesManager);
-    } catch {
-      uiNotificationService?.show({ title: 'Series list', message: 'The study could not be loaded. Try again.', type: 'error', duration: 6000 });
-    }
-  };
+  const loadStudy = (uid: string) => openFromArchive({ servicesManager, extensionManager }, uid);
 
   const priors = groups.filter(g => g.match.relation === 'prior');
   return (

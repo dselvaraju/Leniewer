@@ -26,7 +26,9 @@ export interface KeyImage {
 
 /** Oldest flags of a study are dropped beyond this, so storage never grows without bound. */
 const MAX_ITEMS = 500;
-const kept = studyStorage<KeyImage[]>('leniewer.keyImages.v2', 200, all => Math.max(0, ...(all ?? []).map(k => Date.parse(k.flaggedAt) || 0)));
+/** One that names an image: a damaged entry must not stop a study from opening. */
+const whole = (k?: KeyImage) => !!k && [k.imageId, k.studyInstanceUid, k.sopInstanceUid].every(v => typeof v === 'string');
+const kept = studyStorage<KeyImage[]>('leniewer.keyImages.v2', 200, all => Math.max(0, ...all.map(k => Date.parse(k.flaggedAt) || 0)), all => (Array.isArray(all) ? all.filter(whole) : undefined));
 const listeners = new Set<() => void>();
 /** Files of this device have other ids in every visit, and in every window. */
 const places = new Map<string, Partial<KeyImage>>();
@@ -36,8 +38,6 @@ let items: KeyImage[] = [];
 const onlyHere = new Set<string>();
 let version = 0;
 
-/** One that names an image: a damaged entry must not stop a study from opening. */
-const whole = (k?: KeyImage) => !!k && [k.imageId, k.studyInstanceUid, k.sopInstanceUid].every(v => typeof v === 'string');
 const placeKey = (k: KeyImage) => `${k.studyInstanceUid} ${k.seriesInstanceUid} ${keyOf(k)}`;
 const placed = () => [...byStudy.values()].flat().map(k => (places.has(placeKey(k)) ? { ...k, ...places.get(placeKey(k)) } : k));
 
@@ -123,7 +123,7 @@ kept.takeOver<KeyImage[]>('leniewer.keyImages.v1', old =>
     .every(Boolean)
 );
 function catchUp() {
-  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, (kept.read(uid) ?? []).filter(whole)));
+  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, kept.read(uid) ?? []));
   const before = JSON.stringify(items);
   items = placed();
   if (JSON.stringify(items) !== before) changed();
@@ -132,6 +132,6 @@ catchUp();
 kept.follow((studyUid, now) => {
   // What the browser did not keep is known to this window only.
   if (onlyHere.has(studyUid)) return;
-  byStudy.set(studyUid, now.filter(whole));
+  byStudy.set(studyUid, now);
   changed();
 }, catchUp);

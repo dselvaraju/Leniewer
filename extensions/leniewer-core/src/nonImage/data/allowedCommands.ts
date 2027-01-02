@@ -13,6 +13,7 @@ const ALLOWED = new Set([
   'setDisplaySetsForViewports',
   'jumpToMeasurement',
   'jumpToMeasurementViewport',
+  'leniewerShowFinding',
   'leniewerShowKeyImage',
   // Windows and menus, and saving what is already there.
   'closeContextMenu',
@@ -22,6 +23,10 @@ const ALLOWED = new Set([
   'leniewerToggleCornerText',
   'leniewerToggleStrip',
   'leniewerToggleCard',
+  'leniewerCurrentPrior',
+  'leniewerScrollTogether',
+  'leniewerMatchSlices',
+  'leniewerScrollAlone',
   'leniewerToggleFocus',
   'leniewerSaveKeyImages',
   'leniewerReviewReport',

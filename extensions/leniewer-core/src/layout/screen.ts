@@ -75,3 +75,6 @@ export const openCardOn = (cardTab: string) => {
   viewNow.set({ focus: false, drawer: small() ? 'card' : view.drawer });
 };
 export const toggleFocus = () => viewNow.set({ focus: !view.focus, drawer: null });
+
+/** The line on top with the patient's name, where the window is too small for the column. Nothing may cover it. */
+export const lineHeight = () => document.querySelector('.lw-line')?.getBoundingClientRect().bottom ?? 0;

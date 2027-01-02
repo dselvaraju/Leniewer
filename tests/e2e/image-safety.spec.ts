@@ -269,7 +269,7 @@ test('D: another patient is called that, and is not hung as the prior', async ({
   await expect(page.locator('[data-cy=lw-tray-different]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-cy=lw-tray-prior]')).toHaveCount(0);
   await page.waitForTimeout(2_000);
-  await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: /^Prior$/ })).toHaveCount(0);
+  await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: /^Prior\b/ })).toHaveCount(0);
   await page.locator('[data-cy=lw-tray-different] [data-cy=lw-series-thumb]').first().click();
   await expect(pane(page).locator('[data-cy=lw-viewport-study-tag]')).toHaveText('Different patient');
 });
@@ -277,7 +277,7 @@ test('D: another patient is called that, and is not hung as the prior', async ({
 test('D: the same patient’s older study is still the prior', async ({ page }) => {
   await open(page, `${ct},${prior}`);
   await expect(page.locator('[data-cy=lw-tray-prior]')).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: /^Prior$/ }).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-cy=lw-viewport-study-tag]', { hasText: /^Prior\b/ }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-cy=lw-tray-different]')).toHaveCount(0);
 });
 

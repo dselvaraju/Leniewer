@@ -37,7 +37,7 @@ One switch for the screen, **Scroll together**, replaces Sync. It is off when a 
 4. **Link.** Either the frame of reference is the same: *by position*. Or the reader matched the two frames: *by matched slices*.
 5. **Slice.** The slice shown is the nearest to the wanted place and not further off than half the usual step of its series.
 
-Place means the middle of the image, measured across the slices, in mm. Never the image number: stacks may run in opposite directions or have other steps. A missing slice is therefore a missing place, not a shift of all that follow.
+Place means the middle of the image, measured across the slices, in mm. Where two series of one frame lie at a small angle, it is measured on one line through the middle of both, so that it is the same whichever pane leads. Never the image number: stacks may run in opposite directions or have other steps. A missing slice is therefore a missing place, not a shift of all that follow.
 
 Our own follower does this (`scroll/`, a pure part with the rules and a part that moves panes). The engine's linking is not used at all: its memory of a match hangs on the pane and not on the series.
 
@@ -54,7 +54,7 @@ If the switch is pressed and some panes need a match, a 40 px bar comes between 
 - While it is open, panes that share a position stay together; the rest are free. Numbers follow the scrolling. One press matches every frame of reference on screen with that of the active pane. Two panes of one frame: the active one counts, else the first.
 - The button is off with "Waiting for the images" until all those shown have been drawn.
 - Left out, in the bar: "Not matched: pane 3, other plane."
-- **What is kept:** the shift across the slices between two frames of reference, for that plane. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
+- **What is kept:** pairs of slices, each for two frames of reference and one plane. From there each scan is measured across its own slices, so two scans at a small angle keep the slices that were matched, whichever pane leads and whatever the field of view. Nothing is worked out from two pairs: a third study is matched by itself or in the same press. When a pair is matched again, the rest of its earlier press goes with it. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
 - **Compare menu, under the switch:** "Matched: current 49 with prior 52", **Match again**, **Forget the match**. Match again opens the bar; Cancel or Esc keeps the earlier match.
 
 | From one pane beside the prior | Keys | Clicks |
@@ -76,6 +76,7 @@ Bottom right, above the image number, in corner text style with the link icon. L
 | By a match | "Scrolling together from the slices you matched" | "Together: matched" |
 | No slice there: past the end, or slices missing | "Not together: no slice at this place" (warning colour) | "Not together" |
 | Its image has not come after 0.5 s | "Waiting for its image" | "Waiting" |
+| It has its image, the pane that leads has not | "Waiting for the image of the other pane" | "Waiting" |
 | Switched off by the reader | "Scrolls alone" | "Alone" |
 | Cannot | "Scrolls alone: {reason}" | "Alone" |
 
@@ -89,6 +90,7 @@ The switch in the menu says what is true: "Scroll together, 2 of 3 panes". On wi
 **Looks.** On images both looks use the image colours: #EEF1F1, warnings #FFC46B, button #8FF0D2 in Tide and #8FA3FF in Studio. The bar is surface 1 with the kit's buttons.
 
 ## Small follow-ups
+Built (A1), except that a part of "Not in this report" cannot be pressed yet.
 - **A finding or key image pressed:** the pane that shows it becomes the active one, before the next key is read, so K flags what is looked at. A key image goes to a pane that already shows its series, as findings do; else to the active one. If nothing opened, the active pane stays.
 - **"Not in this report"** also counts key images flagged on the other open studies: "2 on the prior of 1 Jul 2026, 1 key image on the prior of 1 Jul 2026, 1 hidden". Pressing one goes to it. Studies not open are not counted.
 - **The note on another report.** "Newer" goes, as it rests on two clocks. On screen and on paper, with the same date and time in our format:
@@ -293,6 +295,26 @@ The choice takes the place of the fields only when the keyboard has left the Rep
 
 Open, minor: key images that the browser does not keep are not said to be (before this change too); text kept in one window only is asked about at closing only while its study is open; choosing a tab does not move the keyboard to the choice. Where another reader's clock is ahead, a report saved here is replaced on screen by theirs when the study is opened again. Both stay in the archive.
 
+**A, current and prior, and scrolling together.** As designed, with these differences:
+- The join waits 50 ms after a series is put in, and a jump that the engine let go of is asked for again after 0.5 s. Which images a pane shows is read from the images, not from the grid.
+- Side or view must be the same for a mammogram or X-ray beside its prior; AP and PA count as one view.
+- If the reader goes on to another layout while a prior is being opened, that layout stays and the prior is in the series list.
+- "Waiting for its image" stands only where a pane is behind the other. If both are late, both show their earlier slices, which do lie together, and the words say that.
+- Pressing a part of "Not in this report" is not built.
+- "Matched: ..." and "Forget the match" stand in the menu only while a match is in force between the series shown. The numbers are those of that match; for another series of a matched scan it says "Matched: by hand".
+- The prior that is hung is the newest one of a shared modality, open or not, by the same ranking as the series list.
+- "Current beside prior" does not pair an X-ray with one whose file names another part of the body. The automatic arrangement of X-rays does not look at it yet, as before.
+- Mammograms go to the CC or the MLO step, after the view in the active pane, if all four panes can be filled; else the view stands beside its partner.
+- The images of a prior are checked once more when they arrive: a study that proves to be another patient's is not hung.
+
+- A pane that is kept for a prior carries that study with it, into another layout too. How far a study has come is known in one place (`errors/studyLoad.ts`), whoever asked for it: the address, a press, the series list or "Retry" in the line above the panes. Whenever a study has come, one rule (`layout/keptPanes.ts`) fills its panes. While it comes, a pane says "Opening the prior…"; else "The prior could not be loaded. Try again." or "Part of the prior could not be loaded. Try again."; and "No matching series in prior" only if that study is open, whole, and has none. The same words stand in a pane that an arrangement left empty. If its images prove to be another patient's, the next prior is hung. A press asks for the rest of a prior that came in part, and waits for one that is already on its way.
+- Of two slices that lie as near, one way the further counts and the other way the nearer, so that a pair half a step apart stays. Only at the first or last slice it can move by one, once.
+
+For a radiologist: in one frame, at an angle near 10° and with series of very different length, the slices called together can lie up to 8 mm apart in the middle of the image (1,800 mm beside 150 mm at 9.9°; 3.4 mm at 6°). A late image could move the leading pane back one slice; reasoned, never provoked, and the words stay true.
+
+Open, minor, for the designer: "Forget the match" on two of three panes keeps the other pairs of that press, matching two of them again does not; if pairs matched one by one disagree, all follow the pane that leads. two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. At 1280 px the dock covers 22 px of the Findings button; this was so before.
+- "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
+
 ## Gate records
 **Gate 4, 2 Jan 2027. Commit 24f1c9b (C1). Decision: RETURN.** When the choice appeared while the reader typed, the rest of the words was lost and the letters ran as shortcuts (safety). Also: a window that missed the news could send old text; letters being put together were not stored; a failed take-over hid old drafts; a local key image from the other window was reported as not loadable.
 
@@ -306,8 +328,32 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 
 **Gate 5, 2 Jan 2027. Commit f79eeb3 (C1). Decision: APPROVE** (third round), if the GitHub checks are green.
 
-Left open by both, for the next part:
-- Should-fix: a damaged stored draft (`{}`, a missing `versions` or `seen`) stops its study from opening. Check a draft when it is read.
-- Low: in `merge` and `write`, a text put aside can be dropped when a window that missed the news retypes the very same words without a pause. Seen in a simulation only. Carry over what storage has aside, and add repeated words to the random unit test.
-- Low: no browser test presses "Show it" in a window that missed the news.
-- Minor: Tab from the choice to "Review and finish" takes the choice away. Holding Enter on a choice adds blank lines to Findings. A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.
+Left open, and closed in the next part (step A1): a damaged or early-build draft kept its study from opening or from typing (tester); a text put aside could be dropped when a window that missed the news retyped the very same words (approver, in a simulation; now 0 losses in 200,000 runs); "Show it" has its own test with two windows; Tab and a held Enter at the choice.
+
+Still open, minor:
+- A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.
+
+**Gate 4, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** Two scans up to 10° apart left the slices just matched, by up to 11 mm, while the words said "from the slices you matched" (safety). "Forget the match" could leave a match in force for series out of sight (safety). Minor: a series hung while the prior was being opened was replaced; "Waiting for its image" on the wrong pane after a failed image; words not read aloud.
+
+**Gate 5, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** The same fault of tilted matches (high); an older open prior was preferred to a newer one in the archive; the replaced series; readable text in a damaged draft could be dropped (low); body part of X-rays (low). All fixed in the next commit, with tests.
+
+**Gate 4, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). Correcting one pair's match moved a third study's match (safety); at an angle, another field of view left the matched slice (safety); a prior whose images name another patient than the archive's list was hung, tagged "Different patient" (safety, older); a mammogram or MR prior from the archive that cannot fill its step showed nothing (blocker). Minor: the pair crept at each change of the leading pane, wrong numbers in the menu, a draft without an impression, no prior found in a narrow window.
+
+**Gate 5, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). The menu could name another prior's slices; the body part was not looked at where an X-ray used its own step. All fixed in the next commit, with tests: matches are now kept pair by pair.
+
+**Gate 5, 2 Jan 2027. Commit 7480b75 (A). Decision: APPROVE** (third round), if gate 4 passes and the GitHub checks are green. Low: a test that a late image can upset; a series of another plane hung from the planes view; a late image could move the leading pane back one slice (reasoned, not provoked, open).
+
+**Gate 4, 2 Jan 2027. Commit 7480b75 (A). Decision: RETURN** (third). With an older prior open, the pane said "No matching series in prior" while the newest one was being opened, failed, or proved to be another patient's. Minor: a pair half a step apart crept. Fixed in the next commit, with tests. After three returns the owner is asked before a fourth round.
+
+**Gate 5, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: APPROVE** (fourth round), if gate 4 passes, the GitHub checks are green and the record is corrected. Low: from the planes view a series of another plane was still hung; the end slice of a pair half a step apart.
+
+**Gate 4, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: RETURN** (fourth). After a failed load, opening the prior from the series list left the pane with "No matching series in prior"; the same after choosing another layout while the prior was being opened (safety). Minor and older: preset names cut at 360 px, the measurement menu is not in the Tide style. The first is fixed in the next commit at its root, with tests.
+
+**GitHub checks, 2 Jan 2027. Commit c4ffb53: FAILED**, four tests. Both gates had missed the first, because that test removes objects from the archive and is not run on the shared test server:
+- A key image removed here came back from the archive when the study was opened again. Since the damaged drafts of step A1, the record of what the archive holds was written but never read. Fixed, with a test that does not touch the archive.
+- On a slow computer, Find could drop the first letters typed, and Enter then ran another tool (1 of 14 tries in a slowed browser, 0 of 14 after the fix).
+- Two new tests were wrong: one named a date that moves with the day, one read the image number before it had settled.
+
+**Gate 4, 2 Jan 2027. Commit 378373d (A and B1). Decision: RETURN** (fifth, allowed by the owner). With the prior in the address: one that came in part read as "No matching series in prior" (safety); after "Retry" in the line above the panes the prior was open while its pane said that it could not be loaded (blocker).
+
+**Gate 5, 2 Jan 2027. Commit 378373d (A and B1). Decision: RETURN** (fifth). The same two faults, one cause: only studies asked for by a press or the series list were known to have failed. Low: an old failure could outlive its study; a press before the panes were there ended in "A step did not finish"; the record here claimed more than was so. All fixed in the next commit, with tests. Found while fixing: after a second failure a study in part was said to be missing as a whole.

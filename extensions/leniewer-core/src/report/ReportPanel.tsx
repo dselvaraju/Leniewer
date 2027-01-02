@@ -6,7 +6,7 @@ import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { useFindingsChanged } from '../findings/findings';
 import { FindingWords } from '../findings/FindingRow';
-import { clock, day } from '../ui/dates';
+import { day, dayAndTime } from '../ui/dates';
 import { reportContents } from './collect';
 import { DraftNews, DraftText, TwoTexts, TwoTextsSoon } from './DraftText';
 import { reportStore } from './reportStore';
@@ -48,11 +48,14 @@ export function ReportPanel() {
     if (studyUid) catchUp(studyUid);
   }, [studyUid]);
   // What had the keyboard may go at a press, here or in another window. It goes on in the text, and no key falls through to the images.
+  /** Until the key that was pressed comes up: held down, it must not type into the text. */
+  const keyIsDown = useRef(false);
   const hadKeys = !!panel.current?.contains(document.activeElement);
   useLayoutEffect(() => {
     if (!hadKeys || panel.current?.contains(document.activeElement)) return;
     const next = panel.current?.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3, [data-cy=leniewer-report-findings]');
     next?.focus();
+    keyIsDown.current = true;
     if (next instanceof HTMLTextAreaElement) next.setSelectionRange(next.value.length, next.value.length);
   });
 
@@ -72,15 +75,19 @@ export function ReportPanel() {
       className="lw-keys"
       data-cy="leniewer-report-panel"
       style={{ overflowY: 'auto' }}
-      // The choice itself is not a place that it would have to wait for.
-      onFocus={e => !(e.target as HTMLElement).closest('[data-cy=lw-two-texts]') && setHere(true)}
+      // While the choice is shown it stays, wherever the keyboard goes.
+      onFocus={() => !twoTexts && setHere(true)}
+      onKeyDownCapture={e => {
+        if (!e.repeat) keyIsDown.current = false;
+        else if (keyIsDown.current) e.preventDefault();
+      }}
       onBlur={e => document.activeElement !== e.target && !panel.current?.contains(e.relatedTarget) && e.target.isConnected && setHere(false)}
     >
       <DraftNews studyUid={studyUid} />
       {isTwo && here && <TwoTextsSoon onChoose={() => setHere(false)} />}
       {another && !isTwo && (
         <p className="lw-match-note" data-cy="lw-report-other">
-          {otherReportText(another, (date, time) => [day(date), clock(time)].filter(Boolean).join(' '))}{' '}
+          {otherReportText(another, dayAndTime, status)}{' '}
           <Button onClick={() => showOtherReport(studyUid)} data-cy="lw-report-show-other">Show it</Button>
         </p>
       )}
@@ -106,7 +113,7 @@ export function ReportPanel() {
                 <button
                   type="button"
                   className="lw-finding-main"
-                  onClick={() => commandsManager.run('jumpToMeasurement', { uid: m.uid })}
+                  onClick={() => commandsManager.run('leniewerShowFinding', { uid: m.uid })}
                 >
                   <FindingWords label={m.label || m.tool} values={m.values} where={[m.label && m.tool, m.where].filter(Boolean).join(' · ')} />
                 </button>

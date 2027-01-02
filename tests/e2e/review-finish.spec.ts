@@ -227,6 +227,13 @@ test('T3 safety: with the prior in the active pane the review and the report are
   await expect(who(page)).not.toContainText('The prior one');
   await expect(rows(page)).toHaveCount(1);
   await expect(review(page).locator('[data-cy=lw-review-left-out]')).toHaveText(/^Not in this report: 1 on the prior of \d+ \w+ \d{4}\.$/);
+  // A key image flagged on the prior is named as well.
+  await page.keyboard.press('Escape');
+  await expect(review(page)).toHaveCount(0);
+  await page.locator('.lw-panes').focus();
+  await page.evaluate(() => (window as any).commandsManager.run('leniewerToggleKeyImage'));
+  await openReview(page);
+  await expect(review(page).locator('[data-cy=lw-review-left-out]')).toHaveText(/^Not in this report: 1 on the prior of (.+), 1 key image on the prior of \1\.$/);
   await finishReport(page, 'final');
   await expect(status(page)).toHaveText(FINAL);
   expect(sent[0].match(/Length: /g)).toHaveLength(1);

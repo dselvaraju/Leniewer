@@ -135,6 +135,9 @@ export function CommandPalette({ servicesManager, commandsManager, hotkeysManage
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         e.stopPropagation();
+        // Emptied here and not once it is drawn: on a slow computer that took the first letters typed, and Enter ran another tool.
+        setQ('');
+        setSel(0);
         setOpen(o => !o);
       }
     };
@@ -142,13 +145,6 @@ export function CommandPalette({ servicesManager, commandsManager, hotkeysManage
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  useEffect(() => {
-    if (open) {
-      setQ('');
-      setSel(0);
-    }
-  }, [open]);
-  useEffect(() => setSel(0), [q]);
   useEffect(() => {
     listRef.current?.querySelector(`[data-index="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
@@ -183,7 +179,7 @@ export function CommandPalette({ servicesManager, commandsManager, hotkeysManage
         <input
           autoFocus
           value={q}
-          onChange={e => setQ(e.target.value)}
+          onChange={e => (setQ(e.target.value), setSel(0))}
           onKeyDown={onKeyDown}
           placeholder="Find a tool, preset, layout or setting"
           aria-label="Search commands"

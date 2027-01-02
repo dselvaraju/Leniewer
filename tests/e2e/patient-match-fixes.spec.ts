@@ -171,7 +171,7 @@ async function openWithLateStranger(page: Page, ...more: string[]) {
     await r.fulfill({ response, json: rows.map(row => ({ ...row, ...(late ? BOB : ANN), ...ON('20260301') })) });
   });
   await read(page, reading, petct!, ...more);
-  await expect(tags(page)).toHaveText(['Current', 'Prior'], { timeout: 30_000 });
+  await expect(tags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 30_000 });
   expect(await hung(page)).toEqual([reading, petct]);
   return async () => {
     down = false;
@@ -194,7 +194,7 @@ test('it does not come back from one-up; the next prior takes the slot', async (
   await retry();
   await oneUp(page);
   await expect.poll(() => hung(page)).toEqual([reading, older]);
-  await expect(tags(page)).toHaveText(['Current', 'Prior'], { timeout: 15_000 });
+  await expect(tags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 15_000 });
 });
 
 test('nor in a grid the reader chose; without another prior the pane says why', async ({ page }) => {
@@ -255,7 +255,7 @@ test('after eviction the slot hangs the next prior', async ({ page }) => {
   const retry = await openWithLateStranger(page, older);
   await retry();
   await expect.poll(() => hung(page)).toEqual([reading, older]);
-  await expect(tags(page)).toHaveText(['Current', 'Prior'], { timeout: 15_000 });
+  await expect(tags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 15_000 });
   await expect(slot(page)).toHaveCount(0);
 });
 
@@ -317,7 +317,7 @@ test('a current study that comes on Retry is announced when another is in the on
 
 test('the key image list says which study an image is of', async ({ page }) => {
   await read(page, reading, older);
-  await expect(tags(page)).toHaveText(['Current', 'Prior'], { timeout: 30_000 });
+  await expect(tags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 30_000 });
   for (const i of [0, 1]) {
     await page.locator('[data-cy=viewport-pane]').nth(i).click({ position: { x: 200, y: 200 } });
     await expect(page.locator('[data-cy=viewport-pane]').nth(i)).toHaveAttribute('data-is-active', 'true');

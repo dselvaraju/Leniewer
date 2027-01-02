@@ -2,13 +2,13 @@ import React from 'react';
 import { useSystem } from '@ohif/core';
 import { focusPanes } from '../layout/focus';
 import { installOpenGestures } from './openGestures';
-import { RingCompare, ToolRing } from './ToolRing';
+import { ToolRing } from './ToolRing';
 import { ViewportMenu } from './ViewportMenu';
 import { viewportMenuStore } from './viewportMenuStore';
 
 const { close } = viewportMenuStore;
 
-/** What opens on an image: the tool ring, and from it the list of all tools or the Compare menu. */
+/** What opens on an image: the tool ring, and from it the list of all tools. */
 export function ImageMenus() {
   const { servicesManager, commandsManager } = useSystem() as any;
   const menu = React.useSyncExternalStore(viewportMenuStore.subscribe, viewportMenuStore.get);
@@ -65,7 +65,7 @@ export function ImageMenus() {
       onAuxClick={outside}
       onWheel={e => (menu.show === 'ring' || e.target === e.currentTarget) && close()}
     >
-      {menu.show === 'ring' ? <ToolRing menu={menu} /> : menu.show === 'list' ? <ViewportMenu menu={menu} /> : <RingCompare menu={menu} />}
+      {menu.show === 'ring' ? <ToolRing menu={menu} /> : <ViewportMenu menu={menu} />}
     </div>
   );
 }

@@ -2,12 +2,11 @@ import React from 'react';
 import { useSystem } from '@ohif/core';
 import { isNonImageViewport } from '../nonImage/active';
 import { showsPlane } from '../keyImages/commands';
-import { compareSections, toolEntry } from '../layout/compareMenu';
-import { DockMenu } from '../layout/DockMenu';
+import { currentPrior } from '../layout/currentPrior';
 import { focusPanes } from '../layout/focus';
 import { canRedo, canUndo } from '../rendering/firstTouch';
 import { prefs } from '../settings/prefs';
-import { useTools } from '../toolbar/useTools';
+import { Tool, useTools } from '../toolbar/useTools';
 import { Icon } from '../ui';
 import { imageArea } from './openGestures';
 import { COMPARE, ringChoices, whyDimmed } from './ringChoices';
@@ -22,7 +21,7 @@ const REASON = { width: 280, height: 72 };
 
 /** Six tools around the pointer, each always the same way and 80 px off; the middle opens the list of all. */
 export function ToolRing({ menu }: { menu: ViewportMenu }) {
-  const { servicesManager } = useSystem() as any;
+  const { servicesManager, commandsManager } = useSystem() as any;
   const tools = useTools();
   const ref = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState<number | null>(menu.by === 'key' ? 0 : null);
@@ -44,16 +43,18 @@ export function ToolRing({ menu }: { menu: ViewportMenu }) {
       canRedo: canRedo(),
     };
   });
-  const show = (what: 'list' | 'compare') => viewportMenuStore.change({ show: what, by: byKey ? 'key' : menu.by });
+  const show = (what: 'list') => viewportMenuStore.change({ show: what, by: byKey ? 'key' : menu.by });
+  const beside = currentPrior(servicesManager.services);
   const places = ringChoices(prefs.get().ring).map(id => {
-    const tool = tools.get(id);
+    const tool: Pick<Tool, 'label' | 'icon' | 'on' | 'off' | 'press'> | undefined =
+      id === COMPARE ? { label: 'Prior', icon: 'prior', on: beside.on, off: beside.off, press: () => commandsManager.run('leniewerCurrentPrior') } : tools.get(id);
     return {
       id,
-      label: id === COMPARE ? 'Compare' : (tool?.label ?? id),
-      icon: id === COMPARE ? 'g-compare' : (tool?.icon ?? id),
+      label: tool?.label ?? id,
+      icon: tool?.icon ?? id,
       on: !!tool?.on,
       off: whyDimmed(id, pane, tool ? tool.off : 'Not available here'),
-      run: id === COMPARE ? () => show('compare') : () => (viewportMenuStore.close(), focusPanes(), tool!.press()),
+      run: () => (viewportMenuStore.close(), focusPanes(), tool!.press()),
     };
   });
 
@@ -166,26 +167,5 @@ export function ToolRing({ menu }: { menu: ViewportMenu }) {
         </div>
       )}
     </div>
-  );
-}
-
-/** The dock's Compare menu, where the ring was. */
-export function RingCompare({ menu }: { menu: ViewportMenu }) {
-  const system = useSystem() as any;
-  const tools = useTools();
-  const [area] = React.useState(imageArea);
-  const close = () => {
-    viewportMenuStore.close();
-    focusPanes();
-  };
-  return (
-    <DockMenu
-      id="compare"
-      label="Compare"
-      around={{ area, x: menu.x, y: menu.y }}
-      sections={compareSections(system, toolEntry(tools.get('ImageSliceSync'), system.hotkeysManager), close)}
-      byKey={menu.by === 'key'}
-      onClose={close}
-    />
   );
 }

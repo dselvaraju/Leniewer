@@ -615,7 +615,7 @@ export function rankPriors<T extends Study>(current: Study, studies: T[], relati
     .sort((a, b) => Number(shares(b)) - Number(shares(a)) || (when(a) < when(b) ? 1 : when(a) > when(b) ? -1 : 0));
 }
 
-const modalitiesOf = (study: any) =>
+export const modalitiesOf = (study: any) =>
   [...(study?.series ?? []).map((s: any) => s?.Modality ?? s?.instances?.[0]?.Modality), study?.Modality].filter(Boolean).join('\\');
 
 /**

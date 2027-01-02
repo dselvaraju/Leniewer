@@ -3,6 +3,8 @@ import { Finding, readFindings } from '../findings/findings';
 import { imageName, isLocal } from '../keyImages/frames';
 import { isImageOf } from '../rendering/drawImage';
 import { keyImageStore } from '../keyImages/keyImageStore';
+import { matchOf, openStudy, openStudyUids } from '../overlays/useStudyRelation';
+import { firstInstances } from '../worklist/patientMatch';
 import { LeftOutReason } from './status';
 
 /** A key image as it appears in the report. */
@@ -39,6 +41,12 @@ export function reportContents(services: any, studyUid: string): ReportContents 
   for (const item of collectKeyImages(studyUid)) {
     if (item.sopClassUid) contents.keyImages.push(item);
     else contents.leftOut.push({ what: 'keyImage', item, reason: 'noDetails', relation: 'current', studyDate: '' });
+  }
+  const { displaySetService } = services;
+  for (const uid of openStudyUids(displaySetService).filter(u => u !== studyUid)) {
+    const { relation } = matchOf(displaySetService, uid);
+    const studyDate = firstInstances(openStudy(displaySetService, uid)).map(i => i.StudyDate).find(Boolean) ?? '';
+    for (const item of collectKeyImages(uid)) contents.leftOut.push({ what: 'keyImage', item, reason: 'otherStudy', relation, studyDate });
   }
   return contents;
 }

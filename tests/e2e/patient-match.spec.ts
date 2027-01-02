@@ -92,7 +92,7 @@ for (const { row, relation, tag, head, gap, note, hangs, listed = true } of ROWS
     await expect.poll(() => hung(page)).toEqual(hangs ? [current, other] : [current]);
     if (!hangs) await section(page, relation).locator('[data-cy=lw-series-thumb]').first().click();
     await expect.poll(async () => (await hung(page)).includes(other)).toBe(true);
-    await expect(paneTags(page).filter({ hasText: tag }).first()).toHaveText(tag, { timeout: 15_000 });
+    await expect(paneTags(page).filter({ hasText: tag }).first()).toHaveText(new RegExp(`^${tag}( · .+)?$`), { timeout: 15_000 });
     if (relation !== 'prior') await expect(paneTags(page).filter({ hasText: 'Prior' })).toHaveCount(0);
   });
 
@@ -155,7 +155,7 @@ test('the study being read keeps its pane when it comes last', async ({ page }) 
   await Promise.all(held.map(r => r.continue()));
   await drawn(page);
   await expect.poll(() => hung(page)).toEqual([ct, prior]);
-  await expect(paneTags(page)).toHaveText(['Current', 'Prior'], { timeout: 15_000 });
+  await expect(paneTags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 15_000 });
 });
 
 test('when the study being read fails, nothing takes its place, and Retry hangs it', async ({ page }) => {
@@ -291,7 +291,7 @@ test('MPR of the pane with the prior shows the prior, with its tag', async ({ pa
   await pick(page, 'leniewer.mpr');
   await expect(page.locator('[data-viewportid="mpr-axial"]')).toBeVisible({ timeout: 20_000 });
   expect(await hung(page)).toEqual([prior, prior, prior]);
-  await expect(paneTags(page).first()).toHaveText('Prior');
+  await expect(paneTags(page).first()).toHaveText(/^Prior · .+ earlier$/);
   // And back to the comparison.
   await pick(page, 'leniewer.mpr');
   await expect.poll(() => hung(page), { timeout: 20_000 }).toEqual([ct, prior]);
@@ -324,7 +324,7 @@ test('a finding says which study it is on', async ({ page }) => {
   await read(page, current, newer);
   await drawn(page);
   await section(page, 'newer').locator('[data-cy=lw-series-thumb]').first().click();
-  await expect(paneTags(page).first()).toHaveText('Newer', { timeout: 15_000 });
+  await expect(paneTags(page).first()).toHaveText(/^Newer · .+ later$/, { timeout: 15_000 });
   await openCard(page, 'findings');
   await pick(page, 'Length');
   const box = (await page.locator('[data-viewportid]').first().boundingBox())!;

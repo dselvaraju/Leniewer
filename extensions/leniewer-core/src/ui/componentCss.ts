@@ -81,7 +81,7 @@ ${B} .lw-menu-item[data-disabled] { opacity: .4; cursor: not-allowed; }
 ${B} .lw-menu-item .lw-menu-hint { margin-left: auto; padding-left: 16px; font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-mid); }
 ${B} .lw-menu-item[aria-checked='true'] .lw-icon { color: var(--lw-accent); }
 /* The list of a right-click: two columns */
-${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - 8px); overflow-y: auto; }
+${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - var(--lw-line-h, 0px) - 16px); overflow-y: auto; }
 ${B} .lw-vmenu-part + .lw-vmenu-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--lw-line); }
 ${B} .lw-vmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
 ${B} :is(.lw-vmenu, .lw-vmenu-item):focus { outline: none; }
@@ -159,6 +159,9 @@ ${B} .lw-dock-menu .lw-menu-item[aria-disabled='true'] { opacity: .45; cursor: n
 ${B} .lw-menu-tick + .lw-menu-hint { margin-left: 0; }
 ${B} .lw-menu-tick { margin-left: auto; }
 ${B} .lw-cine { display: flex; align-items: center; justify-content: center; gap: 16px; flex: none; height: 40px; padding: 0 12px; background: #000; color: var(--lw-i-mid); font: 500 13px/18px var(--lw-font-ui); }
+${B} .lw-match-bar { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; min-height: 40px; padding: 2px 12px; background: var(--lw-surface-1); color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); }
+${B} .lw-match-bar small { color: var(--lw-text-mid); font-size: 12px; }
+${B} .lw-match-bar .lw-btn { min-height: 32px; }
 ${B} .lw-cine-rate { display: flex; align-items: center; gap: 10px; }
 ${B} .lw-cine-rate input { width: min(200px, 24vw); accent-color: var(--lw-i-accent); }
 ${B} .lw-cine .lw-btn { color: var(--lw-i-text); }
