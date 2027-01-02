@@ -4,7 +4,9 @@ import { Icon } from '../ui';
 import { keyOf, SHORT_LABELS } from '../toolbar/labels';
 import { DOCK_SECTION } from '../toolbar/toolbarButtons';
 import { windowPresets } from '../toolbar/presets';
-import { viewportMenuStore, ViewportMenuState } from './viewportMenuStore';
+import { focusPanes } from '../layout/focus';
+import { useMenuKeys } from './useMenuKeys';
+import { ViewportMenu as Menu, viewportMenuStore } from './viewportMenuStore';
 
 /** What the right-click menu offers, in reading order. Ids are toolbar button ids. */
 const SECTIONS: { label: string; items: string[] }[] = [
@@ -24,25 +26,20 @@ type Entry =
 const MENU_W = 484;
 
 /**
- * Right-click tool menu on the image, like commercial viewers: the common
- * tools, W/L presets and view modes at the pointer, keyboard navigable. Two
- * columns, so that all of it fits a window 768 px high.
+ * All tools, one press further than the ring: the common tools, W/L presets
+ * and view modes. Two columns, so that all of it fits a window 768 px high.
  */
-export function ViewportMenu() {
+export function ViewportMenu({ menu }: { menu: Menu }) {
   const { servicesManager, commandsManager, hotkeysManager } = useSystem() as any;
   const { toolbarService } = servicesManager.services;
   const { onInteraction } = useToolbar({ buttonSection: DOCK_SECTION });
-  const [state, setState] = React.useState<ViewportMenuState>(viewportMenuStore.get());
-  const [focus, setFocus] = React.useState(0);
+  // Opened with the pointer, nothing is chosen yet, so a stray Enter runs nothing.
+  const [focus, setFocus] = React.useState<number | null>(menu.by === 'key' ? 0 : null);
   const ref = React.useRef<HTMLDivElement>(null);
-  // The menu makes the pane under it the active one before it opens.
-  const { modality, list } = React.useMemo(() => windowPresets({ servicesManager, commandsManager, hotkeysManager }), [state, servicesManager, commandsManager, hotkeysManager]);
+  const { modality, list } = React.useMemo(() => windowPresets({ servicesManager, commandsManager, hotkeysManager }), [servicesManager, commandsManager, hotkeysManager]);
   const presets = list.slice(0, 6);
 
-  React.useEffect(() => viewportMenuStore.subscribe(s => (setState(s), setFocus(0))), []);
-
   const entries: { label: string; items: Entry[] }[] = React.useMemo(() => {
-    if (!state) return [];
     const toolSections = SECTIONS.map(sec => ({
       label: sec.label,
       items: sec.items
@@ -73,78 +70,43 @@ export function ViewportMenu() {
     // Presets sit right after the basic tools: W/L is the most-used action.
     const [tools, measure, image, views] = toolSections;
     return [tools, ...presetSection, views, measure, image].filter(Boolean);
-  }, [state, presets.length, modality, toolbarService, hotkeysManager]);
+  }, [presets.length, modality, toolbarService, hotkeysManager]);
 
   const flat = entries.flatMap(s => s.items);
   const left = entries.filter(s => !['Measure', 'Image'].includes(s.label));
   const inLeft = left.flatMap(s => s.items).length;
 
-  const run = React.useCallback(
-    (e: Entry) => {
-      viewportMenuStore.close();
-      if (e.kind === 'preset') {
-        e.apply();
-        return;
-      }
-      if (e.disabled) return;
-      onInteraction({ itemId: e.id, viewportId: state?.viewportId });
-    },
-    [onInteraction, state]
-  );
+  const run = (e: Entry) => {
+    if (e.kind === 'tool' && e.disabled) return;
+    viewportMenuStore.close();
+    focusPanes();
+    if (e.kind === 'preset') e.apply();
+    else onInteraction({ itemId: e.id, viewportId: menu.viewportId });
+  };
 
-  // Close on outside click, Escape, scroll or resize; arrows and Enter navigate.
-  React.useEffect(() => {
-    if (!state) return;
-    const onDown = (ev: MouseEvent) => {
-      if (ref.current && !ref.current.contains(ev.target as Node)) viewportMenuStore.close();
-    };
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        viewportMenuStore.close();
-      } else if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const d = ev.key === 'ArrowDown' ? 1 : -1;
-        setFocus(f => (f + d + flat.length) % flat.length);
-      } else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        setFocus(f => (f < inLeft ? Math.min(f + inLeft, flat.length - 1) : Math.min(f - inLeft, inLeft - 1)));
-      } else if (ev.key === 'Enter') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        const e = flat[focus];
-        if (e) run(e);
-      }
-    };
-    const close = () => viewportMenuStore.close();
-    window.addEventListener('mousedown', onDown, true);
-    window.addEventListener('keydown', onKey, true);
-    window.addEventListener('resize', close);
-    const onWheel = (ev: WheelEvent) => !ref.current?.contains(ev.target as Node) && close();
-    window.addEventListener('wheel', onWheel, { passive: true });
-    return () => {
-      window.removeEventListener('mousedown', onDown, true);
-      window.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('resize', close);
-      window.removeEventListener('wheel', onWheel);
-    };
-  }, [state, flat, inLeft, focus, run]);
+  useMenuKeys(key => {
+    const last = flat.length - 1;
+    if (key === 'Home') setFocus(0);
+    else if (key === 'End') setFocus(last);
+    else if (key === 'ArrowDown') setFocus(f => (f === null || f === last ? 0 : f + 1));
+    else if (key === 'ArrowUp') setFocus(f => f ? f - 1 : last);
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') setFocus(f => (f === null ? 0 : f < inLeft ? Math.min(f + inLeft, last) : Math.min(f - inLeft, inLeft - 1)));
+  });
+  React.useLayoutEffect(() => {
+    (focus === null ? ref.current : ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]')[focus])?.focus();
+  }, [focus]);
 
   // Keep the menu on screen.
   const [pos, setPos] = React.useState({ left: 0, top: 0 });
   React.useLayoutEffect(() => {
-    if (!state || !ref.current) return;
+    if (!ref.current) return;
     const h = ref.current.offsetHeight;
     // Open downward when it fits, else upward from the pointer, else clamp.
-    const below = state.y + h <= window.innerHeight - 4;
-    const above = state.y - h >= 4;
-    const top = below ? state.y : above ? state.y - h : Math.max(4, window.innerHeight - h - 4);
-    setPos({ left: Math.max(4, Math.min(state.x, window.innerWidth - MENU_W - 4)), top });
-  }, [state, entries.length]);
-
-  if (!state) return null;
+    const below = menu.y + h <= window.innerHeight - 4;
+    const above = menu.y - h >= 4;
+    const top = below ? menu.y : above ? menu.y - h : Math.max(4, window.innerHeight - h - 4);
+    setPos({ left: Math.max(4, Math.min(menu.x, window.innerWidth - MENU_W - 4)), top });
+  }, [menu, entries.length]);
 
   let i = -1;
   const section = (sec: { label: string; items: Entry[] }) => (
@@ -160,7 +122,9 @@ export function ViewportMenu() {
             type="button"
             role="menuitem"
             data-cy={`menu-${e.id}`}
+            tabIndex={-1}
             aria-disabled={disabled}
+            aria-description={e.kind === 'tool' ? e.reason : undefined}
             data-focused={idx === focus}
             data-active={e.kind === 'tool' && e.active}
             title={e.kind === 'tool' ? e.reason : undefined}
@@ -180,9 +144,9 @@ export function ViewportMenu() {
     <div
       ref={ref}
       role="menu"
-      aria-label="Viewport tools"
+      aria-label="All tools"
       data-cy="leniewer-viewport-menu"
-      onContextMenu={e => e.preventDefault()}
+      tabIndex={-1}
       className="lw-menu lw-vmenu"
       style={{ left: pos.left, top: pos.top, width: `min(${MENU_W}px, calc(100vw - 8px))` }}
     >

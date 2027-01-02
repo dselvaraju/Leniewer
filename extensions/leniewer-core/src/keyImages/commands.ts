@@ -4,6 +4,12 @@ import { KeyImage, keyImageStore } from './keyImageStore';
 import { saveKeyImagesToArchive } from './keyImageSync';
 import { showImage, Shown } from './showImage';
 
+/** Reformatted (MPR/3D) planes are not stored images. */
+export const showsPlane = (viewport: any, ds: any): boolean => {
+  const imageId = viewport?.getCurrentImageId?.();
+  return typeof viewport?.setBlendMode === 'function' && !(imageId && ds?.images?.some?.((i: any) => i.imageId === imageId));
+};
+
 export function getKeyImageActions({ servicesManager, commandsManager, extensionManager }) {
   const notify = (message: string, type = 'info') =>
     servicesManager.services.uiNotificationService?.show({ title: 'Key images', message, type, duration: 2500, allowDuplicates: true });
@@ -23,9 +29,7 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
       const imageIndex: number = viewport?.getCurrentImageIdIndex?.() ?? 0;
       const displaySetInstanceUID = viewportGridService.getDisplaySetsUIDsForViewport(viewportId)?.[0];
       const ds = displaySetInstanceUID && displaySetService.getDisplaySetByUID(displaySetInstanceUID);
-      // Reformatted (MPR/3D) planes are not stored images.
-      const isVolume = typeof viewport?.setBlendMode === 'function';
-      if (isVolume && !(imageId && ds?.images?.some?.(i => i.imageId === imageId))) {
+      if (showsPlane(viewport, ds)) {
         notify('Key images are flagged on original images. Switch back to the stack view.', 'warning');
         return;
       }

@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openCard, pick, toolState } from './dock';
+import { closeReview, finishReport, openCard, openReview, pick, review, toolState } from './dock';
 
 /**
  * Rule 14 of patient-match-and-order: what may leave the viewer from a study
@@ -68,11 +68,12 @@ test('a report on a study of two people is refused, and the draft stays', async 
   await expect(twoPeople(page)).toBeVisible();
   await writeReport(page);
   await expect(page.locator('[data-cy=lw-report-refused]')).toContainText('cannot be saved to the archive');
+  await openReview(page);
+  await expect(review(page).locator('[data-note=people]')).toContainText('More than one patient in this study: this report cannot be saved to the archive.');
   for (const button of ['save', 'final']) {
-    await page.locator(`[data-cy=leniewer-report-${button}]`).click();
-    await expect(toast(page, 'more than one patient in this study. Nothing was sent')).toBeVisible();
-    await page.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(page.locator('[role=alert]')).toHaveCount(0);
+    const locator = review(page).locator(`[data-cy=leniewer-report-${button}]`);
+    await expect(locator).toBeDisabled();
+    await locator.click({ force: true });
   }
   await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Draft on this workstation. Not saved to the archive.');
   expect(stored).toHaveLength(0);
@@ -117,24 +118,25 @@ test('one identifier that contradicts: said, asked about with both versions, the
     await expect(question(page).locator('[data-cy=lw-saving-as]')).toHaveText(/One, Ann, 01-Jan-1970, F, ID 12345$/);
     await expect(question(page).locator('[data-cy=lw-saving-others]')).toHaveText(/One, Ann, 01-Jan-1970, F, ID 0012345$/);
   };
-  await page.locator('[data-cy=leniewer-report-final]').click();
+  await finishReport(page, 'final');
   await asked();
   await page.locator('[data-cy=lw-saving-cancel]').click();
   await expect(question(page)).toHaveCount(0);
   await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Draft on this workstation. Not saved to the archive.');
-  await page.locator('[data-cy=leniewer-report-final]').click();
+  await finishReport(page, 'final');
   await asked();
   await page.keyboard.press('Escape');
   await expect(question(page)).toHaveCount(0);
   expect(stored).toHaveLength(0);
 
-  await page.locator('[data-cy=leniewer-report-final]').click();
+  await finishReport(page, 'final');
   await page.locator('[data-cy=lw-saving-go]').click();
   await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Saved to the archive as final (not signed).');
   expect(stored).toHaveLength(1);
   expect(stored[0]).toContain('12345');
   expect(stored[0]).not.toContain('0012345');
 
+  await closeReview(page);
   await openCard(page, 'keyImages');
   await page.locator('[data-cy=leniewer-key-images-save]').click();
   await asked();
@@ -149,7 +151,7 @@ for (const [what, blank] of [['CT', 'ct'], ['PET', 'pt']]) {
     await expect(header(page)).toContainText('One, Ann');
     await expect(differ(page)).toHaveCount(0);
     await writeReport(page);
-    await page.locator('[data-cy=leniewer-report-save]').click();
+    await finishReport(page, 'save');
     await expect.poll(() => stored.length).toBe(1);
     for (const value of ['One^Ann', 'LENIEWER-PM-01', '19700101']) expect(stored[0]).toContain(value);
   });
@@ -161,7 +163,7 @@ test('names that only could not be compared say nothing and do not ask', async (
   await expect(differ(page)).toHaveCount(0);
   await expect(page.locator('[data-cy=lw-series-stranger]')).toHaveCount(0);
   await writeReport(page);
-  await page.locator('[data-cy=leniewer-report-save]').click();
+  await finishReport(page, 'save');
   await expect.poll(() => stored.length).toBe(1);
   await expect(question(page)).toHaveCount(0);
 });
@@ -274,7 +276,6 @@ test('at 1024 px a name of 67 letters wraps and is whole, and so is the study da
 // ---------- The question itself ----------
 
 const NORTH_SOUTH = [{ ...ANN, '00100020': lo('12345') }, { ...ANN, '00100020': lo('0012345') }] as const;
-const final = (page: Page) => page.locator('[data-cy=leniewer-report-final]');
 const status = (page: Page) => page.locator('[data-cy=leniewer-report-status]');
 const DRAFT = 'Draft on this workstation. Not saved to the archive.';
 
@@ -292,7 +293,7 @@ test('leaving the study cancels the question, and nothing is sent', async ({ pag
   await inApp();
   await page.evaluate(() => ((window as any).__SAME_PAGE__ = true));
   await writeReport(page);
-  await final(page).click();
+  await finishReport(page, 'final');
   await expect(question(page)).toBeVisible();
   await page.goBack();
   await expect(header(page)).toHaveCount(0);
@@ -305,7 +306,7 @@ test('leaving the study cancels the question, and nothing is sent', async ({ pag
   await openCard(page, 'report');
   await expect(findings(page)).toHaveValue('A finding');
   await expect(status(page)).toHaveText(DRAFT);
-  await final(page).click();
+  await finishReport(page, 'final');
   await page.locator('[data-cy=lw-saving-go]').click();
   await expect.poll(() => stored.length).toBe(1);
 });
@@ -324,12 +325,12 @@ test('Escape works from the first moment the question is in the page', async ({ 
       document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     }).observe(document.body, { childList: true, subtree: true });
   });
-  await final(page).click();
+  await finishReport(page, 'final');
   await page.waitForFunction(() => (window as any).__PRESSED__);
   await expect(question(page)).toHaveCount(0);
   // And with the real key, on a slow machine, again and again.
   for (let i = 0; i < 3; i++) {
-    await final(page).click();
+    await finishReport(page, 'final');
     await question(page).waitFor();
     await page.keyboard.press('Escape');
     await expect(question(page)).toHaveCount(0);
@@ -341,12 +342,12 @@ test('Escape works from the first moment the question is in the page', async ({ 
 test('two names that read the same are told apart, on screen and in print', async ({ page }) => {
   await open(page, ANN, { ...ANN, '00100010': pn('One, Ann') });
   await writeReport(page);
-  await final(page).click();
+  await finishReport(page, 'final');
   await expect(question(page).locator('[data-cy=lw-saving-as]')).toContainText('One, Ann (sent as "One^Ann"), 01-Jan-1970');
   await expect(question(page).locator('[data-cy=lw-saving-others]')).toContainText('different name: One, Ann (sent as "One, Ann"), 01-Jan-1970');
   await page.keyboard.press('Escape');
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
-  await page.locator('[data-cy=leniewer-report-print]').click();
+  await finishReport(page, 'print');
   const printed = page.frameLocator('#leniewer-report-print').locator('[data-cy=report-details-differ]');
   await expect(printed).toContainText('Printed as: One, Ann (sent as "One^Ann")');
   await expect(printed).toContainText('Other series say: different name: One, Ann (sent as "One, Ann")');
@@ -402,8 +403,8 @@ const unchecked = (page: Page) => question(page).locator('[data-cy=lw-saving-unc
 
 test('a series that failed to load is named before the report is saved', async ({ page }) => {
   const { stored } = await openWithoutPet(page);
-  for (const button of ['save', 'final']) {
-    await page.locator(`[data-cy=leniewer-report-${button}]`).click();
+  for (const button of ['save', 'final'] as const) {
+    await finishReport(page, button);
     await expect(question(page)).toContainText('Not every series was checked');
     await expect(unchecked(page)).toHaveText('1 series could not be loaded, so it was not checked.');
     await expect(question(page).locator('[data-cy=lw-saving-as]')).toContainText('One, Ann, 01-Jan-1970');
@@ -413,7 +414,7 @@ test('a series that failed to load is named before the report is saved', async (
   }
   await expect(status(page)).toHaveText(DRAFT);
   expect(stored).toHaveLength(0);
-  await final(page).click();
+  await finishReport(page, 'final');
   await page.locator('[data-cy=lw-saving-go]').click();
   await expect.poll(() => stored.length).toBe(1);
 });
@@ -421,7 +422,7 @@ test('a series that failed to load is named before the report is saved', async (
 test('a series that comes while the question is open is checked before anything is sent', async ({ page }) => {
   const { stored, retry, answer } = await openWithoutPet(page);
   await retry();
-  await final(page).click();
+  await finishReport(page, 'final');
   await expect(unchecked(page)).toHaveText('1 series is still loading, so it was not checked.');
   answer({ ...ANN, '00100030': da('19800101') });
   await expect(thumb(page, 'PT')).toHaveCount(1, { timeout: 20_000 });
@@ -436,9 +437,10 @@ test('a series that comes while the question is open is checked before anything 
 
 test('a stored report is said to need checking, under its name, when a second person comes', async ({ page }) => {
   const { stored, retry, answer } = await openWithoutPet(page);
-  await final(page).click();
+  await finishReport(page, 'final');
   await page.locator('[data-cy=lw-saving-go]').click();
   await expect.poll(() => stored.length).toBe(1);
+  await closeReview(page);
   await retry();
   answer(BOB);
   const refused = page.locator('[data-cy=lw-report-refused]');

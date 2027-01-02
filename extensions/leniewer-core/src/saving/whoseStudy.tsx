@@ -15,6 +15,9 @@ import { firstInstances, savedAs, savedTags, savingCheck, uncheckedText } from '
 const formatDate = (d: string) => utils.formatDate(d);
 const check = (studyUid: string) => savingCheck(DicomMetadataStore.getStudy(studyUid), formatDate);
 
+/** The versions of the patient's details, the one to be saved first; empty when the series agree. */
+export const patientVersions = (studyUid: string): string[] => check(studyUid).versions;
+
 export const namesTwoPeople = (studyUid: string): boolean => check(studyUid).twoPeople;
 
 const whichStudy = (studyUid: string) => {

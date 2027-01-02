@@ -7,6 +7,7 @@ import pkg from '../../package.json';
 import { LeniewerLogo } from '../branding/LeniewerLogo';
 import { prefs, LeniewerPrefs, DateRangePref } from './prefs';
 import { sharedKeys } from '../toolbar/keys';
+import { CHOICES, choose, PLACE_NAMES, ringChoices } from '../contextMenu/ringChoices';
 import { noteCornerKey } from '../toolbar/labels';
 import { getPerfSnapshot } from '../perf/perfTelemetry';
 
@@ -208,6 +209,7 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
           )}
 
           {tab === 'viewing' && (
+            <>
             <Section title="Image display">
               <Row label="Corner text on images" hint="Patient identity, series, slice thickness, W/L and zoom in the image corners.">
                 <Switch
@@ -226,6 +228,18 @@ export function SettingsWindow({ hide, initialTab = 'general' }: { hide: () => v
                 />
               </Row>
             </Section>
+            <Section title="Tool ring">
+              <p className="lw-set-hint">Right-click an image to open it.</p>
+              <div className="lw-set-ring">
+                {ringChoices(draft.ring).map((id, i, six) => (
+                  <label key={PLACE_NAMES[i]}>
+                    <span className="lw-set-label">{PLACE_NAMES[i]}</span>
+                    <Select value={id} onValueChange={v => setDraft(d => ({ ...d, ring: choose(six, i, v) }))} options={CHOICES} data-cy={`settings-ring-${i}`} />
+                  </label>
+                ))}
+              </div>
+            </Section>
+            </>
           )}
 
           {tab === 'shortcuts' && (

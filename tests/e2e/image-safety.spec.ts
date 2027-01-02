@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { chromium, expect, Page, Route, test } from '@playwright/test';
-import { pick, toolState } from './dock';
+import { finishReport, openCard, pick, toolState } from './dock';
 
 /**
  * Images that fail or never answer, other patients, missing graphics and
@@ -225,7 +225,8 @@ test('B: a printed report says which key image is missing', async ({ page }) => 
   await toImage2(page);
   await expect(loading(page)).toBeVisible();
   await page.keyboard.press('k');
-  await run(page, 'leniewerPrintReport');
+  await openCard(page, 'report');
+  await finishReport(page, 'print');
   await expect(page.frameLocator('#leniewer-report-print').locator('figure')).toContainText('could not be loaded', { timeout: 20_000 });
 });
 

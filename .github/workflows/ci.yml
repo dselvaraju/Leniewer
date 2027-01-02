@@ -101,6 +101,10 @@ jobs:
           for k in mg mg_prior cr cr_prior cr_other mr; do
             echo "LENIEWER_$(echo $k | tr a-z A-Z)_STUDY=$(grep "^$k=" fixtures-hp.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           done
+          # A study whose images each tell which one they are, for the finding rows
+          python3 tests/fixtures/generate_findings.py fixtures-findings | tee fixtures-findings.txt
+          scripts/load-dicom.sh fixtures-findings
+          echo "LENIEWER_FINDINGS_STUDY=$(grep findings= fixtures-findings.txt | cut -d= -f2)" >> "$GITHUB_ENV"
           # ECG, PDF, video and unsupported objects (video clips need ffmpeg)
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           python3 tests/fixtures/generate_nonimage.py fixtures-nonimage | tee fixtures-nonimage.txt

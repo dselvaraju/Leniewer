@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { openCard, pick, setLayout } from './dock';
+import { finishReport, openCard, openReview, pick, review, setLayout } from './dock';
 
 /**
  * Defects found in the tests of patient-match-and-order, all fixed.
@@ -126,7 +126,7 @@ test('minor: a printed report without a referring physician does not say "No nam
   await expect(header(page)).toBeVisible({ timeout: 30_000 });
   await openCard(page, 'report');
   await page.evaluate(() => ((window as any).__LENIEWER_NO_PRINT_DIALOG__ = true));
-  await page.locator('[data-cy=leniewer-report-print]').click();
+  await finishReport(page, 'print');
   const printed = page.frameLocator('#leniewer-report-print').locator('body');
   await expect(printed).toContainText('One, Ann');
   await expect(printed).not.toContainText('No name');
@@ -163,9 +163,10 @@ test('safety: a final report written on Bob’s images is not stored as Ann’s 
   await flag(page, 'PT', 1);
   await openCard(page, 'report');
   await page.locator('textarea').first().fill('Finding on the PET of Bob');
-  await page.getByRole('button', { name: 'Mark final' }).click();
-  // It says so, and only then is what was sent looked at.
-  await expect(page.locator('[role=alert]', { hasText: 'more than one patient in this study. Nothing was sent' })).toBeVisible();
+  // It says so and takes no press, and only then is what was sent looked at.
+  await openReview(page);
+  await expect(review(page).locator('[data-note=people]')).toContainText('More than one patient in this study: this report cannot be saved to the archive.');
+  await review(page).getByRole('button', { name: 'Mark final' }).click({ force: true });
   await page.waitForTimeout(2_000);
   // Refused, asked about, stored as Bob's or stored with a warning: all are fine.
   const silent = stored.filter(s => s.includes('One^Ann') && !s.includes('Two^Bob') && !/more than one patient/i.test(s));
@@ -199,7 +200,7 @@ test('minor: the ID issuer named in the question is in what is saved', async ({ 
   await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
   await openCard(page, 'report');
   await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
-  await page.locator('[data-cy=leniewer-report-final]').click();
+  await finishReport(page, 'final');
   await expect(page.locator('[data-cy=lw-saving-as]')).toContainText('ID issuer North');
   await page.locator('[data-cy=lw-saving-go]').click();
   await expect.poll(() => stored.length).toBe(1);
@@ -215,7 +216,7 @@ test('minor: a report that is in the archive is not called a draft when a second
   await expect(page.locator('[data-cy=lw-series-thumb]')).toHaveCount(2, { timeout: 30_000 });
   await openCard(page, 'report');
   await page.locator('[data-cy=leniewer-report-findings]').fill('A finding');
-  await page.locator('[data-cy=leniewer-report-final]').click();
+  await finishReport(page, 'final');
   await expect(page.locator('[data-cy=leniewer-report-status]')).toContainText('Saved to the archive as final');
   second = BOB;
   await page.reload();

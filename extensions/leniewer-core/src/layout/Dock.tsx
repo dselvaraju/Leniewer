@@ -1,78 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useSystem, useToolbar } from '@ohif/core';
-import { Enums } from '@cornerstonejs/core';
-import { NOT_FOR_THIS_ITEM, toolApplies, useNonImageActive } from '../nonImage/active';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSystem } from '@ohif/core';
+import { NOT_FOR_THIS_ITEM, useNonImageActive } from '../nonImage/active';
 import { SettingsMenu } from '../settings/SettingsMenu';
-import { prefs } from '../settings/prefs';
-import { keyOf, SHORT_LABELS } from '../toolbar/labels';
-import { LAYOUTS, windowPresets } from '../toolbar/presets';
-import { DOCK_GROUPS, DOCK_SECTION, DockGroup } from '../toolbar/toolbarButtons';
+import { keyOf } from '../toolbar/labels';
+import { windowPresets } from '../toolbar/presets';
+import { DOCK_GROUPS, DockGroup } from '../toolbar/toolbarButtons';
+import { useTools } from '../toolbar/useTools';
 import { Icon, LookSwitch, Tip } from '../ui';
-import { DockEntry, DockMenu, DockSectionOfMenu } from './DockMenu';
+import { compareSections, toolEntry } from './compareMenu';
+import { DockMenu, DockSectionOfMenu } from './DockMenu';
 import { focusPanes, keepFromImage } from './focus';
-import { GridPick } from './GridPick';
-
-type Tool = { id: string; label: string; icon: string; tooltip: string; on: boolean; isSwitch: boolean; off?: string; press: () => void };
 
 /** The tool last used in each group, for as long as the viewer is open. */
 const lastUsed = new Map<string, string>();
 /** On at the start and seldom touched: they do not light up their group. */
 const QUIET = new Set(['Cine', 'ReferenceLines', 'ImageOverlayViewer', 'leniewer.cornerText']);
-
-/** What the picture itself says about being turned over or inverted. The engine never takes such a mark back. */
-const TURNED: Record<string, (viewport: any) => boolean> = {
-  flipHorizontal: v => !!v.getCamera?.().flipHorizontal,
-  invert: v => !!v.getProperties?.().invert,
-};
-
-/** Which of them are on in the active pane, followed as it is drawn. */
-function useTurned({ services }: any): string[] {
-  const { cornerstoneViewportService, viewportGridService } = services;
-  const read = () => {
-    const viewport = cornerstoneViewportService.getCornerstoneViewport(viewportGridService.getActiveViewportId());
-    try {
-      return viewport ? Object.keys(TURNED).filter(id => TURNED[id](viewport)).join() : '';
-    } catch {
-      return ''; // no picture yet
-    }
-  };
-  const [, redraw] = useState('');
-  useEffect(() => {
-    const on = () => redraw(read());
-    const { IMAGE_RENDERED } = Enums.Events;
-    document.addEventListener(IMAGE_RENDERED, on, true);
-    return () => document.removeEventListener(IMAGE_RENDERED, on, true);
-  }, [services]); // eslint-disable-line react-hooks/exhaustive-deps
-  return read().split(',');
-}
-
-/** Every tool of the dock as it is now: on, off, and why. */
-function useTools(): Map<string, Tool> {
-  const { servicesManager } = useSystem();
-  const { toolbarButtons, onInteraction } = useToolbar({ buttonSection: DOCK_SECTION });
-  const nonImage = useNonImageActive(servicesManager);
-  const turned = useTurned(servicesManager);
-  const { cornerText } = useSyncExternalStore(prefs.subscribe as any, prefs.get);
-  return new Map(
-    toolbarButtons.filter(Boolean).map(({ id, componentProps: p }: any) => {
-      const applies = toolApplies(id, nonImage);
-      const toggled = applies && (id in TURNED ? turned.includes(id) : !!p.isToggled || (typeof p.className === 'string' && p.className.includes('!text-primary')));
-      const label = id === 'leniewer.cornerText' && !cornerText ? 'Show corner text' : (SHORT_LABELS[id] ?? p.label ?? id);
-      const tool: Tool = {
-        id,
-        label,
-        icon: p.icon,
-        tooltip: p.tooltip || p.label,
-        on: applies && (!!p.isActive || toggled),
-        isSwitch: toggled || SWITCHES.has(id),
-        off: !applies ? NOT_FOR_THIS_ITEM : p.disabled ? p.disabledText || 'Not available here' : undefined,
-        press: () => onInteraction({ itemId: id, commands: p.commands }),
-      };
-      return [id, tool] as const;
-    })
-  );
-}
-const SWITCHES = new Set(['invert', 'Crosshairs', 'leniewer.mpr', 'leniewer.mip', 'ReferenceLines', 'leniewer.fusion', 'ImageSliceSync', 'ImageOverlayViewer', 'flipHorizontal', 'Cine']);
 
 /** Groups that do not fit go into More, from the right; More itself always stays. */
 export function dockFold(width: number, groups: number): number {
@@ -88,7 +30,6 @@ export function dockFold(width: number, groups: number): number {
  */
 export function Dock({ panels }: { panels?: React.ReactNode }) {
   const { servicesManager, commandsManager, hotkeysManager } = useSystem() as any;
-  const { hangingProtocolService } = servicesManager.services;
   const keep = keepFromImage(hotkeysManager);
   const tools = useTools();
   const nonImage = useNonImageActive(servicesManager);
@@ -149,10 +90,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
     setOpen({ id: g.id, byKey });
   };
 
-  const entry = (id: string): DockEntry[] => {
-    const t = tools.get(id);
-    return t ? [{ id, label: t.label, icon: t.icon, hint: keyOf(hotkeysManager, id), on: t.on, isSwitch: t.isSwitch, off: t.off, run: t.press }] : [];
-  };
+  const entry = (id: string) => toolEntry(tools.get(id), hotkeysManager);
 
   const sectionsOf = (g: DockGroup): DockSectionOfMenu[] => {
     const own = g.tools.flatMap(entry);
@@ -165,26 +103,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
           : []),
       ];
     }
-    if (g.id === 'compare') {
-      const layout = (numRows: number, numCols: number) => commandsManager.run('setViewportGridLayout', { numRows, numCols });
-      const { protocol, stage } = hangingProtocolService.getActiveProtocol?.() ?? {};
-      const stages = protocol?.stages?.length > 1;
-      return [
-        { before: <GridPick onPick={(r, c, byKey) => (layout(r, c), close(byKey))} />, entries: LAYOUTS.map(l => ({ id: `lw-layout-${l.rows}x${l.cols}`, label: l.name, hint: `${l.rows} × ${l.cols}`, run: () => layout(l.rows, l.cols) })) },
-        ...(stages
-          ? [
-              {
-                title: `Arrangement: ${stage?.name ?? 'as hung'}`,
-                entries: [
-                  { id: 'nextStage', label: 'Next arrangement', icon: 'chevron-right', hint: keyOf(hotkeysManager, 'nextStage'), run: () => commandsManager.run('nextStage') },
-                  { id: 'previousStage', label: 'Previous arrangement', icon: 'chevron-left', hint: keyOf(hotkeysManager, 'previousStage'), run: () => commandsManager.run('previousStage') },
-                ],
-              },
-            ]
-          : []),
-        { entries: own },
-      ];
-    }
+    if (g.id === 'compare') return compareSections({ servicesManager, commandsManager, hotkeysManager }, own, close);
     if (g.id === 'more') {
       const groups = folded.map(f => {
         const only = f.direct ? tools.get(f.tools[0]) : undefined;

@@ -1,24 +1,9 @@
-import { metaData } from '@cornerstonejs/core';
-import { imageName, isLocal, manyFrames } from '../keyImages/frames';
 import { DicomMetadataStore } from '@ohif/core';
+import { Finding, readFindings } from '../findings/findings';
+import { imageName, isLocal } from '../keyImages/frames';
+import { isImageOf } from '../rendering/drawImage';
 import { keyImageStore } from '../keyImages/keyImageStore';
-
-/** One measurement as it appears in the report. */
-export interface ReportFinding {
-  uid: string;
-  /** e.g. "Length", "Ellipse" */
-  kind: string;
-  /** Reader's label, if any. */
-  label?: string;
-  /** e.g. "23.4 mm" or "Area 120 mm² · Mean 42 HU" */
-  value: string;
-  /** e.g. "Se 2 · Im 45" */
-  where: string;
-  seriesInstanceUid: string;
-  sopInstanceUid: string;
-  sopClassUid?: string;
-  frameNumber?: number;
-}
+import { LeftOutReason } from './status';
 
 /** A key image as it appears in the report. */
 export interface ReportImage {
@@ -30,56 +15,40 @@ export interface ReportImage {
   where: string;
 }
 
-const KIND: Record<string, string> = {
-  Length: 'Length',
-  Bidirectional: 'Long / short axis',
-  EllipticalROI: 'Ellipse',
-  CircleROI: 'Circle',
-  RectangleROI: 'Rectangle',
-  PlanarFreehandROI: 'Freehand',
-  SplineROI: 'Spline',
-  LivewireContour: 'Livewire',
-  Angle: 'Angle',
-  CobbAngle: 'Cobb angle',
-  ArrowAnnotate: 'Arrow',
-  Probe: 'Probe',
-};
+export type LeftOut = Pick<Finding, 'relation' | 'studyDate'> & { reason: LeftOutReason } & ({ what: 'finding'; item: Finding } | { what: 'keyImage'; item: ReportImage });
 
-const clean = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export type ReportContents = { measurements: Finding[]; keyImages: ReportImage[]; leftOut: LeftOut[] };
 
-export function collectFindings(measurementService: any, studyUid: string): ReportFinding[] {
-  const all = measurementService?.getMeasurements?.() ?? [];
-  return all
-    .filter((m: any) => m.referenceStudyUID === studyUid && m.isVisible !== false)
-    .map((m: any) => {
-      const inst: any = DicomMetadataStore.getInstance(studyUid, m.referenceSeriesUID, m.SOPInstanceUID) ?? {};
-      const primary = (m.displayText?.primary ?? []).map(clean).filter(Boolean);
-      const series = inst.SeriesNumber ?? m.metadata?.SeriesNumber;
-      const where = [series !== undefined ? `Se ${series}` : '', inst.InstanceNumber ? imageName({ instanceNumber: inst.InstanceNumber, imageIndex: 0, ...(manyFrames(inst) ? { frame: Number(m.frameNumber) || 1 } : {}) }) : '']
-        .filter(Boolean)
-        .join(' · ');
-      return {
-        uid: m.uid,
-        kind: KIND[m.toolName] ?? clean(m.toolName),
-        label: clean(m.label) || undefined,
-        value: primary.join(' · ') || clean(m.description) || clean(m.label),
-        where,
-        seriesInstanceUid: m.referenceSeriesUID,
-        sopInstanceUid: m.SOPInstanceUID,
-        sopClassUid: inst.SOPClassUID,
-        // Without a number, a file of many frames would be meant as a whole.
-        ...(manyFrames(inst) ? { frameNumber: Number(m.frameNumber) || 1 } : {}),
-      };
-    })
-    .filter((f: ReportFinding) => f.sopInstanceUid && f.value);
+function whyLeftOut(f: Finding, studyUid: string): LeftOutReason | undefined {
+  if (f.studyUid !== studyUid) return 'otherStudy';
+  if (!f.visible) return 'hidden';
+  if (!f.sopInstanceUid) return 'plane';
+  if (!f.values.length && !f.label) return 'noValue';
+  if (!f.sopClassUid) return 'noDetails';
+  return undefined;
 }
 
-export function collectKeyImages(studyUid: string): ReportImage[] {
+/** What the report of a study holds, and what it leaves out and why. The same for saving, printing and showing. */
+export function reportContents(services: any, studyUid: string): ReportContents {
+  const contents: ReportContents = { measurements: [], keyImages: [], leftOut: [] };
+  for (const item of readFindings(services)) {
+    const reason = whyLeftOut(item, studyUid);
+    if (reason) contents.leftOut.push({ what: 'finding', item, reason, relation: item.relation, studyDate: item.studyDate });
+    else contents.measurements.push(item);
+  }
+  for (const item of collectKeyImages(studyUid)) {
+    if (item.sopClassUid) contents.keyImages.push(item);
+    else contents.leftOut.push({ what: 'keyImage', item, reason: 'noDetails', relation: 'current', studyDate: '' });
+  }
+  return contents;
+}
+
+function collectKeyImages(studyUid: string): ReportImage[] {
   return keyImageStore.list([studyUid]).map(k => {
     const inst: any = DicomMetadataStore.getInstance(studyUid, k.seriesInstanceUid, k.sopInstanceUid) ?? {};
     return {
       // A file of this device that is not open now: its id may stand for another file.
-      imageId: isLocal(k.imageId) && metaData.get('instance', k.imageId)?.SOPInstanceUID !== k.sopInstanceUid ? '' : k.imageId,
+      imageId: isLocal(k.imageId) && !isImageOf(k.imageId, k.sopInstanceUid) ? '' : k.imageId,
       seriesInstanceUid: k.seriesInstanceUid,
       sopInstanceUid: k.sopInstanceUid,
       sopClassUid: inst.SOPClassUID,

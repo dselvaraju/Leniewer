@@ -11,6 +11,8 @@ export interface LeniewerPrefs {
   cornerText: boolean;
   /** Tool names under the icons of the dock. */
   ribbonLabels: boolean;
+  /** Tools of the ring, clockwise from the top; undefined = the usual six. */
+  ring?: string[];
 }
 
 const KEY = 'leniewer.prefs.v1';

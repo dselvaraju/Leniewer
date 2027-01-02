@@ -1,75 +1,30 @@
-/** Tiny store so a cornerstone click command can open the React viewport menu. */
-export type ViewportMenuState = { x: number; y: number; viewportId: string } | null;
-
-let state: ViewportMenuState = null;
-const listeners = new Set<(s: ViewportMenuState) => void>();
-
-export const viewportMenuStore = {
-  get: () => state,
-  open(next: NonNullable<ViewportMenuState>) {
-    state = next;
-    listeners.forEach(l => l(state));
-  },
-  close() {
-    if (!state) return;
-    state = null;
-    listeners.forEach(l => l(state));
-  },
-  subscribe(l: (s: ViewportMenuState) => void) {
-    listeners.add(l);
-    return () => listeners.delete(l);
-  },
+export type ViewportMenu = {
+  show: 'ring' | 'list' | 'compare';
+  /** Where it was asked for. */
+  x: number;
+  y: number;
+  viewportId: string;
+  by: 'mouse' | 'touch' | 'key';
+  /** The finger of the long press is still down. */
+  held?: boolean;
 };
 
-/**
- * Right-button gesture tracking. A right-drag is zoom, so the menu may only
- * open for a press and release that stayed within a few pixels. Browsers
- * differ on when they fire contextmenu (Linux on mousedown, Windows on
- * mouseup), so this checks the gesture itself instead of trusting event order.
- */
-const SLOP_PX = 4;
-const gesture = { down: false, x: 0, y: 0, moved: false };
+let state: ViewportMenu | null = null;
+const listeners = new Set<() => void>();
+const set = (next: ViewportMenu | null) => {
+  if (next === state) return;
+  state = next;
+  listeners.forEach(l => l());
+};
 
-if (typeof window !== 'undefined') {
-  window.addEventListener(
-    'mousedown',
-    e => {
-      if (e.button !== 2) return;
-      Object.assign(gesture, { down: true, x: e.clientX, y: e.clientY, moved: false });
-    },
-    true
-  );
-  window.addEventListener(
-    'mousemove',
-    e => {
-      if (gesture.down && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > SLOP_PX) {
-        gesture.moved = true;
-      }
-    },
-    true
-  );
-  window.addEventListener(
-    'mouseup',
-    e => {
-      if (e.button !== 2) return;
-      if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > SLOP_PX) gesture.moved = true;
-      gesture.down = false;
-    },
-    true
-  );
-}
-
-/** Runs `open` once the right button is released, only if it was a click, not a drag. */
-export function whenRightClickReleased(open: () => void) {
-  if (!gesture.down) {
-    if (!gesture.moved) open();
-    return;
-  }
-  const onUp = (e: MouseEvent) => {
-    if (e.button !== 2) return;
-    window.removeEventListener('mouseup', onUp);
-    // The capture listener above ran first and has the final movement state.
-    if (!gesture.moved) open();
-  };
-  window.addEventListener('mouseup', onUp);
-}
+/** The one menu that is open on an image. */
+export const viewportMenuStore = {
+  get: () => state,
+  open: (next: ViewportMenu) => set(next),
+  change: (patch: Partial<ViewportMenu>) => state && set({ ...state, ...patch }),
+  close: () => set(null),
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  },
+};

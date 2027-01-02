@@ -1,7 +1,9 @@
 import React from 'react';
 import { installDropDegenerateMeasurements } from './rendering/dropDegenerateMeasurements';
 import { installAnnotationStyle } from './rendering/annotationStyle';
+import { installProbeValue } from './rendering/probeValue';
 import { installReportLabels } from './rendering/reportLabels';
+import { forgetSteps } from './rendering/firstTouch';
 import { installSettledValues } from './rendering/settledValues';
 import { guardPaneData, installReplacedPanes } from './rendering/replacedPanes';
 import { SettingsWindow } from './settings/SettingsWindow';
@@ -37,7 +39,9 @@ import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { ReportPanel } from './report/ReportPanel';
 import { openExportDialog } from './export/ExportDialog';
 import { getReportActions } from './report/commands';
+import { reviewStore } from './report/reviewStore';
 import { startReportImport } from './report/reportSync';
+import { dropFindingPictures } from './findings/findingPictures';
 import { startKeyImageImport } from './keyImages/keyImageSync';
 import { installNotices } from './errors/notices';
 import { guardedScreen } from './errors/ScreenBoundary';
@@ -83,6 +87,7 @@ const leniewerCoreExtension = {
     installVoiLutFunctionFix();
     installReplacedPanes();
     installSettledValues();
+    installProbeValue();
     installUnknownImages();
   },
 
@@ -93,6 +98,7 @@ const leniewerCoreExtension = {
     const dataSource = extensionManager.getActiveDataSource?.()?.[0];
     reportMissingParts(engineParts({ commandsManager, services, dataSource, cache }));
     trackStudyLoad(dataSource);
+    forgetSteps();
     keepGridTargets(services);
     guardPaneData(services);
     installKeepPlace(services.cornerstoneViewportService);
@@ -144,6 +150,8 @@ const leniewerCoreExtension = {
   onModeExit: () => {
     // First: a question left open must not save a study whose measurements are gone.
     cancelSavingQuestion();
+    reviewStore.close();
+    dropFindingPictures();
     stopReports?.();
     stopReports = undefined;
     stopPaneState?.();
@@ -319,7 +327,7 @@ const leniewerCoreExtension = {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, commandsManager, extensionManager }),
-      ...getReportActions({ servicesManager, extensionManager }),
+      ...getReportActions({ servicesManager }),
     };
     const actions = {
       leniewerMarkStudyOpen: () => markStudyOpen(),
