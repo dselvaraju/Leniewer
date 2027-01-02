@@ -1,0 +1,17 @@
+{
+  "name": "Leniewer",
+  "short_name": "Leniewer",
+  "description": "Leniewer medical image viewer",
+  "display": "standalone",
+  "start_url": "/Leniewer/",
+  "background_color": "#000000",
+  "theme_color": "#131718",
+  "icons": [
+    {
+      "src": "/Leniewer/leniewer-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
