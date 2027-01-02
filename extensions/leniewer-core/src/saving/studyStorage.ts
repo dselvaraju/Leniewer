@@ -28,11 +28,12 @@ export function studyStorage<T>(prefix: string, limit: number, age: (value: T) =
   };
   /** Storage never grows without bound: the longest untouched go. */
   const prune = (keep: string) => {
+    const ageOf = (value?: T) => (value ? age(value) || 0 : 0);
     const all = studies();
     if (all.length <= limit) return;
     all
       .filter(uid => uid !== keep)
-      .map(uid => ({ uid, at: age(read(uid) as T) || 0 }))
+      .map(uid => ({ uid, at: ageOf(read(uid)) }))
       .sort((a, b) => a.at - b.at)
       .slice(0, all.length - limit)
       .forEach(({ uid }) => localStorage.removeItem(nameOf(uid)));
@@ -42,24 +43,28 @@ export function studyStorage<T>(prefix: string, limit: number, age: (value: T) =
     studies,
     /** False where the browser did not keep it. */
     write(studyUid: string, value: T): boolean {
+      let isNew = false;
       try {
-        const isNew = localStorage.getItem(nameOf(studyUid)) === null;
+        isNew = localStorage.getItem(nameOf(studyUid)) === null;
         localStorage.setItem(nameOf(studyUid), JSON.stringify(value));
-        if (isNew) prune(studyUid);
-        return true;
       } catch {
         return false;
       }
+      if (isNew) prune(studyUid);
+      return true;
     },
-    /** Another window of this browser wrote. */
-    follow(heard: (studyUid: string, value: T) => void) {
+    /** Another window of this browser wrote. `back`: this one may have missed it, as a computer that slept. */
+    follow(heard: (studyUid: string, value: T) => void, back: () => void) {
+      window.addEventListener('focus', back);
+      window.addEventListener('pageshow', back);
+      document.addEventListener('visibilitychange', () => !document.hidden && back());
       window.addEventListener('storage', e => {
         const studyUid = uidOf(e.key);
         const value = parse(e.newValue);
         if (studyUid && value) heard(studyUid, value);
       });
     },
-    /** What an earlier Leniewer kept for all studies under one name, taken over and removed. */
+    /** What an earlier Leniewer kept for all studies under one name. It is removed once `take` says that all of it is kept. */
     takeOver<Old>(oldKey: string, take: (old: Old) => boolean) {
       try {
         const raw = localStorage.getItem(oldKey);

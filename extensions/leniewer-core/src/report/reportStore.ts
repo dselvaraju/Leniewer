@@ -1,5 +1,5 @@
 import { studyStorage } from '../saving/studyStorage';
-import { Draft, merge, NOTHING, shownIn, Text, Version, write } from './drafts';
+import { Draft, merge, NOTHING, sameText, shownIn, together, Text, Version, write } from './drafts';
 import { textOf } from './status';
 
 const EMPTY: Text = { findings: '', impression: '' };
@@ -58,33 +58,48 @@ function draftOf(studyUid: string): Draft {
 
 /** Puts `draft` together with what is stored by now, and keeps the result. */
 function commit(studyUid: string, draft: Draft) {
-  drafts.set(studyUid, draft);
-  if (held) waiting.add(studyUid);
-  else {
+  const stored = kept.read(studyUid) ?? NOTHING;
+  const now = merge(draft, stored);
+  const isKept = JSON.stringify(now) === JSON.stringify(stored) || kept.write(studyUid, now);
+  if (isKept) onlyHere.delete(studyUid);
+  else onlyHere.add(studyUid);
+  if (held) {
+    drafts.set(studyUid, draft);
+    waiting.add(studyUid);
+  } else {
     const before = shownIn(draft, ME);
-    const stored = kept.read(studyUid) ?? NOTHING;
-    const now = merge(draft, stored);
-    drafts.set(studyUid, now);
-    const isKept = JSON.stringify(now) === JSON.stringify(stored) || kept.write(studyUid, now);
-    if (isKept) onlyHere.delete(studyUid);
-    else onlyHere.add(studyUid);
     const after = shownIn(now, ME);
     if (after && after.window !== ME && textOf(after) !== textOf(before ?? EMPTY)) news.set(studyUid, after.at);
+    drafts.set(studyUid, now);
   }
   changed();
 }
 
-kept.follow(studyUid => drafts.has(studyUid) && commit(studyUid, drafts.get(studyUid)!));
+/** Takes up what other windows stored, also where the news of it did not come. */
+function catchUp(studyUid: string) {
+  if (!drafts.has(studyUid)) return;
+  const stored = kept.read(studyUid);
+  const mine = drafts.get(studyUid)!;
+  if (stored && JSON.stringify(stored) !== JSON.stringify(mine)) commit(studyUid, mine);
+}
+
+kept.follow(catchUp, () => [...drafts.keys()].forEach(catchUp));
 // Drafts of an earlier Leniewer, whose windows wrote those of all studies at once. One that is still open can't undo newer ones.
 kept.takeOver<Record<string, StudyReport>>('leniewer.reports.v1', old =>
-  Object.values(old).every(r => {
+  Object.entries(old).filter(([, r]) => r).map(([studyUid, r]) => {
+    const at = Number(r.updatedAt) || 1;
     const draft: Draft = {
-      versions: [{ findings: r.findings, impression: r.impression, window: 'v1', n: r.updatedAt, at: r.updatedAt }],
-      seen: { v1: r.updatedAt },
+      versions: [{ findings: r.findings ?? '', impression: r.impression ?? '', window: 'v1', n: at, at }],
+      seen: { v1: at },
       ...(r.savedSrUid ? { saved: { n: 0, srUid: r.savedSrUid, at: r.savedAt ?? 0, final: !!r.savedFinal, text: r.savedText ?? '', images: r.savedImages } } : {}),
     };
-    return kept.write(r.studyInstanceUid, merge(draft, kept.read(r.studyInstanceUid) ?? NOTHING));
-  })
+    const now = merge(draft, kept.read(studyUid) ?? NOTHING);
+    if (kept.write(studyUid, now)) return true;
+    // No room: it is shown all the same, and said to be in this window only.
+    drafts.set(studyUid, now);
+    onlyHere.add(studyUid);
+    return false;
+  }).every(Boolean)
 );
 
 export const reportStore = {
@@ -111,10 +126,11 @@ export const reportStore = {
     const { versions } = draftOf(studyUid);
     return versions.length > 1 ? versions.map(v => ({ ...v, mine: v.window === ME })) : [];
   },
-  /** The reader's choice between them. What was not chosen is put aside. */
-  choose(studyUid: string, text: Text, aside?: Text) {
+  /** The reader's choice between them. What was not chosen is put aside, with what was before. */
+  choose(studyUid: string, text: Text, others: Text[] = []) {
     news.delete(studyUid);
-    commit(studyUid, write(draftOf(studyUid), ME, text, Date.now(), { all: true, aside }));
+    const aside = [...others, ...draftOf(studyUid).versions.flatMap(v => v.aside ?? [])].filter(t => !sameText(t, text) && textOf(t) !== textOf(EMPTY));
+    commit(studyUid, write(draftOf(studyUid), ME, text, Date.now(), { all: true, aside: aside.length ? together(aside) : undefined }));
   },
   /** The text put aside in the last choice, until the report is saved. */
   aside: (studyUid: string): Text | undefined => shownIn(draftOf(studyUid), ME)?.aside,
@@ -122,6 +138,7 @@ export const reportStore = {
   changedElsewhere: (studyUid: string) => news.get(studyUid),
   /** The browser did not keep the text. */
   onlyHere: (studyUid: string) => onlyHere.has(studyUid),
+  catchUp,
   /** Letters are being put together here: until they are, the text must not change under the reader. */
   hold(on: boolean) {
     held = on;

@@ -15,7 +15,7 @@ import { clock, day } from '../ui/dates';
 import { displayName, firstInstances, NO_NAME, uncheckedText } from '../worklist/patientMatch';
 import { printReport } from './printReport';
 import { reportStore } from './reportStore';
-import { notOpenHere, otherReport, refusedText, ReportNow, reportNow, reportStatus, sameReport, saveReport, writtenImages } from './reportSync';
+import { catchUp, notOpenHere, otherReport, refusedText, ReportNow, reportNow, reportStatus, sameReport, saveReport, writtenImages } from './reportSync';
 import { Press, ReviewNote, reviewNotes } from './reviewNotes';
 import { Review, reviewStore } from './reviewStore';
 import { leftOutText, NO_REPORTS_HERE, otherReportText, STATUS_TEXT } from './status';
@@ -146,6 +146,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
     setSaid(undefined);
     // The buttons go off, and a second Enter must find none.
     words.current?.focus();
+    catchUp(studyUid);
     const latest = reportNow(services, studyUid);
     if (!reportStore.texts(studyUid).length && sameReport(latest, shown) && latest.versions.join() === shown.versions.join()) setSaid(await run());
     else setSaid(lookAgain());

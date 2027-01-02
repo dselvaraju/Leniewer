@@ -42,6 +42,13 @@ test('the same words twice are one text, and the later report counts', () => {
   expect(merge(merge(a, b), a)).toEqual(merge(a, b));
 });
 
+test('the same report saved here and read there is settled the same way from both sides', () => {
+  const saved = { n: 1, srUid: 'x', at: 9, final: false, text: '' };
+  const [a, b] = [{ ...NOTHING, saved }, { ...NOTHING, saved: { ...saved, images: ['i#'] } }];
+  expect(JSON.stringify(merge(a, b))).toBe(JSON.stringify(merge(b, a)));
+  expect(merge(a, b).saved!.images).toEqual(['i#']);
+});
+
 test('both together: each field for itself, equal ones once', () => {
   expect(together([text('mine', 'same'), text('theirs', 'same')])).toEqual(text('mine\n\nFrom the other window:\ntheirs', 'same'));
   expect(together([text('', 'x'), text('theirs')])).toEqual(text('theirs', 'x'));

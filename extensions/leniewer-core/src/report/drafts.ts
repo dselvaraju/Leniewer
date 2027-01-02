@@ -15,8 +15,10 @@ export type Draft = { versions: Version[]; seen: Record<string, number>; saved?:
 export const NOTHING: Draft = { versions: [], seen: {} };
 const MAX_WINDOWS = 60;
 
+/** The same in every window, whatever side it comes from. */
+const later = (x: Saved, y: Saved) => y.n - x.n || y.at - x.at || Number(!!y.images) - Number(!!x.images) || (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1);
 const order = (a: Version, b: Version) => a.at - b.at || (a.window < b.window ? -1 : a.window > b.window ? 1 : a.n - b.n);
-const sameText = (a: Text, b: Text) => a.findings === b.findings && a.impression === b.impression;
+export const sameText = (a: Text, b: Text) => a.findings === b.findings && a.impression === b.impression;
 const sameVersion = (a: Version, b: Version) => a.window === b.window && a.n === b.n;
 
 export function merge(a: Draft, b: Draft): Draft {
@@ -27,7 +29,7 @@ export function merge(a: Draft, b: Draft): Draft {
   // A window's name begins with when it was opened: the oldest are forgotten first.
   const windows = [...new Set([...Object.keys(a.seen), ...Object.keys(b.seen)])].sort().slice(-MAX_WINDOWS);
   const seen = Object.fromEntries(windows.map(w => [w, Math.max(a.seen[w] ?? 0, b.seen[w] ?? 0)]));
-  const saved = [a.saved, b.saved].filter((s): s is Saved => !!s).sort((x, y) => y.n - x.n || y.at - x.at || (x.srUid < y.srUid ? -1 : 1))[0];
+  const saved = [a.saved, b.saved].filter((s): s is Saved => !!s).sort(later)[0];
   return { versions, seen, ...(saved ? { saved } : {}) };
 }
 

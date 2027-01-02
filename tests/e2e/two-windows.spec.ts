@@ -99,6 +99,13 @@ test('safety: changed in two windows at once: both texts stay, nothing goes out 
   await review(page).locator('[data-cy=lw-dialog-close]').click();
   await field(page).fill('Mine');
   await field(there).fill('Theirs');
+  // The fields stay while the caret is in them.
+  await expect(there.locator('[data-cy=lw-two-texts-soon]')).toBeVisible();
+  await expect(field(there)).toHaveValue('Theirs');
+  await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Choose the text first.');
+  await there.locator('[data-cy=lw-two-texts-choose]').click();
+  await expect(two(there).locator('h3')).toBeFocused();
+  await field(page).blur();
   for (const p of [page, there]) {
     await expect(two(p)).toContainText('This report was changed in two windows. Both texts are kept. Choose one before saving.');
     await expect(two(p).locator('[data-cy=lw-two-texts-one]')).toHaveCount(2);
@@ -124,7 +131,9 @@ test('safety: changed in two windows at once: both texts stay, nothing goes out 
   await expect(two(page)).toContainText('Theirs');
   const again = await window2(context, study!);
 
-  await two(page).locator('[data-cy=lw-two-texts-one]', { hasText: 'Theirs' }).locator('button').click();
+  // By keyboard: the next letter goes into the text, not to the images.
+  await two(page).locator('[data-cy=lw-two-texts-one]', { hasText: 'Theirs' }).locator('button').press('Enter');
+  await expect(field(page)).toBeFocused();
   for (const p of [page, again]) {
     await expect(two(p)).toHaveCount(0);
     await expect(field(p)).toHaveValue('Theirs');
@@ -137,6 +146,7 @@ test('safety: changed in two windows at once: both texts stay, nothing goes out 
   await sleep(again, true);
   await field(page).fill('One');
   await field(again).fill('Two');
+  await field(page).blur();
   await expect(two(page)).toBeVisible();
   await two(page).locator('[data-cy=lw-two-texts-both]').click();
   await expect(field(page)).toHaveValue('One\n\nFrom the other window:\nTwo');
@@ -146,6 +156,50 @@ test('safety: changed in two windows at once: both texts stay, nothing goes out 
   await expect(review(page).locator('[data-cy=lw-review-status]')).toHaveText(/^Saved to the archive as final/);
   expect(archive.stored).toHaveLength(1);
   await expect(again.locator('[data-cy=leniewer-report-status]')).toHaveText('Saved to the archive as final (not signed).');
+});
+
+test('safety: letters typed in both windows at the same time are all kept, and none is a shortcut', async ({ page, context }) => {
+  await open(page, study!);
+  const there = await window2(context, study!);
+  await sleep(there, true);
+  const [a, b] = ['Liver looks normal. Risk of kidney stones.', 'Take care: fracture of rib 5, skull intact.'];
+  await field(page).click();
+  await field(there).click();
+  await Promise.all([field(page).pressSequentially(a, { delay: 15 }), field(there).pressSequentially(b, { delay: 15 })]);
+  await expect(field(page)).toBeFocused();
+  await expect(field(there)).toBeFocused();
+  await field(page).blur();
+  await expect(two(page)).toContainText(a);
+  await expect(two(page)).toContainText(b);
+  await expect(page.locator('[data-cy=leniewer-report-keyimages]')).toHaveText('Flag key images with K to attach them.');
+});
+
+test('safety: a window that missed the news does not send the old text', async ({ page, context }) => {
+  const archive = new PretendArchive();
+  await archive.on(page);
+  await page.addInitScript(() => window.addEventListener('storage', e => (window as any).asleep && e.stopImmediatePropagation(), true));
+  await open(page, study!);
+  const there = await window2(context, study!);
+  await field(page).fill('No fracture.');
+  await expect(field(there)).toHaveValue('No fracture.');
+  await sleep(page, true);
+  await openReview(page);
+  await field(there).fill('Fracture of rib 5.');
+  await press(page, 'final').click();
+  await expect(review(page).locator('[data-cy=lw-review-status]')).toHaveText('The report changed while you were checking. Look again.');
+  expect(archive.stored).toHaveLength(0);
+});
+
+test('safety: letters that are being put together are kept at every step', async ({ page }) => {
+  await new PretendArchive().on(page);
+  await open(page, study!);
+  await field(page).evaluate((el: HTMLTextAreaElement) => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(el, 'とう');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await open(page, study!);
+  await expect(field(page)).toHaveValue('とう');
 });
 
 test('safety: text changed in the other window while the review is open is not sent', async ({ page, context }) => {
@@ -179,6 +233,26 @@ test('safety: drafts and key images of an earlier version are taken over once, a
   await expect(field(page)).toHaveValue('New');
   await open(page, other!);
   await expect(field(page)).toHaveValue('Other');
+
+  // One broken record hides none of the others, and no room hides none at all.
+  await page.evaluate(([bad, uid]) => {
+    localStorage.clear();
+    localStorage['leniewer.reports.v1'] = JSON.stringify({ bad: null, ...JSON.parse(bad), [uid]: { studyInstanceUid: uid, findings: 'Undated', impression: '' } });
+  }, [JSON.stringify(old('Precious', 5)), other!]);
+  await open(page, other!);
+  await expect(field(page)).toHaveValue('Undated');
+  await page.evaluate(v => {
+    localStorage.clear();
+    localStorage['leniewer.reports.v1'] = v;
+  }, JSON.stringify(old('Precious', 5)));
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await open(page, study!);
+  await expect(field(page)).toHaveValue('Precious');
+  await expect(page.locator('[data-cy=lw-draft-only-here]')).toBeVisible();
 });
 
 test('safety: a text that the browser does not keep is said', async ({ page }) => {
@@ -192,4 +266,31 @@ test('safety: a text that the browser does not keep is said', async ({ page }) =
   await expect(page.locator('[data-cy=lw-draft-only-here]')).toHaveText('This text is kept in this window only. It is lost when the window closes.');
   await expect(field(page)).toHaveValue('Text');
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+});
+
+test('safety: a file of this device flagged in one window is the same image in the other, where it has another number', async ({ page, context }) => {
+  const root = `/pacs/dicom-web/studies/${other}`;
+  const rows: any[] = await (await page.request.get(`${root}/instances?limit=3`)).json();
+  const files = await Promise.all(
+    rows.slice(0, 3).map(async (row, i) => {
+      const url = `${root}/series/${row['0020000E'].Value[0]}/instances/${row['00080018'].Value[0]}`;
+      const body = await (await page.request.get(url, { headers: { Accept: 'multipart/related; type="application/dicom"' } })).body();
+      return { name: `${i}.dcm`, mimeType: 'application/dicom', buffer: body.subarray(body.indexOf('DICM') - 128, body.lastIndexOf('\r\n--')) };
+    })
+  );
+  test.skip(files.length < 2, 'Needs two images');
+  const pick = async (p: Page, which: typeof files) => {
+    await p.goto('/');
+    await p.locator('[data-cy=leniewer-local-files-input]').first().setInputFiles(which);
+    await p.waitForFunction(() => /^dicomfile:/.test((window as any).cornerstone?.getEnabledElements()[0]?.viewport.getCurrentImageId?.() ?? ''), null, { timeout: 30_000 });
+    await p.waitForTimeout(800);
+  };
+  const there = await context.newPage();
+  await pick(page, [files[0]]);
+  await pick(there, [...files.slice(1), files[0]]);
+  await page.keyboard.press('k');
+  await openCard(there, 'report');
+  await expect(there.locator('[data-cy=leniewer-report-keyimages]')).toHaveText('1 key image will be attached.');
+  await openReview(there);
+  await expect(review(there).locator('[data-cy=lw-review-key-image] [data-kind=shown]')).toHaveCount(1);
 });

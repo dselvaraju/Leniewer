@@ -99,6 +99,17 @@ test('safety: a newer report of another reader is said where text here was not s
   await expect(field(page, 'findings')).toHaveValue('Newer');
   await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Saved to the archive as final (not signed).');
   await expect(page.locator('[data-cy=lw-report-other]')).toHaveCount(0);
+
+  // A still later report does not take away the text that was put aside.
+  archive.stored.push(copy(archive.stored[0], '1.2.3.5', 'Newest'));
+  archive.stored[1]['00080023'].Value = ['21000101'];
+  await page.reload();
+  await ready(page);
+  await openCard(page, 'report');
+  await expect(field(page, 'findings')).toHaveValue('Newer');
+  await expect(page.locator('[data-cy=lw-report-other]')).toContainText('of 01 Jan 2100');
+  await page.locator('[data-cy=lw-report-show-other]').click();
+  await expect(field(page, 'findings')).toHaveValue('Newest');
   await page.locator('[data-cy=lw-draft-back]').click();
   await expect(field(page, 'findings')).toHaveValue('Mine');
   await finish(page, 'final');

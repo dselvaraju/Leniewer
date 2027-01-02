@@ -1,6 +1,7 @@
 import { DicomMetadataStore } from '@ohif/core';
 import { kosTime } from '../keyImages/kos';
 import { frameOf, pictureKey } from '../keyImages/frames';
+import { keyImageStore } from '../keyImages/keyImageStore';
 import { keyImageSync, keysOf } from '../keyImages/keyImageSync';
 import { openStudy } from '../overlays/useStudyRelation';
 import { sendToArchive } from '../saving/send';
@@ -9,6 +10,7 @@ import { readFindings } from '../findings/findings';
 import { ReportImage, reportContents } from './collect';
 import { displayName, NO_NAME, savedTags } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, measurementText, readReportSr } from './reportSr';
+import type { Text } from './drafts';
 import { reportStore } from './reportStore';
 import { notIn, NotOpen, OtherReport, ReportStatus, statusOf, Stored, textOf } from './status';
 
@@ -61,9 +63,11 @@ export function showOtherReport(studyUid: string) {
   if (!newest || !otherReport(studyUid) || reportStore.texts(studyUid).length) return;
   const { srUid, at, final, findings, impression } = newest;
   const mine = reportStore.get(studyUid);
+  // What the archive has needs no keeping here.
+  const unsaved = [textOf(mine) !== mine.savedText && mine, reportStore.aside(studyUid)].filter((t): t is Text => !!t);
   shownHere.add(srUid);
   reportStore.markSaved(studyUid, { srUid, at, final, findings, impression }, true);
-  reportStore.choose(studyUid, { findings, impression }, mine);
+  reportStore.choose(studyUid, { findings, impression }, unsaved);
 }
 
 /** Why the report of a study that names two people is not saved, and what of one that already was. */
@@ -100,6 +104,11 @@ export function reportNow(services: any, studyUid: string) {
   const tags = savedTags(openStudy(services.displaySetService, studyUid));
   return { tags, versions: patientVersions(studyUid), findings, impression, ...reportContents(services, studyUid) };
 }
+/** What other windows wrote counts too, also where the news of it did not come. */
+export function catchUp(studyUid: string) {
+  reportStore.catchUp(studyUid);
+  keyImageStore.catchUp();
+}
 export type ReportNow = ReturnType<typeof reportNow>;
 
 /** The same for two reports that would be written the same. */
@@ -122,6 +131,7 @@ export async function saveReport({ servicesManager, extensionManager }, studyUid
     if (!(await tagsForSaving([studyUid], 'report'))) return undefined;
     const [dataSource] = extensionManager.getActiveDataSource();
     // What is sent is what is recorded: the reader may go on typing while the archive answers.
+    catchUp(studyUid);
     const now = reportNow(servicesManager.services, studyUid);
     if (reportStore.texts(studyUid).length || !sameReport(now, shown)) return 'changed';
     const { tags, findings, impression, measurements, keyImages } = now;
@@ -142,8 +152,8 @@ export async function saveReport({ servicesManager, extensionManager }, studyUid
 /**
  * Reads the newest Leniewer report SR of each study as its metadata arrives.
  * It replaces the local text only when it is newer than what this
- * workstation last saved or read, and there are no unsaved local edits made
- * after it was written.
+ * workstation last saved or read, and no unsaved text is here, shown or put
+ * aside. Otherwise it is named, and shown when the reader asks (`otherReport`).
  */
 export function startReportImport() {
   visit += 1;
@@ -165,7 +175,7 @@ export function startReportImport() {
     if (local.savedSrUid === newest.SOPInstanceUID) return reportStore.touch();
     if (local.savedAt && at <= local.savedAt) return;
     // However old: text that nobody saved is not replaced by another reader's.
-    const unsavedLocalEdits = textOf(local) !== (local.savedText ?? textOf({ findings: '', impression: '' }));
+    const unsavedLocalEdits = !!reportStore.aside(studyUid) || textOf(local) !== (local.savedText ?? textOf({ findings: '', impression: '' }));
     if (unsavedLocalEdits || reportStore.texts(studyUid).length) return reportStore.touch();
     shownHere.add(newest.SOPInstanceUID);
     reportStore.markSaved(studyUid, { srUid: newest.SOPInstanceUID, at, ...read }, true);

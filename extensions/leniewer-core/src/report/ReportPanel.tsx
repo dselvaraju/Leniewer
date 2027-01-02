@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
@@ -8,9 +8,9 @@ import { useFindingsChanged } from '../findings/findings';
 import { FindingWords } from '../findings/FindingRow';
 import { clock, day } from '../ui/dates';
 import { reportContents } from './collect';
-import { DraftNews, DraftText, TwoTexts } from './DraftText';
+import { DraftNews, DraftText, TwoTexts, TwoTextsSoon } from './DraftText';
 import { reportStore } from './reportStore';
-import { notOpenHere, otherReport, refusedText, reportStatus, showOtherReport } from './reportSync';
+import { catchUp, notOpenHere, otherReport, refusedText, reportStatus, showOtherReport } from './reportSync';
 import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, otherReportText, STATUS_TEXT } from './status';
 
 /** The study the report is for: the current (first) study of the session. */
@@ -40,9 +40,37 @@ export function ReportPanel() {
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
 
+  /** The caret is in a field. */
+  const [typing, setTyping] = useState(false);
+  const left = useRef(0);
+  useEffect(() => {
+    setTyping(false);
+    if (studyUid) catchUp(studyUid);
+    return () => window.clearTimeout(left.current);
+  }, [studyUid]);
+  const fields = {
+    onFocus: () => {
+      window.clearTimeout(left.current);
+      setTyping(true);
+    },
+    onBlur: (e: React.FocusEvent) => {
+      // Another window in front, not another place in this one.
+      if (document.activeElement === e.target) return;
+      // After the press that took the caret away, which must not find the buttons moved.
+      left.current = window.setTimeout(() => setTyping(false), 250);
+    },
+  };
+
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
   const another = otherReport(studyUid);
-  const twoTexts = reportStore.texts(studyUid).length > 0;
+  const isTwo = reportStore.texts(studyUid).length > 0;
+  /** The choice takes the place of the fields once the reader has left them. */
+  const twoTexts = isTwo && !typing;
+  const chooseNow = () => {
+    window.clearTimeout(left.current);
+    setTyping(false);
+    window.setTimeout(() => document.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3')?.focus());
+  };
   const status = reportStatus(services, studyUid);
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
   const notOpen = notOpenHere(services, studyUid);
@@ -51,7 +79,8 @@ export function ReportPanel() {
   return (
     <div className="lw-keys" data-cy="leniewer-report-panel" style={{ overflowY: 'auto' }}>
       <DraftNews studyUid={studyUid} />
-      {another && !twoTexts && (
+      {isTwo && typing && <TwoTextsSoon onChoose={chooseNow} />}
+      {another && !isTwo && (
         <p className="lw-match-note" data-cy="lw-report-other">
           {otherReportText(another, (date, time) => [day(date), clock(time)].filter(Boolean).join(' '))}{' '}
           <Button onClick={() => showOtherReport(studyUid)} data-cy="lw-report-show-other">Show it</Button>
@@ -64,7 +93,9 @@ export function ReportPanel() {
           <div className="lw-keys-head">
             <span className="lw-keys-title">Findings</span>
           </div>
-          <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
+          <div {...fields}>
+            <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
+          </div>
         </>
       )}
 
@@ -94,7 +125,9 @@ export function ReportPanel() {
           <div className="lw-keys-head" style={{ marginTop: 12 }}>
             <span className="lw-keys-title">Impression</span>
           </div>
-          <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
+          <div {...fields}>
+            <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
+          </div>
         </>
       )}
       <p className="lw-set-hint" data-cy="leniewer-report-keyimages">
@@ -126,7 +159,7 @@ export function ReportPanel() {
 
       <div className="lw-keys-foot" style={{ flexWrap: 'wrap' }}>
         <span className="lw-set-hint" data-cy="leniewer-report-status">
-          {canSave ? STATUS_TEXT[status] : NO_REPORTS_HERE}
+          {isTwo ? 'Choose the text first.' : canSave ? STATUS_TEXT[status] : NO_REPORTS_HERE}
         </span>
         <Button variant="primary" style={{ marginLeft: 'auto' }} data-cy="leniewer-report-review" onClick={() => commandsManager.run('leniewerReviewReport')}>
           Review and finish

@@ -36,8 +36,10 @@ let items: KeyImage[] = [];
 const onlyHere = new Set<string>();
 let version = 0;
 
+const placed = () => [...byStudy.values()].flat().map(k => (places.has(keyOf(k)) ? { ...k, ...places.get(keyOf(k)) } : k));
+
 function changed() {
-  items = [...byStudy.values()].flat().map(k => (places.has(keyOf(k)) ? { ...k, ...places.get(keyOf(k)) } : k));
+  items = placed();
   version += 1;
   listeners.forEach(l => l());
 }
@@ -94,6 +96,7 @@ export const keyImageStore = {
     found.forEach((place, k) => places.set(keyOf(k), place));
     changed();
   },
+  catchUp,
   clear(studyUids: string[]) {
     studyUids.forEach(uid => update(uid, () => []));
     changed();
@@ -106,11 +109,24 @@ export const keyImageStore = {
 };
 
 kept.takeOver<KeyImage[]>('leniewer.keyImages.v1', old =>
-  [...new Set(old.map(k => k.studyInstanceUid))].every(uid => !!kept.read(uid) || kept.write(uid, old.filter(k => k.studyInstanceUid === uid)))
+  [...new Set(old.filter(Boolean).map(k => k.studyInstanceUid))]
+    .map(uid => {
+      const own = old.filter(k => k?.studyInstanceUid === uid);
+      if (kept.read(uid) || kept.write(uid, own)) return true;
+      byStudy.set(uid, own);
+      onlyHere.add(uid);
+      return false;
+    })
+    .every(Boolean)
 );
-kept.studies().forEach(uid => byStudy.set(uid, kept.read(uid) ?? []));
-changed();
+function catchUp() {
+  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, kept.read(uid) ?? []));
+  const before = JSON.stringify(items);
+  items = placed();
+  if (JSON.stringify(items) !== before) changed();
+}
+catchUp();
 kept.follow((studyUid, now) => {
   byStudy.set(studyUid, now);
   changed();
-});
+}, catchUp);

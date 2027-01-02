@@ -30,9 +30,14 @@ const listeners = new Set<() => void>();
 const synced: Record<string, Synced> = {};
 let version = 0;
 
-kept.takeOver<Record<string, Synced>>('leniewer.keyImages.synced.v1', old => Object.entries(old).every(([uid, s]) => !!kept.read(uid) || kept.write(uid, s)));
-kept.studies().forEach(uid => (synced[uid] = kept.read(uid)!));
-kept.follow((studyUid, now) => hear(studyUid, now));
+kept.takeOver<Record<string, Synced>>('leniewer.keyImages.synced.v1', old => Object.entries(old).map(([uid, s]) => !!kept.read(uid) || kept.write(uid, s)).every(Boolean));
+const catchUp = () =>
+  kept.studies().forEach(uid => {
+    const now = kept.read(uid);
+    if (now && JSON.stringify(now) !== JSON.stringify(synced[uid])) hear(uid, now);
+  });
+catchUp();
+kept.follow(hear, catchUp);
 
 function hear(studyUid: string, now: Synced) {
   synced[studyUid] = now;
@@ -205,6 +210,8 @@ export function startKeyImageImport({ servicesManager }) {
       resolve();
     }),
     displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, resolve),
+    // Flagged in another window, where the same file has another id.
+    { unsubscribe: keyImageStore.subscribe(follow) },
   ];
   // Series already in the store (e.g. the study was opened earlier in this session).
   DicomMetadataStore.getStudyInstanceUIDs?.().forEach((studyUid: string) =>

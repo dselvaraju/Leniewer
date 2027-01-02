@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { Button } from '../ui';
-import { Text, together } from './drafts';
+import { Button, Icon } from '../ui';
+import { together } from './drafts';
+import type { Text } from './drafts';
 import { reportStore } from './reportStore';
 
 /** "14:05", with the day where it is another one. */
@@ -48,14 +49,39 @@ export function DraftText({ studyUid, field, label, rows, placeholder }: Props) 
   );
 }
 
+const TWO_TEXTS = 'This report was changed in two windows. Both texts are kept. Choose one before saving.';
+
+/** Said above the fields while the reader is still typing: they are not taken away under the keys. */
+export function TwoTextsSoon({ onChoose }: { onChoose: () => void }) {
+  return (
+    <div className="lw-two-texts" role="alert" data-cy="lw-two-texts-soon">
+      <p className="lw-two-texts-head">
+        <Icon name="warning" size={17} />
+        <span>{TWO_TEXTS}</span>
+      </p>
+      <Button variant="secondary" onClick={onChoose} data-cy="lw-two-texts-choose">Choose the text</Button>
+    </div>
+  );
+}
+
 /** Two windows wrote without knowing of each other. Nothing is lost, and nothing is saved until the reader chose. */
 export function TwoTexts({ studyUid }: { studyUid: string }) {
   const texts = reportStore.texts(studyUid);
   const mineFirst = [...texts].sort((a, b) => Number(b.mine) - Number(a.mine));
-  const others = (chosen: Text) => together(mineFirst.filter(t => t !== chosen));
+  const ref = useRef<HTMLElement>(null);
+  // Chosen, here or in the other window: the keyboard goes on in the text, and no key falls through to the images.
+  useLayoutEffect(() => {
+    const group = ref.current;
+    return () => {
+      if (group?.contains(document.activeElement)) window.setTimeout(() => document.querySelector<HTMLElement>('[data-cy=leniewer-report-findings]')?.focus());
+    };
+  }, []);
   return (
-    <section className="lw-two-texts" role="group" aria-label="Two texts" data-cy="lw-two-texts">
-      <h3 tabIndex={-1} role="alert">This report was changed in two windows. Both texts are kept. Choose one before saving.</h3>
+    <section ref={ref} className="lw-two-texts" role="group" aria-label="Two texts" data-cy="lw-two-texts" onKeyDown={e => e.stopPropagation()}>
+      <h3 className="lw-two-texts-head" tabIndex={-1} role="alert">
+        <Icon name="warning" size={17} />
+        <span>{TWO_TEXTS}</span>
+      </h3>
       {mineFirst.map(t => (
         <div key={`${t.window}.${t.n}`} className="lw-two-texts-one" data-cy="lw-two-texts-one">
           <b>{t.mine ? 'In this window' : `In ${texts.some(o => o.mine) ? 'the other window' : 'a window'}, ${whenOf(t.at)}`}</b>
@@ -63,7 +89,7 @@ export function TwoTexts({ studyUid }: { studyUid: string }) {
           <p>{t.findings || 'None.'}</p>
           <span>Impression</span>
           <p>{t.impression || 'None.'}</p>
-          <Button variant="secondary" onClick={() => reportStore.choose(studyUid, t, others(t))} data-cy="lw-two-texts-keep">
+          <Button variant="secondary" onClick={() => reportStore.choose(studyUid, t, mineFirst.filter(o => o !== t))} data-cy="lw-two-texts-keep">
             {t.mine ? 'Keep the text of this window' : texts.some(o => o.mine) ? 'Take the other text' : `Take the text of ${whenOf(t.at)}`}
           </Button>
         </div>
@@ -90,7 +116,7 @@ export function DraftNews({ studyUid }: { studyUid: string }) {
       {aside && (
         <p className="lw-set-hint" data-cy="lw-draft-aside">
           The other text was put aside.{' '}
-          <Button onClick={() => reportStore.choose(studyUid, aside, now)} data-cy="lw-draft-back">
+          <Button onClick={() => reportStore.choose(studyUid, aside, [now])} data-cy="lw-draft-back">
             Bring it back
           </Button>
         </p>
