@@ -348,3 +348,8 @@ Still open, minor:
 **Gate 5, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: APPROVE** (fourth round), if gate 4 passes, the GitHub checks are green and the record is corrected. Low: from the planes view a series of another plane was still hung; the end slice of a pair half a step apart.
 
 **Gate 4, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: RETURN** (fourth). After a failed load, opening the prior from the series list left the pane with "No matching series in prior"; the same after choosing another layout while the prior was being opened (safety). Minor and older: preset names cut at 360 px, the measurement menu is not in the Tide style. The first is fixed in the next commit at its root, with tests.
+
+**GitHub checks, 2 Jan 2027. Commit c4ffb53: FAILED**, four tests. Both gates had missed the first, because that test removes objects from the archive and is not run on the shared test server:
+- A key image removed here came back from the archive when the study was opened again. Since the damaged drafts of step A1, the record of what the archive holds was written but never read. Fixed, with a test that does not touch the archive.
+- On a slow computer, Find could drop the first letters typed, and Enter then ran another tool (1 of 14 tries in a slowed browser, 0 of 14 after the fix).
+- Two new tests were wrong: one named a date that moves with the day, one read the image number before it had settled.

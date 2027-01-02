@@ -43,3 +43,15 @@ test('key images: K flags the current image, the panel lists it and jumps back',
   await expect(badge).toHaveCount(0);
   await expect(panel).toContainText('Key images (0)');
 });
+
+test('what the archive holds is remembered after the study is opened again', async ({ page }) => {
+  // Not read back, a flag removed here would return from the archive on the next open.
+  await page.addInitScript(
+    uid => localStorage.setItem(`leniewer.keyImages.synced.v2.${uid}`, JSON.stringify({ kosUid: '1.2.3', signature: '1.2.4#1', time: Date.now() + 1e9, count: 1 })),
+    petct!
+  );
+  await page.goto(`/reading?StudyInstanceUIDs=${petct}`);
+  await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible({ timeout: 30_000 });
+  await openCard(page, 'keyImages');
+  await expect(page.locator('[data-cy=leniewer-key-images-panel]')).toContainText('Removed here. The archive still has 1 key image.');
+});

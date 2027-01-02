@@ -394,9 +394,9 @@ test('"Current beside prior" goes to the newest prior, also when an older one is
     '00100040': text('CS', 'O'),
   }));
   await open(page, `${current},${other}`);
-  await expect(page.locator('[data-cy=lw-strip], body').last()).toContainText('01 Jul 2026');
+  await expect(page.locator('body')).toContainText('Prior · 5 mo earlier');
   await page.locator('[data-cy=lw-dock-compare]').click();
-  await expect(inMenu(page, 'Current beside prior')).toContainText('01 Jul 2026');
+  await expect(inMenu(page, 'Current beside prior')).toContainText('5 mo earlier');
   await inMenu(page, 'Current beside prior').click();
   await expect(page.locator('[data-cy=lw-viewport-study-tag]')).toHaveText([/^Current$/, /^Prior · 5 mo earlier$/], { timeout: 15_000 });
 });
@@ -416,7 +416,11 @@ test('a series the reader hangs on the left while the prior is opened stays, and
     const pt = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT');
     grid.setDisplaySetsForViewports([{ viewportId: [...grid.getState().viewports.keys()][0], displaySetInstanceUIDs: [pt.displaySetInstanceUID] }]);
   });
+  await expect(panes(page).first()).toContainText('PT Se');
+  await expect(number(page, 0)).toHaveText(/^1 \//);
   await wheel(page, 0, 5);
+  await expect(number(page, 0)).not.toHaveText(/^1 \//);
+  await page.waitForTimeout(500);
   const before = await number(page, 0).innerText();
   // The prior has CT only: nothing of it goes beside a PET.
   await expect(page.locator('[data-cy=lw-empty-slot]')).toHaveText('No matching series in prior', { timeout: 15_000 });
@@ -536,7 +540,7 @@ test('safety: a pane kept for a prior is filled when the prior comes, by the ser
   await pressBeside(page);
   await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
   fail = false;
-  await page.locator('[data-region=strip], body').last().getByRole('button', { name: /CT Chest \(prior\)|01 Jul 2026/ }).first().click();
+  await page.locator('[data-region=strip], body').last().getByRole('button', { name: /CT Chest \(prior\)/ }).first().click();
   await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
   await expect(slot).toHaveCount(0);
 

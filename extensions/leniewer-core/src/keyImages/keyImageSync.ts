@@ -24,7 +24,9 @@ import {
  */
 /** time: when that KOS was written (ms since epoch, UTC). count: images it holds. */
 type Synced = { kosUid: string; signature: string; time: number; count: number };
-const kept = studyStorage<Synced>('leniewer.keyImages.synced.v2', 200, s => s?.time ?? 0);
+const soundSynced = (s: any): Synced | undefined =>
+  typeof s?.kosUid === 'string' && typeof s.signature === 'string' && Number.isFinite(s.time) && Number.isFinite(s.count) ? s : undefined;
+const kept = studyStorage<Synced>('leniewer.keyImages.synced.v2', 200, s => s.time, soundSynced);
 
 const listeners = new Set<() => void>();
 const synced: Record<string, Synced> = {};

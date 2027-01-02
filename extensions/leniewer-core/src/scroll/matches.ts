@@ -22,7 +22,7 @@ function anchors(matches: Matches, s: Stack, t: Stack): [Anchor, Anchor] | undef
 
 /** By what the places of one stack are known in another, if at all. */
 export const linkedBy = (matches: Matches, a: Stack, b: Stack): 'position' | 'match' | undefined =>
-  a.frame === b.frame ? 'position' : anchors(matches, a, b) && 'match';
+  a.frame === b.frame ? 'position' : anchors(matches, a, b) ? 'match' : undefined;
 
 /**
  * The place in `to` of a slice of `from`. The same both ways, also for stacks
