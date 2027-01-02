@@ -1,13 +1,14 @@
 /**
  * What this workstation keeps for each study, under a name of its own: windows
  * with different studies open never write over each other's.
+ * `sound` leaves out what is damaged: no record may keep a study from opening.
  */
-export function studyStorage<T>(prefix: string, limit: number, age: (value: T) => number) {
+export function studyStorage<T>(prefix: string, limit: number, age: (value: T) => number, sound: (value: unknown) => T | undefined) {
   const nameOf = (studyUid: string) => `${prefix}.${studyUid}`;
   const uidOf = (key: string | null) => (key?.startsWith(`${prefix}.`) ? key.slice(prefix.length + 1) : undefined);
   const parse = (raw: string | null): T | undefined => {
     try {
-      return raw ? JSON.parse(raw) : undefined;
+      return raw ? sound(JSON.parse(raw)) : undefined;
     } catch {
       return undefined;
     }

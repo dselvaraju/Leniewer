@@ -1,5 +1,5 @@
 import { studyStorage } from '../saving/studyStorage';
-import { choose, Draft, dropAside, merge, NOTHING, shownIn, Text, together, Version, write } from './drafts';
+import { choose, Draft, dropAside, merge, NOTHING, shownIn, soundDraft, Text, textsIn, together, Version, write } from './drafts';
 import { textOf } from './status';
 
 const EMPTY: Text = { findings: '', impression: '' };
@@ -29,7 +29,7 @@ export interface StudyReport {
 
 type Saving = Text & { srUid: string; at: number; final: boolean; images?: string[]; /** What was put aside when saving began, which goes now. */ done?: Text[] };
 
-const kept = studyStorage<Draft>('leniewer.report.v2', 200, draft => Math.max(...draft.versions.map(v => v.at), draft.saved?.at ?? 0));
+const kept = studyStorage<Draft>('leniewer.report.v2', 200, draft => Math.max(...draft.versions.map(v => v.at), draft.saved?.at ?? 0), soundDraft);
 /** This window, by when it was opened. */
 const ME = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const listeners = new Set<() => void>();
@@ -139,8 +139,8 @@ export const reportStore = {
   },
   /** Texts written in two windows without knowing of each other, oldest first; empty when there is one. `mine`: of this window. */
   texts(studyUid: string): (Version & { mine: boolean })[] {
-    const { versions } = draftOf(studyUid);
-    return versions.length > 1 ? versions.map(v => ({ ...v, mine: v.window === ME })) : [];
+    const texts = textsIn(draftOf(studyUid));
+    return texts.length > 1 ? texts.map(v => ({ ...v, mine: v.window === ME })) : [];
   },
   /** The reader's choice between them, made of the texts `used`. All others are put aside. */
   choose(studyUid: string, text: Text, used: Text[] = []) {

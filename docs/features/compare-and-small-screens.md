@@ -89,6 +89,7 @@ The switch in the menu says what is true: "Scroll together, 2 of 3 panes". On wi
 **Looks.** On images both looks use the image colours: #EEF1F1, warnings #FFC46B, button #8FF0D2 in Tide and #8FA3FF in Studio. The bar is surface 1 with the kit's buttons.
 
 ## Small follow-ups
+Built (A1), except that a part of "Not in this report" cannot be pressed yet.
 - **A finding or key image pressed:** the pane that shows it becomes the active one, before the next key is read, so K flags what is looked at. A key image goes to a pane that already shows its series, as findings do; else to the active one. If nothing opened, the active pane stays.
 - **"Not in this report"** also counts key images flagged on the other open studies: "2 on the prior of 1 Jul 2026, 1 key image on the prior of 1 Jul 2026, 1 hidden". Pressing one goes to it. Studies not open are not counted.
 - **The note on another report.** "Newer" goes, as it rests on two clocks. On screen and on paper, with the same date and time in our format:
@@ -306,8 +307,7 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 
 **Gate 5, 2 Jan 2027. Commit f79eeb3 (C1). Decision: APPROVE** (third round), if the GitHub checks are green.
 
-Left open by both, for the next part:
-- Should-fix: a damaged stored draft (`{}`, a missing `versions` or `seen`) stops its study from opening. Check a draft when it is read.
-- Low: in `merge` and `write`, a text put aside can be dropped when a window that missed the news retypes the very same words without a pause. Seen in a simulation only. Carry over what storage has aside, and add repeated words to the random unit test.
-- Low: no browser test presses "Show it" in a window that missed the news.
-- Minor: Tab from the choice to "Review and finish" takes the choice away. Holding Enter on a choice adds blank lines to Findings. A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.
+Left open, and closed in the next part (step A1): a damaged or early-build draft kept its study from opening or from typing (tester); a text put aside could be dropped when a window that missed the news retyped the very same words (approver, in a simulation; now 0 losses in 200,000 runs); "Show it" has its own test with two windows; Tab and a held Enter at the choice.
+
+Still open, minor:
+- A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.

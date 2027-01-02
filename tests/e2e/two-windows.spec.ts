@@ -190,7 +190,7 @@ test('safety: a window that missed the news does not send the old text', async (
   expect(archive.stored).toHaveLength(0);
 });
 
-test('safety: "Bring it back" and "Show it" drop no text that the other window wrote meanwhile', async ({ page, context }) => {
+test('safety: "Bring it back" drops no text that the other window wrote meanwhile', async ({ page, context }) => {
   const archive = new PretendArchive();
   await archive.on(page);
   await page.addInitScript(() => window.addEventListener('storage', e => (window as any).asleep && e.stopImmediatePropagation(), true));
@@ -223,6 +223,37 @@ test('safety: "Bring it back" and "Show it" drop no text that the other window w
   await expect(field(page)).toHaveValue(/First of b[\s\S]*Second of b/);
   await page.locator('[data-cy=lw-draft-back]').press('Enter');
   await expect(field(page)).toHaveValue(/Third of b/);
+});
+
+test('a damaged draft does not stop its study from opening, nor typing', async ({ page }) => {
+  await page.addInitScript(uid => sessionStorage.getItem('done') || (sessionStorage.setItem('done', '1'), localStorage.setItem(`leniewer.report.v2.${uid}`, '{}')), study!);
+  await open(page, study!);
+  await field(page).fill('Typed after all');
+  await expect(field(page)).toHaveValue('Typed after all');
+  await open(page, study!);
+  await expect(field(page)).toHaveValue('Typed after all');
+});
+
+test('the choice stays while the keyboard moves on, and a key held down on it types nothing', async ({ page, context }) => {
+  await open(page, study!);
+  const there = await window2(context, study!);
+  await sleep(there, true);
+  await field(page).fill('Mine');
+  await field(there).fill('Theirs');
+  await there.locator('[data-cy=lw-two-texts-choose]').press('Enter');
+  await two(there).locator('[data-cy=lw-two-texts-both]').focus();
+  await there.keyboard.press('Tab');
+  await expect(two(there)).toBeVisible();
+  await there.locator('[data-cy=leniewer-report-review]').focus();
+  await expect(two(there)).toBeVisible();
+  await two(there).locator('[data-cy=lw-two-texts-keep]').first().focus();
+  for (let i = 0; i < 4; i++) await there.keyboard.down('Enter');
+  await expect(field(there)).toBeFocused();
+  for (let i = 0; i < 4; i++) await there.keyboard.down('Enter');
+  await there.keyboard.up('Enter');
+  await expect(field(there)).toHaveValue('Theirs');
+  await there.keyboard.press('Enter');
+  await expect(field(there)).toHaveValue('Theirs\n');
 });
 
 test('safety: the keyboard stays in the report while the choice waits', async ({ page, context }) => {

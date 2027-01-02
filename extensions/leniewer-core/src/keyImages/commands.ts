@@ -80,7 +80,7 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
       }
     },
 
-    /** Show a key image: load its series in the active viewport at that image. */
+    /** Show a key image: in the pane that has its series, else in the active one. */
     leniewerShowKeyImage: async ({ image }: { image: KeyImage }) => {
       const k = image && keyImageStore.find(image);
       if (!k) return;
@@ -92,8 +92,15 @@ export function getKeyImageActions({ servicesManager, commandsManager, extension
         notify('That series is not loaded in this session.', 'warning');
         return;
       }
-      const viewportId = viewportGridService.getActiveViewportId();
       const { ds, index, imageId } = place;
+      // A pane that shows the series already, as findings do, else the active one. Planes do not show a stored image.
+      const active = viewportGridService.getActiveViewportId();
+      const shows = (id: string) =>
+        viewportGridService.getDisplaySetsUIDsForViewport(id)?.[0] === ds.displaySetInstanceUID &&
+        cornerstoneViewportService.getCornerstoneViewport(id)?.getImageIds?.().includes(imageId) &&
+        typeof cornerstoneViewportService.getCornerstoneViewport(id).setBlendMode !== 'function';
+      const viewportId = shows(active) ? active : ([...viewportGridService.getState().viewports.keys()].find(shows) ?? active);
+      if (viewportId !== active) viewportGridService.setActiveViewportId(viewportId);
       const displaySetInstanceUIDs = [ds.displaySetInstanceUID];
       // Cine would carry on from the flagged image at once.
       const { cineService } = servicesManager.services;

@@ -87,11 +87,11 @@ test('safety: a newer report of another reader is said where text here was not s
   await ready(page);
   await look(page);
   await expect(review(page).locator('[data-cy=lw-review-findings]')).toContainText('Mine');
-  await expect(note(page, 'otherReport')).toContainText('The archive has another final report of this study, of 31 Dec 2099');
+  await expect(note(page, 'otherReport')).toContainText(/The archive has another final report of this study, dated 31 Dec 2099( \d\d:\d\d)?\. It is not shown, as there is unsaved text on this workstation\./);
   await expect(note(page, 'otherReport')).toContainText('Saving adds a second report beside it.');
   await print(page);
   await expect(paper(page, 'status')).toHaveText('Draft, not saved to the archive');
-  await expect(paper(page, 'newer')).toContainText('The archive has another final report of this study, of 31-Dec-2099');
+  await expect(paper(page, 'newer')).toContainText(/another final report of this study, dated 31 Dec 2099( \d\d:\d\d)?\./);
 
   // It can be looked at, and the text here brought back.
   await review(page).locator('[data-cy=lw-dialog-close]').click();
@@ -107,13 +107,48 @@ test('safety: a newer report of another reader is said where text here was not s
   await ready(page);
   await openCard(page, 'report');
   await expect(field(page, 'findings')).toHaveValue('Newer');
-  await expect(page.locator('[data-cy=lw-report-other]')).toContainText('of 01 Jan 2100');
+  await expect(page.locator('[data-cy=lw-report-other]')).toContainText('dated 01 Jan 2100');
   await page.locator('[data-cy=lw-report-show-other]').click();
   await expect(field(page, 'findings')).toHaveValue('Newest');
   await page.locator('[data-cy=lw-draft-back]').click();
   await expect(field(page, 'findings')).toHaveValue('Mine');
   await finish(page, 'final');
   await expect(note(page, 'otherReport')).toHaveCount(0);
+});
+
+test('safety: "Show it" keeps the text that another window wrote and this one missed', async ({ page, context }) => {
+  const archive = new PretendArchive();
+  await archive.on(page);
+  await page.addInitScript(() => window.addEventListener('storage', e => (window as any).asleep && e.stopImmediatePropagation(), true));
+  await open(page, study!);
+  await write(page, 'Theirs');
+  await finish(page, 'final');
+  archive.stored = [copy(archive.stored[0], '1.2.3.4', 'Newer')];
+  await review(page).locator('[data-cy=lw-dialog-close]').click();
+  await write(page, 'Mine');
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(k => k.startsWith('leniewer.report.v2.'))!;
+    const draft = JSON.parse(localStorage[key]);
+    delete draft.saved;
+    localStorage[key] = JSON.stringify(draft);
+  });
+  await page.reload();
+  await ready(page);
+  await openCard(page, 'report');
+  await expect(page.locator('[data-cy=lw-report-show-other]')).toBeVisible();
+
+  const there = await context.newPage();
+  await open(there, study!);
+  await openCard(there, 'report');
+  await page.evaluate(() => ((window as any).asleep = true));
+  await field(there, 'findings').fill('Written over there');
+  await there.waitForTimeout(1000);
+  await expect(field(page, 'findings')).toHaveValue('Mine');
+  // By script: a click would bring the window to the front, and with it the news.
+  await page.locator('[data-cy=lw-report-show-other]').evaluate((b: HTMLElement) => b.click());
+  await expect(field(page, 'findings')).toHaveValue('Newer');
+  await page.locator('[data-cy=lw-draft-back]').click();
+  await expect(field(page, 'findings')).toHaveValue(/Written over there/);
 });
 
 test('safety: a report that could not be loaded is not passed over on paper', async ({ page, context }) => {

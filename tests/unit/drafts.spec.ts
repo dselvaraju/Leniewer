@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { choose, Draft, merge, NOTHING, shownIn, together, write } from '../../extensions/leniewer-core/src/report/drafts';
+import { choose, Draft, merge, NOTHING, shownIn, soundDraft, textsIn, together, write } from '../../extensions/leniewer-core/src/report/drafts';
 
 const text = (findings: string, impression = '') => ({ findings, impression });
 const all = (d: Draft) => d.versions.map(v => v.findings);
@@ -57,7 +57,7 @@ test('safety: whatever a choice is made of, every other text is put aside, and t
   expect(back.versions[0].aside).toEqual([text('a1'), text('b2')]);
   // Both windows take the same words, each with another text put aside.
   const [x, y] = [choose(write(NOTHING, 'a', text('x'), 1), 'a', text('same'), 2), choose(write(NOTHING, 'b', text('y'), 1), 'b', text('same'), 3)];
-  expect(merge(x, y).versions.map(v => v.aside)).toEqual([[text('x'), text('y')]]);
+  expect(textsIn(merge(x, y)).map(v => v.aside)).toEqual([[text('x'), text('y')]]);
   expect(JSON.stringify(merge(x, y))).toBe(JSON.stringify(merge(y, x)));
   expect(merge(merge(x, y), x)).toEqual(merge(x, y));
 });
@@ -84,4 +84,27 @@ test('safety: random work in three windows, news late or never in between: no te
     for (const w of windows) for (const t of all(own[w])) for (const word of t.trim().split(' ')) expect(words).toContain(word);
     expect(JSON.stringify([...windows].reverse().map(w => own[w]).reduce(merge))).toBe(JSON.stringify(end));
   }
+});
+
+test('safety: a text put aside stays when a window that missed it types the same words, and types on', () => {
+  const a = choose(merge(write(NOTHING, 'a', text('T'), 1), write(NOTHING, 'c', text('put aside'), 2)), 'a', text('T'), 3);
+  // b knows nothing of it. What it stores meets a's text, but while it types it keeps its own draft.
+  const b1 = write(NOTHING, 'b', text('T'), 4);
+  const stored = merge(b1, a);
+  expect(textsIn(stored)).toHaveLength(1);
+  expect(shownIn(stored, 'b')!.aside).toEqual([text('put aside')]);
+  const after = merge(write(b1, 'b', text('T and on'), 5), stored);
+  expect(textsIn(after).flatMap(v => [v.findings, ...(v.aside ?? []).map(t => t.findings)])).toContain('put aside');
+  // Had it seen the other, its next text takes over what is aside.
+  expect(textsIn(write(stored, 'b', text('T and on'), 5)).map(v => [v.findings, v.aside])).toEqual([['T and on', [text('put aside')]]]);
+});
+
+test('a damaged draft opens with what is whole in it', () => {
+  for (const bad of [null, 5, 'x', undefined]) expect(soundDraft(bad)).toBeUndefined();
+  for (const bad of [{}, [], { versions: [null, {}, 3] }, { versions: {}, seen: 4, saved: {} }]) expect(soundDraft(bad)).toEqual(NOTHING);
+  const v = { ...text('kept'), window: 'a', n: 2, at: 1 };
+  // An early build kept one text aside, not a list.
+  expect(soundDraft({ versions: [{ ...v, aside: text('old') }] })).toEqual({ versions: [v], seen: { a: 2 } });
+  const whole = choose(merge(write(NOTHING, 'a', text('x'), 1), write(NOTHING, 'b', text('y'), 2)), 'a', text('x'), 3);
+  expect(JSON.stringify(soundDraft(JSON.parse(JSON.stringify(whole))))).toBe(JSON.stringify(whole));
 });

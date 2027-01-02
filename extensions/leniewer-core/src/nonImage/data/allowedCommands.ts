@@ -13,6 +13,7 @@ const ALLOWED = new Set([
   'setDisplaySetsForViewports',
   'jumpToMeasurement',
   'jumpToMeasurementViewport',
+  'leniewerShowFinding',
   'leniewerShowKeyImage',
   // Windows and menus, and saving what is already there.
   'closeContextMenu',

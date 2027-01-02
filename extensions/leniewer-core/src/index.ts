@@ -34,6 +34,7 @@ import { markSeries } from './toolbar/markSeries';
 import { CinePart } from './overlays/cine';
 import ViewportPrompt, { LENIEWER_PROMPT_MESSAGES } from './overlays/ViewportPrompt';
 import { keyImageStore } from './keyImages/keyImageStore';
+import { getFindingActions } from './findings/commands';
 import { getKeyImageActions } from './keyImages/commands';
 import { KeyImagesPanel } from './keyImages/KeyImagesPanel';
 import { ReportPanel } from './report/ReportPanel';
@@ -326,6 +327,7 @@ const leniewerCoreExtension = {
   getCommandsModule: ({ servicesManager, commandsManager, extensionManager }) => {
     const viewing = {
       ...getLeniewerViewingActions({ servicesManager, commandsManager }),
+      ...getFindingActions({ servicesManager, commandsManager }),
       ...getKeyImageActions({ servicesManager, commandsManager, extensionManager }),
       ...getReportActions({ servicesManager }),
     };
