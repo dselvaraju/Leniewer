@@ -172,3 +172,108 @@ test('safety: the words go when a series changes, and the pane that gets one com
   await page.evaluate(() => (window as any).commandsManager.run('toggleHangingProtocol', { protocolId: 'mpr' }));
   await expect(page.locator('[data-cy=lw-together]')).toHaveCount(0);
 });
+
+/** As the archive would describe other scans: the answers are rewritten on the way. `z` counts the slices from the lowest. */
+async function rewrite(page: Page, study: string, change: (row: any, i: number) => object) {
+  await page.route(new RegExp(`/studies/${study}/(series/[^/]+/)?metadata`), async r => {
+    const response = await r.fetch();
+    const rows: any[] = await response.json();
+    const z = (row: any) => Number(row['00200032']?.Value?.[2] ?? 0);
+    const order = [...rows].sort((a, b) => z(a) - z(b));
+    await r.fulfill({ response, json: rows.map(row => ({ ...row, ...change(row, order.indexOf(row)) })) });
+  });
+}
+const ui = (v: string) => ({ vr: 'UI', Value: [v] });
+const ds = (...v: number[]) => ({ vr: 'DS', Value: v });
+const FRAME = '00200052';
+const PLACE = '00200032';
+const TURNED = '00200037';
+const at = (row: any, z: number) => ds(row[PLACE].Value[0], row[PLACE].Value[1], z);
+
+test('safety: two patients with one frame of reference never follow each other, whatever is pressed', async ({ page }) => {
+  for (const uid of [current!, other!]) await rewrite(page, uid, () => ({ [FRAME]: ui('1.2.3.4') }));
+  await open(page, `${current},${other}`);
+  await hang(page, [{ study: current }, { study: other }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  await expect(words(page, 1)).toContainText('Scrolls alone: different patient');
+  await page.keyboard.press('m');
+  await expect(page.locator('[data-cy=lw-match-left]')).toContainText('pane 2, different patient');
+  await expect(page.locator('[data-cy=lw-match-do]')).toHaveCount(0);
+  await page.keyboard.press('m');
+  await page.keyboard.press('Escape');
+  const before = (await place(page, 1)).z;
+  await wheel(page, 0, 4);
+  await page.waitForTimeout(500);
+  expect((await place(page, 1)).z).toBe(before);
+  await expect(page.locator('[data-cy=lw-together]', { hasText: /together/i })).toHaveCount(0);
+});
+
+test('safety: other steps, filed the other way round, and a gap: always the nearest slice, or none', async ({ page }) => {
+  await rewrite(page, current!, (row, i) => ({ [FRAME]: ui('1.2.3.4'), [PLACE]: at(row, i) }));
+  // 5 mm apart, from top to bottom, and nothing between 50 and 70 mm.
+  await rewrite(page, prior!, (row, i) => ({ [FRAME]: ui('1.2.3.4'), [PLACE]: at(row, 200 - 5 * i >= 50 ? 220 - 5 * i : 200 - 5 * i) }));
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  let none = 0;
+  for (const notches of [3, 9, 110, 8, 6, 5, 8, 12, -7, -13, 25]) {
+    await wheel(page, 0, notches);
+    await page.waitForTimeout(700);
+    const [a, b] = [await place(page, 0), await place(page, 1)];
+    const inGap = a.z > 47.5 && a.z < 67.5;
+    if (inGap) none += 1;
+    await expect(words(page, 1)).toContainText(inGap ? 'Not together: no slice at this place' : BY_POSITION);
+    if (!inGap) expect(Math.abs(a.z - b.z)).toBeLessThanOrEqual(2.5);
+  }
+  expect(none).toBeGreaterThan(1);
+});
+
+test('safety: slices tilted by 12 degrees, and several images at one place, scroll alone and say why', async ({ page }) => {
+  const tilt = (12 * Math.PI) / 180;
+  await rewrite(page, current!, () => ({ [FRAME]: ui('1.2.3.4') }));
+  await rewrite(page, prior!, () => ({ [FRAME]: ui('1.2.3.4'), [TURNED]: ds(1, 0, 0, 0, Math.cos(tilt), Math.sin(tilt)) }));
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  await expect(words(page, 1)).toContainText('Scrolls alone: other plane');
+  await page.unrouteAll({ behavior: 'wait' });
+  await rewrite(page, current!, () => ({ [FRAME]: ui('1.2.3.4') }));
+  await rewrite(page, prior!, (row, i) => ({ [FRAME]: ui('1.2.3.4'), [PLACE]: at(row, Math.floor(i / 2)) }));
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  await expect(words(page, 1)).toContainText('Scrolls alone: several images at one place');
+});
+
+test('a slow image is waited for, and fast scrolling ends on the right one', async ({ page }) => {
+  await open(page, petct!);
+  await hang(page, [{ modality: 'CT' }, { modality: 'PT' }]);
+  const slow = await page.evaluate(() => (window as any).services.displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT').SeriesInstanceUID);
+  await page.route(url => url.href.includes(slow) && url.href.includes('/frames/'), async r => { await new Promise(f => setTimeout(f, 1500)); await r.continue(); });
+  await page.evaluate(() => (window as any).cornerstone.cache.purgeCache());
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  await wheel(page, 0, 20);
+  await expect(words(page, 1)).toContainText('Waiting for its image', { timeout: 3000 });
+  for (const i of [0, 1]) await expect(words(page, i)).toContainText(BY_POSITION, { timeout: 15_000 });
+  const [a, b] = [await place(page, 0), await place(page, 1)];
+  expect(Math.abs(a.z - b.z)).toBeLessThanOrEqual(b.step / 2 + 0.01);
+});
+
+test('"Current beside prior" puts them side by side, whatever was shown, and a second press goes back', async ({ page }) => {
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: prior }]);
+  const press = async () => {
+    await page.locator('[data-cy=lw-dock-compare]').click();
+    await page.locator('[data-cy=lw-dock-menu-compare] [data-menu-item]', { hasText: 'Current beside prior' }).click();
+  };
+  const tags = page.locator('[data-cy=lw-viewport-study-tag]');
+  await press();
+  await expect(tags).toHaveText([/^Current$/, /^Prior · .+ earlier$/]);
+  await press();
+  await expect(tags).toHaveCount(1);
+});

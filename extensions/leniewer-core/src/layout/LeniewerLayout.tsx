@@ -14,6 +14,7 @@ import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
+import { currentPrior } from './currentPrior';
 import { scrollTogether } from '../scroll/follower';
 import { MatchBar } from '../scroll/MatchBar';
 import { PLANES_ON } from '../scroll/words';
@@ -303,6 +304,15 @@ function LeniewerLayout({
             hint: keyOf(hotkeysManager, 'leniewer.focus'),
             keywords: 'focus full screen hide panels images only',
             run: toggleFocus,
+          },
+          {
+            id: 'leniewer.currentPrior',
+            group: 'Compare',
+            label: 'Current beside prior',
+            icon: 'prior',
+            keywords: 'compare previous study side by side old',
+            off: () => currentPrior(servicesManager.services).off,
+            run: () => commandsManager.run('leniewerCurrentPrior'),
           },
           {
             id: 'leniewer.scrollTogether',

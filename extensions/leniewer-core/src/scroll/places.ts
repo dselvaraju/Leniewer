@@ -26,7 +26,7 @@ const ONE_PLACE = 0.01;
 
 export const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const plus = (a: Vec, b: Vec, times = 1): Vec => [a[0] + b[0] * times, a[1] + b[1] * times, a[2] + b[2] * times];
-const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const isVec = (v: unknown): v is Vec => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
 export const samePlane = (a: Vec, b: Vec) => Math.abs(dot(a, b)) >= SAME_PLANE;

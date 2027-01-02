@@ -5,10 +5,10 @@ export const COMPARE = 'compare';
 export const PLACE_NAMES = ['Top', 'Upper right', 'Lower right', 'Bottom', 'Lower left', 'Upper left'];
 export const USUAL = ['Length', 'WindowLevel', 'Zoom', 'leniewer.keyImage', COMPARE, 'leniewer.undo'];
 
-const NAMES: Record<string, string> = { [COMPARE]: 'Compare', 'leniewer.cornerText': 'Corner text' };
+const NAMES: Record<string, string> = { [COMPARE]: 'Current beside prior', 'leniewer.cornerText': 'Corner text' };
 const nameOf = (id: string) => NAMES[id] ?? SHORT_LABELS[id] ?? leniewerToolbarButtons.find(b => b.id === id)?.props.label ?? id;
 
-/** All that a place can hold: every tool of the dock, and Compare. */
+/** All that a place can hold: every tool of the dock, and the current study beside its prior. */
 export const CHOICES = [...DOCK_GROUPS.flatMap(g => g.tools), COMPARE]
   .map(id => ({ value: id, label: nameOf(id) }))
   .sort((a, b) => a.label.localeCompare(b.label));
@@ -28,7 +28,7 @@ type Pane = { empty: boolean; nonImage: boolean; plane: boolean; canUndo: boolea
 
 /** Why a place cannot be used in the pane, or undefined. `off` is the tool's own reason. */
 export function whyDimmed(id: string, pane: Pane, off?: string): string | undefined {
-  if (id === COMPARE) return undefined;
+  if (id === COMPARE) return off;
   if (pane.nonImage) return off;
   if (pane.empty) return 'Open an image first';
   if (id === 'leniewer.keyImage' && pane.plane) return 'Works on original images, not on planes';

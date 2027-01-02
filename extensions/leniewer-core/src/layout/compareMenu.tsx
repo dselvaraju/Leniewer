@@ -1,4 +1,5 @@
 import React from 'react';
+import { currentPrior } from './currentPrior';
 import { scrollTogether } from '../scroll/follower';
 import { PLANES_ON, switchWords } from '../scroll/words';
 import { keyOf } from '../toolbar/labels';
@@ -35,7 +36,9 @@ export function compareSections({ servicesManager, commandsManager, hotkeysManag
   const { protocol, stage } = servicesManager.services.hangingProtocolService.getActiveProtocol?.() ?? {};
   const stages = protocol?.stages?.length > 1;
   const step = (id: string, label: string, icon: string) => ({ id, label, icon, hint: keyOf(hotkeysManager, id), run: () => commandsManager.run(id) });
+  const beside = currentPrior(servicesManager.services);
   return [
+    { entries: [{ id: 'leniewer.currentPrior', label: 'Current beside prior', icon: 'prior', hint: beside.hint, on: beside.on, isSwitch: true, off: beside.off, run: () => commandsManager.run('leniewerCurrentPrior') }] },
     {
       before: <GridPick onPick={(r, c, byKey) => (layout(r, c), close(byKey))} />,
       entries: LAYOUTS.map(l => ({ id: `lw-layout-${l.rows}x${l.cols}`, label: l.name, hint: `${l.rows} × ${l.cols}`, run: () => layout(l.rows, l.cols) })),

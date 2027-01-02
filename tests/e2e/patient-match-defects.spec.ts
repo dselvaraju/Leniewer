@@ -79,7 +79,7 @@ async function openWithLateStranger(page: Page, ...more: string[]) {
     await r.fulfill({ response, json: rows.map(row => ({ ...row, ...(late ? BOB : ANN), ...date })) });
   });
   await page.goto(`/reading?StudyInstanceUIDs=${[pair![0], petct, ...more].join(',')}`);
-  await expect(tags(page)).toHaveText(['Current', 'Prior'], { timeout: 30_000 });
+  await expect(tags(page)).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 30_000 });
   expect(await hung(page)).toEqual([pair![0], petct]);
   return async () => {
     down = false;

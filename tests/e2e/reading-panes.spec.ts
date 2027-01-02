@@ -18,7 +18,7 @@ const run = (page: Page, name: string, options = {}) => page.evaluate(([n, o]) =
 test('every pane says whose image it is, the window, the zoom and the image number', async ({ page }) => {
   await openStudy(page, `${study},${prior}`);
   await expect(panes(page)).toHaveCount(2);
-  for (const [i, tag] of ['Current', 'Prior'].entries()) {
+  for (const [i, tag] of ['Current', /^Prior · 5 mo earlier$/].entries()) {
     const pane = panes(page).nth(i);
     await expect(pane.locator('[data-cy=lw-viewport-study-tag]')).toHaveText(tag);
     // Told apart by shape as well as by colour.

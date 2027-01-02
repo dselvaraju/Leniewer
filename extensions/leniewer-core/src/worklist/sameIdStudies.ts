@@ -17,6 +17,7 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+export const sameIdStudies = (): Found => found;
 export const useSameIdStudies = (): Found => useSyncExternalStore(subscribe, () => found);
 
 /** Searches once the study being read has arrived. For one place on the screen. */

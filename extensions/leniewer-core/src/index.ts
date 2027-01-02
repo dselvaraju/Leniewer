@@ -25,6 +25,7 @@ import { LoadingCount, LoadingScreen } from './ui/ScanLine';
 import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
+import { toggleCurrentPrior } from './layout/currentPrior';
 import { installPaneState } from './overlays/paneState';
 import { installScrollTogether } from './scroll/follower';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
@@ -338,6 +339,7 @@ const leniewerCoreExtension = {
       ...getReportActions({ servicesManager }),
     };
     const actions = {
+      leniewerCurrentPrior: () => toggleCurrentPrior({ servicesManager, extensionManager }),
       leniewerMarkStudyOpen: () => markStudyOpen(),
       leniewerGetPerfSnapshot: () => getPerfSnapshot(),
       leniewerOpenExport: () => openExportDialog({ servicesManager, extensionManager }),

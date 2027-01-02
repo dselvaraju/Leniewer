@@ -210,20 +210,22 @@ test('opened with the pointer, a stray Enter runs nothing until the pointer move
   await expect(measure(page)).toContainText('Length');
 });
 
-test('Compare holds what the dock holds, where the ring was', async ({ page }) => {
-  await open(page);
-  const words = (selector: string) => page.locator(selector).evaluate(el => (el as HTMLElement).innerText);
-  await page.locator('[data-cy=lw-dock-compare]').click();
-  const inDock = await words('[data-cy=lw-dock-menu-compare]');
-  await page.keyboard.press('Escape');
+test("the Compare place puts the current study beside its prior, and takes it away again", async ({ page }) => {
+  await open(page, process.env.LENIEWER_CURRENT_STUDY!);
+  const tags = page.locator('[data-cy=viewport-pane] [data-cy=lw-viewport-study-tag]');
+  await expect(page.locator('[data-cy=lw-tray-older-study]').first()).toBeVisible({ timeout: 20_000 });
   const at = await rightClick(page);
   await page.mouse.click(at.x - 69, at.y + 40);
-  expect(await words('[data-cy=lw-dock-menu-compare]')).toBe(inDock);
-  const menu = await box(page, '[data-cy=lw-dock-menu-compare]');
-  expect(Math.abs(menu.x + menu.width / 2 - at.x)).toBeLessThan(3);
+  await expect(tags).toHaveText(['Current', /^Prior · .+ earlier$/], { timeout: 20_000 });
+  await rightClick(page);
+  await expect(place(page, 'compare')).toHaveAttribute('data-active', 'true');
+  await place(page, 'compare').click();
+  await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(1);
+  await expect(tags).toHaveText(['Current']);
+  // The grids are in the dock.
+  await page.locator('[data-cy=lw-dock-compare]').click();
   await page.locator('[data-cy=lw-layout-2x2]').click();
   await expect(page.locator('[data-cy=viewport-pane]')).toHaveCount(4);
-  await expect(page.locator('[role=menu]')).toHaveCount(0);
 });
 
 test('each reason: empty pane, message, planes; the ring stays open on it', async ({ page }) => {
@@ -261,8 +263,6 @@ test('each reason: empty pane, message, planes; the ring stays open on it', asyn
   await rightClick(page, { x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
   await place(page, 'Length').click({ force: true });
   await expect(reason(page)).toHaveText('Works on images only');
-  await place(page, 'compare').click();
-  await expect(page.locator('[data-cy=lw-dock-menu-compare]')).toBeVisible();
 });
 
 test('Undo takes back a step of this study, and never one of the study before', async ({ page }) => {
@@ -325,7 +325,7 @@ test('Settings: the six can be changed, swapped and reset, and stay after a relo
   };
   await settings();
   await page.locator('[data-cy=settings-ring-0]').selectOption('EllipticalROI');
-  await page.locator('[data-cy=settings-ring-3]').selectOption({ label: 'Compare' });
+  await page.locator('[data-cy=settings-ring-3]').selectOption({ label: 'Current beside prior' });
   await expect(page.locator('[data-cy=settings-ring-4]')).toHaveValue('leniewer.keyImage');
   await page.locator('[data-cy=settings-save]').click();
   const chosen = ['EllipticalROI', 'WindowLevel', 'Zoom', 'compare', 'leniewer.keyImage', 'leniewer.undo'];
@@ -392,8 +392,8 @@ test.describe('touch', () => {
     await touch(cdp, 'touchEnd');
     await page.waitForTimeout(500);
     await expect(ring(page)).toBeVisible();
-    await place(page, 'compare').tap();
-    await expect(page.locator('[data-cy=lw-dock-menu-compare]')).toBeVisible();
+    await place(page, 'all').tap();
+    await expect(page.locator('[role=menu]').first()).toBeVisible();
     await page.touchscreen.tap(area.x + 10, area.y + 10);
     await expect(page.locator('[role=menu]')).toHaveCount(0);
   });

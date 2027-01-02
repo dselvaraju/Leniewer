@@ -1,5 +1,5 @@
 export type ViewportMenu = {
-  show: 'ring' | 'list' | 'compare';
+  show: 'ring' | 'list';
   /** Where it was asked for. */
   x: number;
   y: number;

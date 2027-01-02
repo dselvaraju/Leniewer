@@ -91,7 +91,7 @@ ${B} .lw-corner--line > .lw-fusion-badge { flex-direction: row; }
   ${PANE} .viewport-overlay .lw-corner--plane [data-part='name'] { max-width: calc(50cqw - 29px); }
   ${B}:not(.lw-several-people) [data-cy='viewport-pane'] .viewport-overlay .lw-corner--plane [data-part='name'] { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
-@container (max-width: 380px) {
+@container (max-width: 419px) {
   ${B} .lw-corner .lw-vp-tag { height: auto; min-height: 22px; padding-block: 3px; line-height: 14px; white-space: normal; }
 }
 
@@ -111,6 +111,7 @@ ${B} .lw-corner--line > .lw-fusion-badge { flex-direction: row; }
   ${B} .lw-corner [data-part='mini'] { display: inline; }
   ${B} .lw-corner [data-part='together'] > .lw-long { display: none; }
   ${B} .lw-corner [data-part='together'] > .lw-short { display: inline; }
+  ${B} .lw-corner .lw-vp-gap { display: none; }
   ${B} .lw-corner .lw-vp-tag { min-height: 18px; padding: 1px 6px; font-size: 11px; }
 }
 @container (max-width: 149px) or (max-height: 119px) {
