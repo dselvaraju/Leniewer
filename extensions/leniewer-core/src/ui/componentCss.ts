@@ -81,7 +81,7 @@ ${B} .lw-menu-item[data-disabled] { opacity: .4; cursor: not-allowed; }
 ${B} .lw-menu-item .lw-menu-hint { margin-left: auto; padding-left: 16px; font: 500 12px/1 var(--lw-font-id); color: var(--lw-text-mid); }
 ${B} .lw-menu-item[aria-checked='true'] .lw-icon { color: var(--lw-accent); }
 /* The list of a right-click: two columns */
-${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - 8px); overflow-y: auto; }
+${B} .lw-vmenu { position: fixed; display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; align-items: start; max-height: calc(100vh - var(--lw-line-h, 0px) - 16px); overflow-y: auto; }
 ${B} .lw-vmenu-part + .lw-vmenu-part { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--lw-line); }
 ${B} .lw-vmenu-item { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 9px; border: 0; border-radius: 9px; background: transparent; color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); text-align: left; cursor: pointer; }
 ${B} :is(.lw-vmenu, .lw-vmenu-item):focus { outline: none; }

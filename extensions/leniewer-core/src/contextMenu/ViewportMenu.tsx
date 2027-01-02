@@ -1,4 +1,5 @@
 import React from 'react';
+import { lineHeight } from '../layout/screen';
 import { useSystem, useToolbar } from '@ohif/core';
 import { Icon } from '../ui';
 import { keyOf, SHORT_LABELS } from '../toolbar/labels';
@@ -103,8 +104,9 @@ export function ViewportMenu({ menu }: { menu: Menu }) {
     const h = ref.current.offsetHeight;
     // Open downward when it fits, else upward from the pointer, else clamp.
     const below = menu.y + h <= window.innerHeight - 4;
-    const above = menu.y - h >= 4;
-    const top = below ? menu.y : above ? menu.y - h : Math.max(4, window.innerHeight - h - 4);
+    const first = lineHeight() + 4;
+    const above = menu.y - h >= first;
+    const top = below ? menu.y : above ? menu.y - h : Math.max(first, window.innerHeight - h - 4);
     setPos({ left: Math.max(4, Math.min(menu.x, window.innerWidth - MENU_W - 4)), top });
   }, [menu, entries.length]);
 
