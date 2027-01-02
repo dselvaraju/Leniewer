@@ -17,6 +17,8 @@ export type CurrentPrior = { /** Why it can't be had. */ off?: string; hint: str
 type Prior = { uid: string; isOpen: boolean; hint: string };
 function findPrior(services: any): Prior | { off: string } {
   const { displaySetService } = services;
+  // Until the panes are there, nothing can be put beside another.
+  if (!services.hangingProtocolService.getActiveProtocol().protocol || !panesOf(services).length) return { off: 'The study is still opening' };
   const study = openStudy(displaySetService, currentStudyUid());
   const records = recordsOf(study);
   const openUids = openStudyUids(displaySetService);
@@ -55,10 +57,13 @@ function isShown(services: any, priorUid: string) {
   return uid ? uid === priorUid : right.displaySetOptions?.[0]?.id === 'priorDisplaySetId';
 }
 
+/** Shown, and nothing is left to hang: a pane that stayed empty although its series is here is filled by the next press. */
+const isHung = (services: any, priorUid: string) => isShown(services, priorUid) && (panesOf(services).some(p => studyOf(services, p) === priorUid) || !partnerIn(services, priorUid));
+
 export function currentPrior(services: any): CurrentPrior {
   const prior = findPrior(services);
   if ('off' in prior) return { off: prior.off, hint: '', on: false };
-  return { hint: (!prior.isOpen && openingWords(prior.uid)) || prior.hint, on: prior.isOpen && isShown(services, prior.uid) };
+  return { hint: (!prior.isOpen && openingWords(prior.uid)) || prior.hint, on: prior.isOpen && isHung(services, prior.uid) };
 }
 
 /** `study`: the one that the right pane is kept for. */
@@ -86,7 +91,7 @@ export async function toggleCurrentPrior(managers: any) {
   const { services } = managers.servicesManager;
   const prior = findPrior(services);
   if ('off' in prior) return;
-  if (!prior.isOpen || !isShown(services, prior.uid)) return hang(managers, prior);
+  if (!prior.isOpen || !isHung(services, prior.uid)) return hang(managers, prior);
   const left = leftSeries(services);
   if (left) layOut(services, [left.uid]);
 }

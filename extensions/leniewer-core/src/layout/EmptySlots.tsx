@@ -3,7 +3,8 @@ import { currentStudyUid, matchOf, onGridChanged, openStudy, openStudyUids, useO
 import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
 import { isVolumeProtocol, UNEVEN_VOLUME } from '../toolbar/volumeTools';
 import { keptWords } from './keptPanes';
-import { openingWords, useOpening } from '../worklist/openPrior';
+import { outcomeOf, useStudyLoads } from '../errors/studyLoad';
+import { openingWords } from '../worklist/openPrior';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
 /**
@@ -36,7 +37,7 @@ export function EmptySlots({ servicesManager }) {
   const { viewportGridService, hangingProtocolService, displaySetService } = servicesManager.services;
   useOpenStudies(displaySetService);
   const archive = useSameIdStudies();
-  useOpening();
+  useStudyLoads();
   const [slots, setSlots] = useState<Slot[]>([]);
 
   useEffect(() => {
@@ -82,14 +83,21 @@ export function EmptySlots({ servicesManager }) {
     .filter(o => !openUids.includes(o.studyInstanceUid))
     .flatMap(o => (matchRecords(records, [o.study]) ? [{ uid: o.studyInstanceUid, relation: matchRecords(records, [o.study])!.relation }] : []));
   const listed = notOpen.map(o => o.relation);
-  // A prior that was asked for; one that is open already is not waited for.
-  const asked = open.includes('prior') || holdsTwoPeople(records) ? undefined : notOpen.flatMap(o => (o.relation === 'prior' ? (openingWords(o.uid) ?? []) : []))[0];
+  // A prior that was asked for and is not whole. One of the archive only while none is open.
+  const openPriors = openUids.filter((_, i) => open[i] === 'prior');
+  const priors = openPriors.length ? openPriors : notOpen.filter(o => o.relation === 'prior').map(o => o.uid);
+  const asked = holdsTwoPeople(records) ? undefined : priors.map(openingWords).find(Boolean);
   // Planes asked for by a link, of a study that can't be a volume: say why they stay empty.
   const { protocolId } = hangingProtocolService.getState();
   const uneven = isVolumeProtocol(hangingProtocolService, protocolId) && displaySetService.getActiveDisplaySets().some((ds: any) => ds.unevenSlices);
   const reason = (text: string) => (uneven && text === NOT_MATCHED ? UNEVEN_VOLUME : text);
+  const ownSlotLabel = (id?: string) => {
+    const own = currentSlotLabel(id, !!current || !currentStudyUid());
+    // What failed may be just what this pane is for.
+    return own && current && outcomeOf(currentStudyUid()!) === 'incomplete' ? 'Part of this study could not be loaded' : own;
+  };
   const label = (id?: string, study?: string) =>
-    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? (study && (openingWords(study) ?? keptWords(servicesManager.services, study))) ?? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
+    reason(ownSlotLabel(id) ?? (current ? (study && (openingWords(study) ?? keptWords(servicesManager.services, study))) ?? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (

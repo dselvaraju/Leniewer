@@ -27,6 +27,7 @@ import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import { toggleCurrentPrior } from './layout/currentPrior';
 import { installPaneState } from './overlays/paneState';
+import { followKeptPanes } from './layout/keptPanes';
 import { installScrollTogether } from './scroll/follower';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
@@ -70,6 +71,7 @@ let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
 let stopPaneState: (() => void) | undefined;
+let stopKeptPanes: (() => void) | undefined;
 let stopScrollTogether: (() => void) | undefined;
 let stopReports: (() => void) | undefined;
 
@@ -119,6 +121,8 @@ const leniewerCoreExtension = {
     installReportLabels();
     stopPaneState?.();
     stopPaneState = installPaneState({ servicesManager });
+    stopKeptPanes?.();
+    stopKeptPanes = followKeptPanes(servicesManager);
     stopScrollTogether?.();
     stopScrollTogether = installScrollTogether({ servicesManager });
     stopDropDegenerate?.();
@@ -162,6 +166,8 @@ const leniewerCoreExtension = {
     stopReports = undefined;
     stopPaneState?.();
     stopPaneState = undefined;
+    stopKeptPanes?.();
+    stopKeptPanes = undefined;
     stopScrollTogether?.();
     stopScrollTogether = undefined;
     stopStudyHanging?.();

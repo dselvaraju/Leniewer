@@ -1,5 +1,6 @@
 import { breastLaterality, breastView, xrayView } from '../hangingProtocols/attributes';
-import { currentStudyUid, matchOf } from '../overlays/useStudyRelation';
+import { onStudyLoads, outcomeOf } from '../errors/studyLoad';
+import { currentStudyUid, matchOf, onStudiesChanged } from '../overlays/useStudyRelation';
 import { cross, Vec } from '../scroll/places';
 import { needsCheck } from '../worklist/patientMatch';
 import { Candidate, partnerSeries } from './partnerSeries';
@@ -43,8 +44,8 @@ export function partnerIn(services: any, studyUid: string, left = leftSeries(ser
   return left && partnerSeries(left, seriesOf(services, studyUid).map(describe));
 }
 
-/** Puts the partner into the panes kept for this study, which has just come. */
-export function fillKept(services: any, studyUid: string) {
+/** Puts the partner into the panes kept for this study. */
+function fillKept(services: any, studyUid: string) {
   if (matchOf(services.displaySetService, studyUid).relation !== 'prior') return;
   const partner = partnerIn(services, studyUid);
   const kept = panesOf(services).filter(v => !v.displaySetInstanceUIDs?.length && v.displaySetOptions?.[0]?.leniewerStudy === studyUid);
@@ -52,7 +53,24 @@ export function fillKept(services: any, studyUid: string) {
   services.viewportGridService.setDisplaySetsForViewports(kept.map(v => ({ viewportId: v.viewportId, displaySetInstanceUIDs: [partner], displaySetOptions: [{ id: 'priorDisplaySetId' }] })));
 }
 
-/** What a pane kept for a study that is open says. */
+/** Fills kept panes as soon as their study is here, whoever asked for it: a press, the series list, the address or a retry. */
+export function followKeptPanes({ services }: any): () => void {
+  let timer = 0;
+  const look = () => {
+    timer = 0;
+    const waiting = new Set(panesOf(services).filter(v => !v.displaySetInstanceUIDs?.length).map(v => v.displaySetOptions?.[0]?.leniewerStudy).filter(Boolean));
+    waiting.forEach(uid => outcomeOf(uid) !== 'waiting' && seriesOf(services, uid).length && fillKept(services, uid));
+  };
+  // Series come one after the other, each with several calls.
+  const soon = () => void (timer ||= window.setTimeout(look));
+  const stops = [onStudyLoads(soon), onStudiesChanged(services.displaySetService, soon)];
+  return () => {
+    window.clearTimeout(timer);
+    stops.forEach(stop => stop());
+  };
+}
+
+/** What a pane kept for a study that is open, and whole, says. */
 export function keptWords(services: any, studyUid: string): string | undefined {
   if (!seriesOf(services, studyUid).length) return undefined;
   if (needsCheck(matchOf(services.displaySetService, studyUid).relation)) return 'Not shown: patient not confirmed as the same';

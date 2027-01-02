@@ -566,14 +566,13 @@ test('from the planes, a prior that has only another plane is not hung, and the 
   await expect(studyTags(page)).toHaveText([/^Current$/]);
 });
 
-test('safety: a prior that came in part does not read as one without a matching series, and a press asks for the rest', async ({ page }) => {
-  // An archive that is asked series by series, and a prior of two: the axial one fails, one of another plane comes.
+/** An archive that is asked series by series, and a prior of two: one of another plane, and the axial one, which comes late or fails. */
+async function partPrior(page: Page, fails: () => boolean, late = 0) {
   await page.route('**/app-config.js', async r => {
     const response = await r.fetch();
     await r.fulfill({ response, body: `${await response.text()}\nwindow.config.dataSources[0].configuration.enableStudyLazyLoad = true;` });
   });
   const same = { '00100010': tag('PN', { Alphabetic: 'Synthetic^Leniewer' }), '00100020': tag('LO', 'LENIEWER-SYN-001'), '00100030': tag('DA', '19700101'), '00100040': tag('CS', 'O') };
-  let fail = true;
   await page.route(new RegExp(`/studies/${prior}/series(\\?|$)`), async r => {
     const response = await r.fetch();
     const rows: any[] = await response.json();
@@ -582,18 +581,79 @@ test('safety: a prior that came in part does not read as one without a matching 
   });
   await page.route(new RegExp(`/studies/${prior}/series/[^/]+/metadata`), async r => {
     const url = r.request().url();
-    if (!url.includes('.9/metadata')) return fail ? r.fulfill({ status: 503, body: '' }) : r.continue();
+    if (!url.includes('.9/metadata') && late) await new Promise(f => setTimeout(f, late));
+    if (!url.includes('.9/metadata')) return fails() ? r.fulfill({ status: 503, body: '' }) : r.continue();
     // Another plane, so that it is no partner.
     const response = await r.fetch({ url: url.replace('.9/metadata', '/metadata') });
     const rows: any[] = await response.json();
     return r.fulfill({ response, json: rows.slice(0, 20).map((x, i) => ({ ...x, ...same, '0020000E': ui(`${x['0020000E'].Value[0]}.9`), '00080018': ui(`${x['00080018'].Value[0]}.9`), [TURNED]: ds(0, 1, 0, 0, 0, -1), [PLACE]: ds(i * 3, 0, 0) })) });
   });
+}
+const PART = 'Part of the prior could not be loaded. Try again.';
+
+test('safety: a prior that came in part does not read as one without a matching series, and a press asks for the rest', async ({ page }) => {
+  let fail = true;
+  await partPrior(page, () => fail);
   await open(page, current!);
   const slot = page.locator('[data-cy=lw-empty-slot]');
   await pressBeside(page);
-  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  await expect(slot).toHaveText(PART, { timeout: 15_000 });
   fail = false;
   await pressBeside(page);
   await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
   await expect(panes(page).nth(1)).toContainText('Axial');
+});
+
+for (const again of ['the notice', 'a press'] as const) {
+  test(`safety: a prior of the address that came in part says so in its pane, and ${again} brings the rest into it`, async ({ page }) => {
+    let fail = true;
+    await partPrior(page, () => fail);
+    await open(page, `${current},${prior}`);
+    const slot = page.locator('[data-cy=lw-empty-slot]');
+    await pressBeside(page);
+    if (!(await slot.count())) await pressBeside(page);
+    await expect(slot).toHaveText(PART, { timeout: 15_000 });
+    // Asked for in vain: what came is still here, and the words say so.
+    await page.locator('[data-cy=lw-study-missing-retry]').click();
+    await page.waitForTimeout(1000);
+    await expect(slot).toHaveText(PART);
+    await expect(page.locator('[data-cy=lw-study-missing]')).toContainText('1 series of the prior study could not be loaded and is not shown.');
+    fail = false;
+    if (again === 'a press') await pressBeside(page);
+    else await page.locator('[data-cy=lw-study-missing-retry]').click();
+    await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
+    await expect(panes(page).nth(1)).toContainText('Axial');
+    await expect(slot).toHaveCount(0);
+  });
+}
+
+test('safety: a prior of the address that failed fills the pane kept for it when "Retry" in the notice brings it', async ({ page }) => {
+  let fail = true;
+  await page.route(new RegExp(`/studies/${prior}/(series/[^/]+/)?metadata`), r => (fail ? r.fulfill({ status: 503, body: '' }) : r.continue()));
+  await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
+  await expect(page.locator('[data-cy=lw-study-missing-retry]')).toBeVisible({ timeout: 30_000 });
+  await expect(panes(page).first()).toContainText('1 / 200', { timeout: 15_000 });
+  const slot = page.locator('[data-cy=lw-empty-slot]');
+  await pressBeside(page);
+  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  fail = false;
+  await page.locator('[data-cy=lw-study-missing-retry]').click();
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
+  await expect(slot).toHaveCount(0);
+  await pressBeside(page);
+  await expect(studyTags(page)).toHaveText([/^Current$/]);
+});
+
+test('a press while the studies of the address are still coming does no harm, and the prior is asked for once', async ({ page }) => {
+  await partPrior(page, () => false, 5000);
+  let asked = 0;
+  page.on('request', r => r.url().includes(`/studies/${prior}/series/`) && r.url().includes('/metadata') && asked++);
+  await page.goto(`/reading?StudyInstanceUIDs=${current},${prior}`);
+  await expect(page.locator('[data-cy=leniewer-tool-palette]')).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2000);
+  await page.evaluate(() => void (window as any).commandsManager.run('leniewerCurrentPrior'));
+  await page.waitForTimeout(500);
+  await expect(page.locator('[data-cy=lw-notice]')).toHaveCount(0);
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 20_000 });
+  expect(asked).toBe(2);
 });
