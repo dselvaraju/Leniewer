@@ -73,7 +73,7 @@ test('report: write, measure, save as DICOM SR, read back elsewhere, finalise an
   expect(meta[0]['0040A491'].Value[0]).toBe('PARTIAL'); // CompletionFlag
 
   // Another workstation: the report comes back from the archive; no report series card, no error
-  await page.evaluate(() => localStorage.removeItem('leniewer.reports.v1'));
+  await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('leniewer.report.')).forEach(k => localStorage.removeItem(k)));
   panel = await openReport(page);
   await expect(panel.locator('[data-cy=leniewer-report-findings]')).toHaveValue(
     'Round lesion in the right lower lobe.',

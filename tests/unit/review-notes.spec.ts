@@ -16,6 +16,7 @@ test('nothing to look at: nothing is said, nothing is blocked', () => {
 
 test('what blocks', () => {
   expect(look({ open: false, findings: '', impression: '' })).toEqual({ texts: ['The study of this report is not open.'], blocked: ['final', 'print', 'save'] });
+  expect(look({ twoTexts: true, canSave: false }).blocked).toEqual(['final', 'print', 'save']);
   expect(look({ refused: 'Two people.' })).toEqual({ texts: ['Two people.'], blocked: SAVING });
   expect(look({ findings: ' ', impression: '\n' })).toEqual({ texts: ['Write findings or an impression first.'], blocked: SAVING });
   expect(look({ status: 'final', savedFinal: true })).toEqual({ texts: [], blocked: SAVING });

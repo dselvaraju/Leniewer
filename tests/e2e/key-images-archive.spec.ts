@@ -59,8 +59,7 @@ test('key images are saved to the archive as a KOS and read back on another work
 
   // Another workstation: nothing stored locally, the flags come from the archive
   await page.evaluate(() => {
-    localStorage.removeItem('leniewer.keyImages.v1');
-    localStorage.removeItem('leniewer.keyImages.synced.v1');
+    Object.keys(localStorage).filter(k => k.startsWith('leniewer.keyImages.')).forEach(k => localStorage.removeItem(k));
   });
   panel = await openStudy(page);
   await expect(panel).toContainText('Key images (2)', { timeout: 15_000 });

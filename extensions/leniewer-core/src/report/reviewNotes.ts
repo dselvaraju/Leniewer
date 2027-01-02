@@ -10,6 +10,8 @@ export type ReviewFacts = {
   canSave: boolean;
   /** Why the report of a study that names two people is not saved. */
   refused?: string;
+  /** Written differently in two windows: nothing goes out until the reader chose. */
+  twoTexts?: boolean;
   findings: string;
   impression: string;
   status: ReportStatus;
@@ -23,7 +25,7 @@ export type ReviewFacts = {
   others: { relation: StudyRelation; date: string }[];
   /** What of the saved report is not open. */
   notOpen: NotOpen;
-  /** What to say of a newer report in the archive that is not shown. */
+  /** What to say of another report in the archive that is not shown. */
   otherReport?: string;
   keyImagesNotSaved: number;
 };
@@ -35,6 +37,7 @@ export function reviewNotes(f: ReviewFacts): { notes: ReviewNote[]; blocked: Pre
   const all: (ReviewNote | false)[] = !f.open
     ? [{ id: 'study', text: 'The study of this report is not open.', blocks: ['save', 'final', 'print'] }]
     : [
+        !!f.twoTexts && { id: 'twoTexts', text: 'This report was changed in two windows. Both texts are kept. Choose one before saving or printing.', blocks: ['save', 'final', 'print'] },
         !!f.refused && { id: 'people', text: f.canSave ? f.refused : 'More than one patient in this study. Check whose report this is.', blocks: ['save', 'final'] },
         f.canSave && !written.some(Boolean) && { id: 'text', text: 'Write findings or an impression first.', blocks: ['save', 'final'] },
         f.canSave && f.status === 'changed' && !!f.savedFinal && {

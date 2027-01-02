@@ -21,10 +21,10 @@ export const STATUS_TEXT: Record<ReportStatus, string> = {
 export const NO_REPORTS_HERE = 'Kept on this workstation. This archive does not accept reports.';
 
 /** What the saved report holds and the report here does not: lines and how many key images. 'unknown': it was not read here. */
-/** A report of the study in the archive, newer than what this workstation last read or saved, that did not replace the text here. */
+/** A report of the study in the archive that is not the one shown here. */
 export type OtherReport = { final: boolean; date?: string; time?: string };
 export const otherReportText = ({ final, date, time }: OtherReport, when: (date?: string, time?: string) => string) =>
-  `The archive has a newer ${final ? 'final' : 'preliminary'} report of this study${when(date, time) ? `, of ${when(date, time)}` : ''}. It is not shown, as there is unsaved text on this workstation.`;
+  `The archive has another ${final ? 'final' : 'preliminary'} report of this study${when(date, time) ? `, of ${when(date, time)},` : ''} that is not shown here.`;
 
 export type NotOpen = { lines: string[]; images: number } | 'unknown';
 

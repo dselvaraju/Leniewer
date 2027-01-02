@@ -6,11 +6,12 @@ import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { useFindingsChanged } from '../findings/findings';
 import { FindingWords } from '../findings/FindingRow';
-import { day } from '../ui/dates';
+import { clock, day } from '../ui/dates';
 import { reportContents } from './collect';
+import { DraftNews, DraftText, TwoTexts } from './DraftText';
 import { reportStore } from './reportStore';
-import { notOpenHere, refusedText, reportStatus } from './reportSync';
-import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, STATUS_TEXT } from './status';
+import { notOpenHere, otherReport, refusedText, reportStatus, showOtherReport } from './reportSync';
+import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, otherReportText, STATUS_TEXT } from './status';
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -40,7 +41,8 @@ export function ReportPanel() {
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
 
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
-  const report = reportStore.get(studyUid);
+  const another = otherReport(studyUid);
+  const twoTexts = reportStore.texts(studyUid).length > 0;
   const status = reportStatus(services, studyUid);
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
   const notOpen = notOpenHere(services, studyUid);
@@ -48,18 +50,23 @@ export function ReportPanel() {
 
   return (
     <div className="lw-keys" data-cy="leniewer-report-panel" style={{ overflowY: 'auto' }}>
-      <div className="lw-keys-head">
-        <span className="lw-keys-title">Findings</span>
-      </div>
-      <textarea
-        aria-label="Findings"
-        data-cy="leniewer-report-findings"
-        className="lw-textarea"
-        rows={5}
-        value={report.findings}
-        placeholder="Describe the findings."
-        onChange={e => reportStore.edit(studyUid, { findings: e.target.value })}
-      />
+      <DraftNews studyUid={studyUid} />
+      {another && !twoTexts && (
+        <p className="lw-match-note" data-cy="lw-report-other">
+          {otherReportText(another, (date, time) => [day(date), clock(time)].filter(Boolean).join(' '))}{' '}
+          <Button onClick={() => showOtherReport(studyUid)} data-cy="lw-report-show-other">Show it</Button>
+        </p>
+      )}
+      {twoTexts ? (
+        <TwoTexts studyUid={studyUid} />
+      ) : (
+        <>
+          <div className="lw-keys-head">
+            <span className="lw-keys-title">Findings</span>
+          </div>
+          <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
+        </>
+      )}
 
       {measurements.length > 0 && (
         <>
@@ -82,18 +89,14 @@ export function ReportPanel() {
         </>
       )}
 
-      <div className="lw-keys-head" style={{ marginTop: 12 }}>
-        <span className="lw-keys-title">Impression</span>
-      </div>
-      <textarea
-        aria-label="Impression"
-        data-cy="leniewer-report-impression"
-        className="lw-textarea"
-        rows={3}
-        value={report.impression}
-        placeholder="Conclusion and recommendation."
-        onChange={e => reportStore.edit(studyUid, { impression: e.target.value })}
-      />
+      {!twoTexts && (
+        <>
+          <div className="lw-keys-head" style={{ marginTop: 12 }}>
+            <span className="lw-keys-title">Impression</span>
+          </div>
+          <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
+        </>
+      )}
       <p className="lw-set-hint" data-cy="leniewer-report-keyimages">
         {keyImages.length
           ? `${keyImages.length} key image${keyImages.length === 1 ? '' : 's'} will be attached.`

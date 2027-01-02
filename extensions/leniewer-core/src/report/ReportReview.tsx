@@ -58,6 +58,7 @@ function notesNow(services: any, studyUid: string, now: ReportNow, canSave: bool
       open,
       canSave,
       refused: twoPeople ? refusedText(studyUid, status) : undefined,
+      twoTexts: reportStore.texts(studyUid).length > 0,
       findings: now.findings,
       impression: now.impression,
       status,
@@ -146,7 +147,7 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
     // The buttons go off, and a second Enter must find none.
     words.current?.focus();
     const latest = reportNow(services, studyUid);
-    if (sameReport(latest, shown) && latest.versions.join() === shown.versions.join()) setSaid(await run());
+    if (!reportStore.texts(studyUid).length && sameReport(latest, shown) && latest.versions.join() === shown.versions.join()) setSaid(await run());
     else setSaid(lookAgain());
   };
   const save = (final: boolean) =>
@@ -199,6 +200,10 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
   const edit = (field: 'findings' | 'impression') => {
     openCardOn('@leniewer/extension-core.panelModule.report');
     close(() => document.querySelector<HTMLElement>(`[data-cy=leniewer-report-${field}]`)?.focus());
+  };
+  const choose = () => {
+    openCardOn('@leniewer/extension-core.panelModule.report');
+    close(() => document.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3')?.focus());
   };
 
   const { tags, measurements, keyImages, leftOut } = shown;
@@ -259,7 +264,9 @@ function OpenReview({ review, onWorklist }: { review: Review; onWorklist?: () =>
         </div>
       )}
       <div className="lw-review-body" data-lw-scroller>
-        <Notes blocks notes={notes.filter(n => n.blocks)} />
+        <Notes blocks notes={notes.filter(n => n.blocks)}>
+          {n => n.id === 'twoTexts' && <Button variant="secondary" onClick={choose} data-cy="lw-review-choose">Choose the text</Button>}
+        </Notes>
         <Notes blocks={false} notes={notes.filter(n => !n.blocks)}>
           {n =>
             n.id === 'keyImages' && !twoPeople && (
