@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { currentStudyUid, matchOf, onGridChanged, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
 import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
 import { isVolumeProtocol, UNEVEN_VOLUME } from '../toolbar/volumeTools';
+import { keptWords } from './keptPanes';
 import { openingWords, useOpening } from '../worklist/openPrior';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
@@ -88,7 +89,7 @@ export function EmptySlots({ servicesManager }) {
   const uneven = isVolumeProtocol(hangingProtocolService, protocolId) && displaySetService.getActiveDisplaySets().some((ds: any) => ds.unevenSlices);
   const reason = (text: string) => (uneven && text === NOT_MATCHED ? UNEVEN_VOLUME : text);
   const label = (id?: string, study?: string) =>
-    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? (study && openingWords(study)) ?? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
+    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? (study && (openingWords(study) ?? keptWords(servicesManager.services, study))) ?? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (

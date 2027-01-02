@@ -307,10 +307,10 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 - Mammograms go to the CC or the MLO step, after the view in the active pane, if all four panes can be filled; else the view stands beside its partner.
 - The images of a prior are checked once more when they arrive: a study that proves to be another patient's is not hung.
 
-- A pane that is kept for a prior says what becomes of that one, also while an older prior is open. If its images prove to be another patient's, the next prior is hung.
-- Of two slices that lie as near, one way the further counts and the other way the nearer, so that a pair half a step apart stays.
+- A pane that is kept for a prior carries that study with it, into another layout too. One rule (`layout/keptPanes.ts`) fills it when the study comes, by whatever way, and finds its words: "No matching series in prior" only if that study is open, whole, and has none. A study that came in part says that it could not be loaded, and a press asks for the rest. If its images prove to be another patient's, the next prior is hung.
+- Of two slices that lie as near, one way the further counts and the other way the nearer, so that a pair half a step apart stays. Only at the first or last slice it can move by one, once.
 
-For a radiologist: in one frame, at an angle near 10° and with series of very different length, the slices called together can lie about 6 mm apart in the middle of the image.
+For a radiologist: in one frame, at an angle near 10° and with series of very different length, the slices called together can lie up to 8 mm apart in the middle of the image (1,800 mm beside 150 mm at 9.9°; 3.4 mm at 6°). A late image could move the leading pane back one slice; reasoned, never provoked, and the words stay true.
 
 Open, minor, for the designer: "Forget the match" on two of three panes keeps the other pairs of that press, matching two of them again does not; if pairs matched one by one disagree, all follow the pane that leads. two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. At 1280 px the dock covers 22 px of the Findings button; this was so before.
 - "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
@@ -344,3 +344,7 @@ Still open, minor:
 **Gate 5, 2 Jan 2027. Commit 7480b75 (A). Decision: APPROVE** (third round), if gate 4 passes and the GitHub checks are green. Low: a test that a late image can upset; a series of another plane hung from the planes view; a late image could move the leading pane back one slice (reasoned, not provoked, open).
 
 **Gate 4, 2 Jan 2027. Commit 7480b75 (A). Decision: RETURN** (third). With an older prior open, the pane said "No matching series in prior" while the newest one was being opened, failed, or proved to be another patient's. Minor: a pair half a step apart crept. Fixed in the next commit, with tests. After three returns the owner is asked before a fourth round.
+
+**Gate 5, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: APPROVE** (fourth round), if gate 4 passes, the GitHub checks are green and the record is corrected. Low: from the planes view a series of another plane was still hung; the end slice of a pair half a step apart.
+
+**Gate 4, 2 Jan 2027. Commit c4ffb53 (A and B1). Decision: RETURN** (fourth). After a failed load, opening the prior from the series list left the pane with "No matching series in prior"; the same after choosing another layout while the prior was being opened (safety). Minor and older: preset names cut at 360 px, the measurement menu is not in the Tide style. The first is fixed in the next commit at its root, with tests.

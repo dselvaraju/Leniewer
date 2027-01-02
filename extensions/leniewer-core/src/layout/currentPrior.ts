@@ -1,40 +1,22 @@
-import { breastLaterality, breastView, xrayView } from '../hangingProtocols/attributes';
 import { arrangeAfresh } from '../hangingProtocols/hangStudies';
 import { currentStudyUid, matchOf, openStudy, openStudyUids } from '../overlays/useStudyRelation';
-import { cross, Vec } from '../scroll/places';
 import { isVolumeProtocol } from '../toolbar/volumeTools';
 import { day } from '../ui/dates';
 import { emptySlotText, firstInstances, holdsTwoPeople, matchRecords, modalitiesOf, needsCheck, rankPriors, recordsOf, studyOrder } from '../worklist/patientMatch';
 import { openFromArchive, openingWords } from '../worklist/openPrior';
 import { sameIdStudies } from '../worklist/sameIdStudies';
-import { Candidate, partnerSeries } from './partnerSeries';
+import { leftSeries, panesOf, partnerIn } from './keptPanes';
 
 const PROTOCOL = '@leniewer/hp-current-prior';
 /** Mammograms and MR have steps of their own for it, with more than two panes. */
 const OWN_STEP = /current vs prior/i;
 
-const number = (v: unknown) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : undefined);
-
-function describe(ds: any): Candidate {
-  const i = ds.instances?.[0] ?? ds.instance ?? {};
-  const o = Array.from(i.ImageOrientationPatient ?? [], Number);
-  return {
-    uid: ds.displaySetInstanceUID,
-    modality: ds.Modality,
-    view: ds.Modality === 'MG' ? [breastLaterality(ds), breastView(ds)].filter(Boolean).join(' ') : { PA: 'front', AP: 'front', LAT: 'side' }[xrayView(ds) ?? ''],
-    body: ['CR', 'DX'].includes(ds.Modality) ? i.BodyPartExamined : undefined,
-    normal: o.length === 6 && o.every(Number.isFinite) ? cross(o.slice(0, 3) as Vec, o.slice(3) as Vec) : undefined,
-    description: ds.SeriesDescription,
-    thickness: number(i.SliceThickness),
-    images: ds.isOverlayDisplaySet || ds.leniewerItem ? 0 : Number(ds.numImageFrames) || 0,
-  };
-}
-
 export type CurrentPrior = { /** Why it can't be had. */ off?: string; hint: string; on: boolean };
 
 /** The prior to compare with: of those open, else of those in the archive. Only one of the same, confirmed patient. */
 type Prior = { uid: string; isOpen: boolean; hint: string };
-function findPrior({ displaySetService }: any): Prior | { off: string } {
+function findPrior(services: any): Prior | { off: string } {
+  const { displaySetService } = services;
   const study = openStudy(displaySetService, currentStudyUid());
   const records = recordsOf(study);
   const openUids = openStudyUids(displaySetService);
@@ -51,14 +33,13 @@ function findPrior({ displaySetService }: any): Prior | { off: string } {
     });
     // Open or not: an older prior that happens to be open does not stand for a newer one. Of equals, the open one.
     const [best] = rankPriors({ modalities } as any, [...open, ...listed] as any[], o => o.match?.relation ?? 'unknown');
-    if (best && !needsCheck(best.match.relation)) return { uid: best.studyInstanceUid, isOpen: openUids.includes(best.studyInstanceUid), hint: hintOf(best.date, best.match.gap) };
+    if (best && !needsCheck(best.match.relation)) return { uid: best.studyInstanceUid, isOpen: openUids.includes(best.studyInstanceUid) && (!openingWords(best.studyInstanceUid) || !!partnerIn(services, best.studyInstanceUid)), hint: hintOf(best.date, best.match.gap) };
   }
   const open = openUids.map(uid => matchOf(displaySetService, uid).relation);
   const listed = archive.studies.filter(o => !openUids.includes(o.studyInstanceUid)).flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
   return { off: study ? emptySlotText({ open, listed, archive: archive.check, mixed }) : 'Current study not loaded' };
 }
 
-const panesOf = (services: any) => [...(services.viewportGridService.getState().viewports?.values() ?? [])] as any[];
 const studyOf = (services: any, pane: any) => {
   const uid = pane?.displaySetInstanceUIDs?.[0]; // the engine throws without one
   return uid && services.displaySetService.getDisplaySetByUID(uid)?.StudyInstanceUID;
@@ -77,7 +58,7 @@ function isShown(services: any, priorUid: string) {
 export function currentPrior(services: any): CurrentPrior {
   const prior = findPrior(services);
   if ('off' in prior) return { off: prior.off, hint: '', on: false };
-  return { hint: openingWords(prior.uid) ?? prior.hint, on: prior.isOpen && isShown(services, prior.uid) };
+  return { hint: (!prior.isOpen && openingWords(prior.uid)) || prior.hint, on: prior.isOpen && isShown(services, prior.uid) };
 }
 
 /** `study`: the one that the right pane is kept for. */
@@ -98,20 +79,6 @@ function layOut(services: any, uids: (string | undefined)[], study?: string) {
       viewportOptions: { viewportId: ['leniewer-current', 'leniewer-prior'][i], viewportType: 'stack', toolGroupId: 'default', allowUnmatchedView: true },
     }),
   });
-}
-
-const seriesOf = (services: any, uid?: string): any[] => services.displaySetService.getActiveDisplaySets().filter((d: any) => d.StudyInstanceUID === uid);
-
-/** The series of the current study that the reader looks at. */
-function leftSeries(services: any): Candidate | undefined {
-  const panes = panesOf(services);
-  const active = panes.find(v => v.viewportId === services.viewportGridService.getActiveViewportId());
-  const mine = seriesOf(services, currentStudyUid()).map(describe).filter(c => c.images);
-  return (
-    mine.find(c => c.uid === active?.displaySetInstanceUIDs?.[0]) ??
-    mine.find(c => panes.some(v => v.displaySetInstanceUIDs?.[0] === c.uid)) ??
-    [...mine].sort((a, b) => Number(a.modality === 'PT') - Number(b.modality === 'PT') || b.images - a.images)[0]
-  );
 }
 
 /** Hangs the current study beside its newest prior, or takes the prior away again. */
@@ -136,15 +103,15 @@ async function hang(managers: any, prior: Prior): Promise<void> {
     // The reader went on to something else meanwhile: that stays.
     if (!isShown(services, prior.uid)) return;
     left = leftSeries(services) ?? left;
-    // The list of the archive said that it is the same patient. Its images decide.
-    if (needsCheck(matchOf(displaySetService, prior.uid).relation)) {
+    // The list of the archive said that it is an earlier study of the same patient. Its images decide.
+    if (matchOf(displaySetService, prior.uid).relation !== 'prior') {
       layOut(services, [left.uid, undefined]);
       // The next one then, if there is one: this one no longer counts as a prior.
       const next = findPrior(services);
       return 'off' in next || next.uid === prior.uid ? undefined : hang(managers, next);
     }
   }
-  const partner = partnerSeries(left, seriesOf(services, prior.uid).map(describe));
+  const partner = partnerIn(services, prior.uid, left);
   const studies = openStudyUids(displaySetService).map(uid => openStudy(displaySetService, uid));
   // Their step compares with the prior that comes first for an arrangement, which may be another one.
   if (partner && ['MG', 'MR'].includes(left.modality ?? '') && studyOrder(openStudy(displaySetService, prior.uid), studies) === 1) {
@@ -159,8 +126,8 @@ async function hang(managers: any, prior: Prior): Promise<void> {
   const [leftPane, rightPane] = panesOf(services);
   if (!prior.isOpen && rightPane && leftPane.displaySetInstanceUIDs[0] === left.uid) {
     // The left pane stays as the reader has it.
-    if (partner !== rightPane.displaySetInstanceUIDs[0]) viewportGridService.setDisplaySetsForViewports([{ viewportId: rightPane.viewportId, displaySetInstanceUIDs: partner ? [partner] : [], displaySetOptions: [{ id: 'priorDisplaySetId' }] }]);
+    if (partner !== rightPane.displaySetInstanceUIDs[0]) viewportGridService.setDisplaySetsForViewports([{ viewportId: rightPane.viewportId, displaySetInstanceUIDs: partner ? [partner] : [], displaySetOptions: [{ id: 'priorDisplaySetId', ...(partner ? {} : { leniewerStudy: prior.uid }) }] }]);
     return;
   }
-  layOut(services, [left.uid, partner]);
+  layOut(services, [left.uid, partner], partner ? undefined : prior.uid);
 }

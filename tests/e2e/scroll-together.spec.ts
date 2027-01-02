@@ -524,3 +524,72 @@ test('safety: with an older prior open, the pane says that the newest one opens 
   await expect(slot).toHaveText('Opening the prior…');
   await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior · 13 mo earlier$/], { timeout: 15_000 });
 });
+
+test('safety: a pane kept for a prior is filled when the prior comes, by the series list after a failure or into another layout', async ({ page }) => {
+  let fail = true;
+  await page.route(new RegExp(`/studies/${prior}/(series/[^/]+/)?metadata`), async r => {
+    await new Promise(f => setTimeout(f, 1500));
+    await (fail ? r.fulfill({ status: 503, body: '' }) : r.continue());
+  });
+  await open(page, current!);
+  const slot = page.locator('[data-cy=lw-empty-slot]');
+  await pressBeside(page);
+  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  fail = false;
+  await page.locator('[data-region=strip], body').last().getByRole('button', { name: /CT Chest \(prior\)|01 Jul 2026/ }).first().click();
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
+  await expect(slot).toHaveCount(0);
+
+  await open(page, current!);
+  await pressBeside(page);
+  await expect(slot).toHaveText('Opening the prior…');
+  await page.evaluate(() => (window as any).commandsManager.run('setViewportGridLayout', { numRows: 2, numCols: 2 }));
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
+  await expect(panes(page)).toHaveCount(4);
+});
+
+test('from the planes, a prior that has only another plane is not hung, and the pane says so', async ({ page }) => {
+  await rewrite(page, prior!, (_, i) => ({ [TURNED]: ds(0, 1, 0, 0, 0, -1), [PLACE]: ds(i * 2, 0, 0) }));
+  await open(page, current!);
+  await page.evaluate(() => (window as any).commandsManager.run('setHangingProtocol', { protocolId: 'mpr' }));
+  await expect.poll(() => page.evaluate(() => (window as any).cornerstone.getEnabledElements().some((e: any) => e.viewport.type === 'orthographic'))).toBe(true);
+  await page.waitForTimeout(1500);
+  const came = page.waitForResponse(r => r.url().includes(prior!) && r.url().includes('/metadata'));
+  await page.evaluate(() => (window as any).commandsManager.run('leniewerCurrentPrior'));
+  await came;
+  await expect(page.locator('[data-cy=lw-empty-slot]')).toHaveText('No matching series in prior', { timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await expect(studyTags(page)).toHaveText([/^Current$/]);
+});
+
+test('safety: a prior that came in part does not read as one without a matching series, and a press asks for the rest', async ({ page }) => {
+  // An archive that is asked series by series, and a prior of two: the axial one fails, one of another plane comes.
+  await page.route('**/app-config.js', async r => {
+    const response = await r.fetch();
+    await r.fulfill({ response, body: `${await response.text()}\nwindow.config.dataSources[0].configuration.enableStudyLazyLoad = true;` });
+  });
+  const same = { '00100010': tag('PN', { Alphabetic: 'Synthetic^Leniewer' }), '00100020': tag('LO', 'LENIEWER-SYN-001'), '00100030': tag('DA', '19700101'), '00100040': tag('CS', 'O') };
+  let fail = true;
+  await page.route(new RegExp(`/studies/${prior}/series(\\?|$)`), async r => {
+    const response = await r.fetch();
+    const rows: any[] = await response.json();
+    const second = { ...rows[0], '0020000E': ui(`${rows[0]['0020000E'].Value[0]}.9`) };
+    await r.fulfill({ response, json: [...rows, second] });
+  });
+  await page.route(new RegExp(`/studies/${prior}/series/[^/]+/metadata`), async r => {
+    const url = r.request().url();
+    if (!url.includes('.9/metadata')) return fail ? r.fulfill({ status: 503, body: '' }) : r.continue();
+    // Another plane, so that it is no partner.
+    const response = await r.fetch({ url: url.replace('.9/metadata', '/metadata') });
+    const rows: any[] = await response.json();
+    return r.fulfill({ response, json: rows.slice(0, 20).map((x, i) => ({ ...x, ...same, '0020000E': ui(`${x['0020000E'].Value[0]}.9`), '00080018': ui(`${x['00080018'].Value[0]}.9`), [TURNED]: ds(0, 1, 0, 0, 0, -1), [PLACE]: ds(i * 3, 0, 0) })) });
+  });
+  await open(page, current!);
+  const slot = page.locator('[data-cy=lw-empty-slot]');
+  await pressBeside(page);
+  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  fail = false;
+  await pressBeside(page);
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 15_000 });
+  await expect(panes(page).nth(1)).toContainText('Axial');
+});

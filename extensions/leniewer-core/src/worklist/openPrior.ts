@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import { retryStudy, seriesNotLoaded } from '../errors/studyLoad';
 import { fillEmptySlots } from '../hangingProtocols/hangStudies';
+import { fillKept } from '../layout/keptPanes';
 
 /** Studies on their way from the archive, one request each. */
 const onTheWay = new Map<string, Promise<boolean>>();
-/** Studies that did not come when last asked for. */
+/** Studies that did not come, or not whole, when last asked for. */
 const failed = new Set<string>();
 let version = 0;
 const listeners = new Set<() => void>();
@@ -25,12 +27,20 @@ export const useOpening = () => useSyncExternalStore(subscribe, () => version);
 export function openFromArchive({ servicesManager, extensionManager }: any, uid: string): Promise<boolean> {
   const { displaySetService, uiNotificationService } = servicesManager.services;
   const isOpen = () => displaySetService.getActiveDisplaySets().some((ds: any) => ds.StudyInstanceUID === uid);
-  if (isOpen()) return Promise.resolve(true);
+  // Open in part is asked for again.
+  if (isOpen() && !failed.has(uid)) return Promise.resolve(true);
   if (!onTheWay.has(uid)) {
     const load = async () => {
       try {
-        await extensionManager.getActiveDataSource()?.[0]?.retrieve?.series?.metadata?.({ StudyInstanceUID: uid });
+        await retryStudy(extensionManager.getActiveDataSource()[0], uid);
+        if (!isOpen()) throw new Error('nothing came');
+        const isWhole = !seriesNotLoaded(uid).failed;
         fillEmptySlots(servicesManager);
+        fillKept(servicesManager.services, uid);
+        if (!isWhole) {
+          failed.add(uid);
+          uiNotificationService?.show({ title: 'Series list', message: 'Part of this study could not be loaded.', type: 'error', duration: 6000 });
+        }
         return true;
       } catch {
         failed.add(uid);

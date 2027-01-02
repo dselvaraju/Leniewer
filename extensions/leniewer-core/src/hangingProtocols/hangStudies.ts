@@ -237,7 +237,8 @@ export function fillEmptySlots(servicesManager: any) {
   if (!isHangingProtocolLayout) {
     // A layout the reader chose: only a pane that was emptied waits for something.
     const updates = panes
-      .filter(v => !v.displaySetInstanceUIDs?.length)
+      // One kept for a certain study has a rule of its own (layout/keptPanes.ts).
+      .filter(v => !v.displaySetInstanceUIDs?.length && !v.displaySetOptions?.[0]?.leniewerStudy)
       .map(v => ({ viewportId: v.viewportId, uid: seriesForSlot(servicesManager.services, v.displaySetOptions?.[0]), displaySetOptions: v.displaySetOptions }))
       .filter(u => u.uid)
       .map(({ uid, ...u }) => ({ ...u, displaySetInstanceUIDs: [uid] }));
