@@ -301,3 +301,13 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 **Gate 4, 2 Jan 2027. Commit 5084b53 (C1). Decision: RETURN** (second). "Bring it back" during a second conflict deleted the other window's text; the keyboard fell through to the images at "Choose the text" and "Show it" (safety).
 
 **Gate 5, 2 Jan 2027. Commit 5084b53 (C1). Decision: RETURN** (second). "Show it" deleted the other window's text where this window had missed the news. Fixed in the next commit at the root: putting aside is no longer left to the button.
+
+**Gate 4, 2 Jan 2027. Commit f79eeb3 (C1). Decision: PASS** (third round). To do before merging: remove two stray test pictures from `o/`.
+
+**Gate 5, 2 Jan 2027. Commit f79eeb3 (C1). Decision: APPROVE** (third round), if the GitHub checks are green.
+
+Left open by both, for the next part:
+- Should-fix: a damaged stored draft (`{}`, a missing `versions` or `seen`) stops its study from opening. Check a draft when it is read.
+- Low: in `merge` and `write`, a text put aside can be dropped when a window that missed the news retypes the very same words without a pause. Seen in a simulation only. Carry over what storage has aside, and add repeated words to the random unit test.
+- Low: no browser test presses "Show it" in a window that missed the news.
+- Minor: Tab from the choice to "Review and finish" takes the choice away. Holding Enter on a choice adds blank lines to Findings. A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.
