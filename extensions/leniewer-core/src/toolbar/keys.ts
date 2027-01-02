@@ -5,6 +5,8 @@ const KEYS = [
   { commandName: 'leniewerToggleStrip', label: 'Series, narrow or wide', keys: 's' },
   { commandName: 'leniewerToggleCard', label: 'Findings, key images and report', keys: 'p' },
   { commandName: 'leniewerToggleFocus', label: 'Focus view', keys: 'f' },
+  { commandName: 'leniewerScrollTogether', label: 'Scroll panes together', keys: 'j' },
+  { commandName: 'leniewerScrollAlone', label: 'This pane scrolls alone', keys: 'shift+j' },
   { commandName: 'leniewerReviewReport', label: 'Review and finish report', keys: '' },
 ];
 

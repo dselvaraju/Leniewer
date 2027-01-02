@@ -14,6 +14,8 @@ import { LoadingScreen } from '../ui';
 import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
+import { scrollTogether } from '../scroll/follower';
+import { PLANES_ON } from '../scroll/words';
 import { focusPanes } from './focus';
 import { IdentityLine } from './IdentityLine';
 import { installRegionKeys } from './regions';
@@ -299,6 +301,16 @@ function LeniewerLayout({
             hint: keyOf(hotkeysManager, 'leniewer.focus'),
             keywords: 'focus full screen hide panels images only',
             run: toggleFocus,
+          },
+          {
+            id: 'leniewer.scrollTogether',
+            group: 'Compare',
+            label: 'Scroll together',
+            icon: 'link',
+            hint: keyOf(hotkeysManager, 'leniewer.scrollTogether'),
+            keywords: 'sync synchronize link panes series slices follow',
+            off: () => (scrollTogether.isPlanes() ? PLANES_ON : undefined),
+            run: () => commandsManager.run('leniewerScrollTogether'),
           },
           ...(canGoBack
             ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]

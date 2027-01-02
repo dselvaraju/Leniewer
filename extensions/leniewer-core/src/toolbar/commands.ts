@@ -1,5 +1,6 @@
 import { toggleCard, toggleFocus, toggleStrip } from '../layout/screen';
 import { Enums } from '@cornerstonejs/core';
+import { scrollTogether } from '../scroll/follower';
 import { fusionPartner } from './fusion';
 import { volumeRefusal } from './volumeTools';
 import { prefs } from '../settings/prefs';
@@ -20,6 +21,9 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
   return {
     leniewerToggleStrip: () => toggleStrip(),
     leniewerToggleCard: () => toggleCard(),
+    /** The panes scroll together, where they can (scroll/). */
+    leniewerScrollTogether: () => scrollTogether.toggle(),
+    leniewerScrollAlone: () => scrollTogether.toggleAlone(servicesManager.services.viewportGridService.getActiveViewportId()),
     leniewerToggleFocus: () => toggleFocus(),
 
     leniewerToggleCornerText: () => prefs.set({ cornerText: !prefs.get().cornerText }),

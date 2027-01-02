@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { NOT_FOR_THIS_ITEM, useNonImageActive } from '../nonImage/active';
+import { scrollTogether } from '../scroll/follower';
 import { SettingsMenu } from '../settings/SettingsMenu';
 import { keyOf } from '../toolbar/labels';
 import { windowPresets } from '../toolbar/presets';
@@ -33,6 +34,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
   const keep = keepFromImage(hotkeysManager);
   const tools = useTools();
   const nonImage = useNonImageActive(servicesManager);
+  useSyncExternalStore(scrollTogether.subscribe, scrollTogether.getVersion);
   const [open, setOpen] = useState<{ id: string; byKey: boolean } | null>(null);
   const [stop, setStop] = useState('window');
   const ref = useRef<HTMLDivElement>(null);
@@ -103,7 +105,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
           : []),
       ];
     }
-    if (g.id === 'compare') return compareSections({ servicesManager, commandsManager, hotkeysManager }, own, close);
+    if (g.id === 'compare') return compareSections({ servicesManager, commandsManager, hotkeysManager }, close);
     if (g.id === 'more') {
       const groups = folded.map(f => {
         const only = f.direct ? tools.get(f.tools[0]) : undefined;
@@ -169,7 +171,7 @@ export function Dock({ panels }: { panels?: React.ReactNode }) {
                 className="lw-dock-btn"
                 data-cy={g.direct ? g.tools[0] : `lw-dock-${g.id}`}
                 data-tool={tool?.id ?? alone?.id}
-                data-active={!!using}
+                data-active={!!using || (g.id === 'compare' && scrollTogether.on() && !scrollTogether.isPlanes())}
                 aria-pressed={g.direct ? !!alone?.on : undefined}
                 aria-haspopup={g.direct ? undefined : 'menu'}
                 aria-expanded={g.direct ? undefined : open?.id === g.id}

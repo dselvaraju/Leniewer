@@ -26,9 +26,9 @@ ${B} .lw-panes[data-rails='wide'] { --lw-rail: 24px; }
 ${B} .lw-panes[data-rails='narrow'] { --lw-rail: 16px; }
 ${PANE} :has(> [aria-label='Image navigation scrollbar']) { display: none; }
 ${B} .lw-rails { position: absolute; inset: 0; z-index: 7; pointer-events: none; }
-${B} .lw-rail-pane { position: absolute; display: flex; justify-content: flex-end; padding: 2px; }
+${B} .lw-rail-pane { position: absolute; display: flex; flex-direction: column; align-items: flex-end; padding: 2px; }
 ${B} .lw-rails[data-single='true'] .lw-rail-pane { padding: 0; }
-${B} .lw-rail { position: relative; flex: none; width: var(--lw-rail); height: 100%; pointer-events: auto; cursor: pointer; touch-action: none; }
+${B} .lw-rail { position: relative; flex: 1 1 0; min-height: 0; width: var(--lw-rail); pointer-events: auto; cursor: pointer; touch-action: none; }
 ${B} .lw-rail:focus-visible { outline: 2px solid var(--lw-i-accent); outline-offset: -2px; }
 ${B} .lw-rail > span { position: absolute; }
 ${B} .lw-rail-track { left: 9px; top: 14px; bottom: 14px; width: 4px; border-radius: 4px; background: var(--lw-i-track); }
@@ -43,6 +43,9 @@ ${B} .lw-panes[data-rails='narrow'] .lw-rail-failed { left: 5px; width: 7px; }
 ${B} .lw-panes[data-rails='narrow'] .lw-rail-finding { width: 5px; height: 5px; margin-top: -2.5px; }
 ${B} .lw-panes[data-rails='narrow'] .lw-rail-key { left: 12px; width: 4px; height: 4px; }
 ${B} .lw-panes[data-rails='narrow'] .lw-rail-thumb { left: 4px; width: 9px; }
+${B} .lw-rail-link { flex: none; display: grid; place-items: center; width: var(--lw-rail); height: 24px; margin-top: 4px; padding: 0; border: 0; border-radius: 6px; pointer-events: auto; cursor: pointer; color: var(--lw-i-mid); background: none; box-shadow: inset 0 0 0 1px currentColor; }
+${B} .lw-rail-link[aria-pressed='true'] { color: #000; background: var(--lw-i-accent); box-shadow: none; }
+${B} .lw-rail-link:focus-visible { outline: 2px solid var(--lw-i-text); outline-offset: -2px; }
 ${PANE} .viewport-wrapper { container-type: size; }
 
 /* Corner text */
@@ -58,6 +61,11 @@ ${B} :is(.lw-corner--tr, .lw-corner--br) { align-items: flex-end; text-align: ri
 ${B} .lw-corner [data-part='name'] { font-weight: 600; }
 ${B} .lw-corner [data-part='plane'] { font: 650 14px/18px var(--lw-font-ui); }
 ${B} .lw-corner [data-part='view'] { font: 600 15px/19px var(--lw-font-id); }
+${B} .lw-corner [data-part='together'] { display: flex; gap: 5px; font-family: var(--lw-font-ui); }
+${B} .lw-corner [data-part='together'] > .lw-icon { flex: none; margin-top: 2px; }
+${B} .lw-corner [data-part='together'] > span { min-width: 0; white-space: normal; }
+${B} .lw-corner [data-part='together'][data-state='noSlice'] { color: var(--lw-i-warning); }
+${B} .lw-corner [data-part='together'] > .lw-short { display: none; }
 ${B} .lw-corner [data-part='mini'] { display: none; font-size: 11px; line-height: 14px; }
 ${B} .lw-corner > :is(.lw-vp-tag, .lw-key-badge, .lw-fusion-badge) { margin-bottom: 4px; }
 ${B} .lw-chips { display: flex; flex-direction: column; align-items: inherit; gap: 4px; text-shadow: none; }
@@ -101,10 +109,12 @@ ${B} .lw-corner--line > .lw-fusion-badge { flex-direction: row; }
   ${B} .lw-corner { font-size: 11px; line-height: 14px; }
   ${B} .lw-corner :is([data-part='series'], [data-part='date'], [data-part='wl'], [data-part='zoom'], [data-part='n']) { display: none; }
   ${B} .lw-corner [data-part='mini'] { display: inline; }
+  ${B} .lw-corner [data-part='together'] > .lw-long { display: none; }
+  ${B} .lw-corner [data-part='together'] > .lw-short { display: inline; }
   ${B} .lw-corner .lw-vp-tag { min-height: 18px; padding: 1px 6px; font-size: 11px; }
 }
 @container (max-width: 149px) or (max-height: 119px) {
-  ${B} .lw-corner [data-part='mini'] { display: none; }
+  ${B} .lw-corner :is([data-part='mini'], [data-part='together']) { display: none; }
 }
 
 /* Tag that says which study a pane shows: words, icon and colour */
@@ -119,7 +129,7 @@ ${B} .lw-fusion-badge-dim { color: var(--lw-i-mid); }
 
 /* T: corner text off. The tag stays, and whose image it is while another patient is open */
 ${B}.leniewer-no-corner-text .viewport-overlay { visibility: hidden; }
-${B}.leniewer-no-corner-text .viewport-overlay :is(.lw-vp-tag, .lw-chips, [data-part='plane']),
+${B}.leniewer-no-corner-text .viewport-overlay :is(.lw-vp-tag, .lw-chips, [data-part='plane'], [data-part='together']),
 ${B}.leniewer-no-corner-text.lw-several-people .viewport-overlay :is([data-part='name'], [data-part='id']) { visibility: visible; }
 ${B}.leniewer-no-corner-text .viewport-wrapper::after {
   content: 'Corner text off' var(--lw-corner-key, ''); position: absolute; left: 9px; bottom: 7px; z-index: 5; pointer-events: none;

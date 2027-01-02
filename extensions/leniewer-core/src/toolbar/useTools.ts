@@ -8,7 +8,7 @@ import { DOCK_SECTION } from './toolbarButtons';
 
 export type Tool = { id: string; label: string; icon: string; tooltip: string; on: boolean; isSwitch: boolean; off?: string; press: () => void };
 
-const SWITCHES = new Set(['invert', 'Crosshairs', 'leniewer.mpr', 'leniewer.mip', 'ReferenceLines', 'leniewer.fusion', 'ImageSliceSync', 'ImageOverlayViewer', 'flipHorizontal', 'Cine']);
+const SWITCHES = new Set(['invert', 'Crosshairs', 'leniewer.mpr', 'leniewer.mip', 'ReferenceLines', 'leniewer.fusion', 'ImageOverlayViewer', 'flipHorizontal', 'Cine']);
 
 /** What the picture itself says about being turned over or inverted. The engine never takes such a mark back. */
 const TURNED: Record<string, (viewport: any) => boolean> = {

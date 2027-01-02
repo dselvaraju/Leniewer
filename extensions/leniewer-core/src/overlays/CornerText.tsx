@@ -10,6 +10,7 @@ import { headerTexts } from './paneTexts';
 import { Plane, planeOf } from './planes';
 import { windowText } from './windowText';
 import { StudyTag } from './studyTag';
+import { TogetherText } from '../scroll/PaneLink';
 import { isVolumeProtocol } from '../toolbar/volumeTools';
 
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
@@ -36,6 +37,7 @@ function partsOf(p: any, kind: string | undefined, { zoom, index, count }: PaneS
     if (name === 'tag') return <StudyTag key="tag" instance={p.referenceInstance} servicesManager={p.servicesManager} />;
     if (name === 'key') return <KeyImageBadge key="key" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
     if (name === 'fused') return <FusionBadge key="fused" viewportId={p.viewportId} servicesManager={p.servicesManager} />;
+    if (name === 'together') return <TogetherText key="together" viewportId={p.viewportId} />;
     if (name === 'mini') {
       const line = [text.wl[1], zoom && `${zoom}%`, total && `${number}/${total}`].filter(Boolean).join(/^W/.test(text.wl[1]) ? ' ' : ' · ');
       return line ? <span key="mini" data-part="mini">{line}</span> : null;
@@ -61,12 +63,12 @@ const USUAL: Record<Corner, string[]> = {
   tl: ['plane', 'name', 'id', 'date', 'born', 'place'],
   tr: ['tag', 'chips', 'key', 'fused', 'series', 'desc', 'thick', 'tech'],
   bl: ['wl', 'zoom', 'mini'],
-  br: ['n'],
+  br: ['together', 'n'],
 };
 const LINES: Record<Corner, string[]> = {
   tl: ['tag', 'name', 'id', 'date', 'key', 'chips', 'fused'],
   tr: [],
-  bl: ['wl', 'zoom', 'mini', 'series', 'desc', 'tech', 'n'],
+  bl: ['wl', 'zoom', 'mini', 'series', 'desc', 'tech', 'together', 'n'],
   br: [],
 };
 /** A volume seen from outside: whose it is, as beside every image. */

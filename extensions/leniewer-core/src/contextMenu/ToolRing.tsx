@@ -2,11 +2,12 @@ import React from 'react';
 import { useSystem } from '@ohif/core';
 import { isNonImageViewport } from '../nonImage/active';
 import { showsPlane } from '../keyImages/commands';
-import { compareSections, toolEntry } from '../layout/compareMenu';
+import { compareSections } from '../layout/compareMenu';
 import { DockMenu } from '../layout/DockMenu';
 import { focusPanes } from '../layout/focus';
 import { canRedo, canUndo } from '../rendering/firstTouch';
 import { prefs } from '../settings/prefs';
+import { scrollTogether } from '../scroll/follower';
 import { useTools } from '../toolbar/useTools';
 import { Icon } from '../ui';
 import { imageArea } from './openGestures';
@@ -172,7 +173,7 @@ export function ToolRing({ menu }: { menu: ViewportMenu }) {
 /** The dock's Compare menu, where the ring was. */
 export function RingCompare({ menu }: { menu: ViewportMenu }) {
   const system = useSystem() as any;
-  const tools = useTools();
+  React.useSyncExternalStore(scrollTogether.subscribe, scrollTogether.getVersion);
   const [area] = React.useState(imageArea);
   const close = () => {
     viewportMenuStore.close();
@@ -183,7 +184,7 @@ export function RingCompare({ menu }: { menu: ViewportMenu }) {
       id="compare"
       label="Compare"
       around={{ area, x: menu.x, y: menu.y }}
-      sections={compareSections(system, toolEntry(tools.get('ImageSliceSync'), system.hotkeysManager), close)}
+      sections={compareSections(system, close)}
       byKey={menu.by === 'key'}
       onClose={close}
     />

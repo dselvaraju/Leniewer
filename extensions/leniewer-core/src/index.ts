@@ -26,6 +26,7 @@ import { installLeniewerAppShell } from './branding/appShell';
 import LeniewerWorklist from './worklist/LeniewerWorklist';
 import { getLeniewerViewingActions } from './toolbar/commands';
 import { installPaneState } from './overlays/paneState';
+import { installScrollTogether } from './scroll/follower';
 import DerivedSeriesBadge from './overlays/DerivedSeriesBadge';
 import { installPetColours } from './overlays/petColours';
 import { fusionPartner } from './toolbar/fusion';
@@ -68,6 +69,7 @@ let stopPetColours: (() => void) | undefined;
 let stopSegRefresh: (() => void) | undefined;
 let stopStudyHanging: (() => void) | undefined;
 let stopPaneState: (() => void) | undefined;
+let stopScrollTogether: (() => void) | undefined;
 let stopReports: (() => void) | undefined;
 
 /**
@@ -116,6 +118,8 @@ const leniewerCoreExtension = {
     installReportLabels();
     stopPaneState?.();
     stopPaneState = installPaneState({ servicesManager });
+    stopScrollTogether?.();
+    stopScrollTogether = installScrollTogether({ servicesManager });
     stopDropDegenerate?.();
     stopDropDegenerate = installDropDegenerateMeasurements({ servicesManager, extensionManager });
     // Key images saved to the archive (KOS) by any workstation: read into the
@@ -157,6 +161,8 @@ const leniewerCoreExtension = {
     stopReports = undefined;
     stopPaneState?.();
     stopPaneState = undefined;
+    stopScrollTogether?.();
+    stopScrollTogether = undefined;
     stopStudyHanging?.();
     stopStudyHanging = undefined;
     stopKeyImageImport?.();

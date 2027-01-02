@@ -24,7 +24,7 @@ export const DOCK_GROUPS: DockGroup[] = [
   { id: 'key', label: 'Key image', icon: 'star', tools: ['leniewer.keyImage'], direct: true },
   { id: 'planes', label: 'Planes', icon: 'g-planes', tools: ['leniewer.mpr', 'leniewer.mip', 'Crosshairs', 'ReferenceLines', 'leniewer.fusion'] },
   { id: '3d', label: '3D', icon: 'g-3d', tools: ['leniewer.3d'], direct: true },
-  { id: 'compare', label: 'Compare', icon: 'g-compare', tools: ['ImageSliceSync'] },
+  { id: 'compare', label: 'Compare', icon: 'g-compare', tools: [] },
   {
     id: 'more',
     label: 'More',
