@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
@@ -6,11 +6,12 @@ import { namesTwoPeople } from '../saving/whoseStudy';
 import { keyImageSync } from '../keyImages/keyImageSync';
 import { useFindingsChanged } from '../findings/findings';
 import { FindingWords } from '../findings/FindingRow';
-import { day } from '../ui/dates';
+import { clock, day } from '../ui/dates';
 import { reportContents } from './collect';
+import { DraftNews, DraftText, TwoTexts, TwoTextsSoon } from './DraftText';
 import { reportStore } from './reportStore';
-import { notOpenHere, refusedText, reportStatus } from './reportSync';
-import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, STATUS_TEXT } from './status';
+import { catchUp, notOpenHere, otherReport, refusedText, reportStatus, showOtherReport } from './reportSync';
+import { leavesOutText, leftOutText, NO_REPORTS_HERE, notOpenText, otherReportText, STATUS_TEXT } from './status';
 
 /** The study the report is for: the current (first) study of the session. */
 export function useReportStudy() {
@@ -39,27 +40,60 @@ export function ReportPanel() {
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
 
+  /** The keyboard is in this panel: nothing is taken away under the reader's hands. */
+  const [here, setHere] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setHere(!!panel.current?.contains(document.activeElement));
+    if (studyUid) catchUp(studyUid);
+  }, [studyUid]);
+  // What had the keyboard may go at a press, here or in another window. It goes on in the text, and no key falls through to the images.
+  const hadKeys = !!panel.current?.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (!hadKeys || panel.current?.contains(document.activeElement)) return;
+    const next = panel.current?.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3, [data-cy=leniewer-report-findings]');
+    next?.focus();
+    if (next instanceof HTMLTextAreaElement) next.setSelectionRange(next.value.length, next.value.length);
+  });
+
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
-  const report = reportStore.get(studyUid);
+  const another = otherReport(studyUid);
+  const isTwo = reportStore.texts(studyUid).length > 0;
+  /** The choice takes the place of the fields once the reader has left them, or asks for it. */
+  const twoTexts = isTwo && !here;
   const status = reportStatus(services, studyUid);
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
   const notOpen = notOpenHere(services, studyUid);
   const canSave = keyImageSync.canSave(extensionManager);
 
   return (
-    <div className="lw-keys" data-cy="leniewer-report-panel" style={{ overflowY: 'auto' }}>
-      <div className="lw-keys-head">
-        <span className="lw-keys-title">Findings</span>
-      </div>
-      <textarea
-        aria-label="Findings"
-        data-cy="leniewer-report-findings"
-        className="lw-textarea"
-        rows={5}
-        value={report.findings}
-        placeholder="Describe the findings."
-        onChange={e => reportStore.edit(studyUid, { findings: e.target.value })}
-      />
+    <div
+      ref={panel}
+      className="lw-keys"
+      data-cy="leniewer-report-panel"
+      style={{ overflowY: 'auto' }}
+      // The choice itself is not a place that it would have to wait for.
+      onFocus={e => !(e.target as HTMLElement).closest('[data-cy=lw-two-texts]') && setHere(true)}
+      onBlur={e => document.activeElement !== e.target && !panel.current?.contains(e.relatedTarget) && e.target.isConnected && setHere(false)}
+    >
+      <DraftNews studyUid={studyUid} />
+      {isTwo && here && <TwoTextsSoon onChoose={() => setHere(false)} />}
+      {another && !isTwo && (
+        <p className="lw-match-note" data-cy="lw-report-other">
+          {otherReportText(another, (date, time) => [day(date), clock(time)].filter(Boolean).join(' '))}{' '}
+          <Button onClick={() => showOtherReport(studyUid)} data-cy="lw-report-show-other">Show it</Button>
+        </p>
+      )}
+      {twoTexts ? (
+        <TwoTexts studyUid={studyUid} />
+      ) : (
+        <>
+          <div className="lw-keys-head">
+            <span className="lw-keys-title">Findings</span>
+          </div>
+          <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
+        </>
+      )}
 
       {measurements.length > 0 && (
         <>
@@ -82,18 +116,14 @@ export function ReportPanel() {
         </>
       )}
 
-      <div className="lw-keys-head" style={{ marginTop: 12 }}>
-        <span className="lw-keys-title">Impression</span>
-      </div>
-      <textarea
-        aria-label="Impression"
-        data-cy="leniewer-report-impression"
-        className="lw-textarea"
-        rows={3}
-        value={report.impression}
-        placeholder="Conclusion and recommendation."
-        onChange={e => reportStore.edit(studyUid, { impression: e.target.value })}
-      />
+      {!twoTexts && (
+        <>
+          <div className="lw-keys-head" style={{ marginTop: 12 }}>
+            <span className="lw-keys-title">Impression</span>
+          </div>
+          <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
+        </>
+      )}
       <p className="lw-set-hint" data-cy="leniewer-report-keyimages">
         {keyImages.length
           ? `${keyImages.length} key image${keyImages.length === 1 ? '' : 's'} will be attached.`
@@ -123,7 +153,7 @@ export function ReportPanel() {
 
       <div className="lw-keys-foot" style={{ flexWrap: 'wrap' }}>
         <span className="lw-set-hint" data-cy="leniewer-report-status">
-          {canSave ? STATUS_TEXT[status] : NO_REPORTS_HERE}
+          {isTwo ? 'Choose the text first.' : canSave ? STATUS_TEXT[status] : NO_REPORTS_HERE}
         </span>
         <Button variant="primary" style={{ marginLeft: 'auto' }} data-cy="leniewer-report-review" onClick={() => commandsManager.run('leniewerReviewReport')}>
           Review and finish

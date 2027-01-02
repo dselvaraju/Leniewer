@@ -268,6 +268,12 @@ ${B} .lw-input, ${B} .lw-textarea {
   font: 500 14px/20px var(--lw-font-ui); transition: border-color var(--lw-motion);
 }
 ${B} .lw-input { height: 36px; }
+${B} .lw-two-texts :is(h3, p).lw-two-texts-head { display: flex; gap: 8px; margin: 0 0 8px; padding: 0; color: var(--lw-text-high); font: 600 13px/18px var(--lw-font-ui); outline: none; }
+${B} .lw-two-texts { margin-bottom: 12px; }
+${B} .lw-two-texts-head > svg { flex: none; color: var(--lw-warning); }
+${B} .lw-two-texts-one { margin-bottom: 8px; padding: 8px 10px; border-radius: var(--lw-radius); background: var(--lw-surface-1); border: 1px solid var(--lw-line); }
+${B} .lw-two-texts-one > span { display: block; margin-top: 6px; font-size: 12px; color: var(--lw-text-mid); }
+${B} .lw-two-texts-one > p { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 ${B} .lw-textarea { min-height: 96px; resize: vertical; line-height: 19px; }
 ${B} .lw-input:hover, ${B} .lw-textarea:hover { border-color: var(--lw-text-mid); }
 ${B} .lw-input:focus-visible, ${B} .lw-textarea:focus-visible { border-color: var(--lw-accent); outline: none; box-shadow: 0 0 0 1px var(--lw-accent); }

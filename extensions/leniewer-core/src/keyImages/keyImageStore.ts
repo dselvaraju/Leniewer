@@ -1,4 +1,5 @@
 import { metaData } from '@cornerstonejs/core';
+import { studyStorage } from '../saving/studyStorage';
 import { frameOf, isLocal, pictureKey } from './frames';
 
 /**
@@ -23,30 +24,35 @@ export interface KeyImage {
   flaggedAt: string;
 }
 
-const KEY = 'leniewer.keyImages.v1';
-/** Oldest flags are dropped beyond this, so storage never grows without bound. */
+/** Oldest flags of a study are dropped beyond this, so storage never grows without bound. */
 const MAX_ITEMS = 500;
+const kept = studyStorage<KeyImage[]>('leniewer.keyImages.v2', 200, all => Math.max(0, ...(all ?? []).map(k => Date.parse(k.flaggedAt) || 0)));
 const listeners = new Set<() => void>();
-let items: KeyImage[] = load();
+/** Files of this device have other ids in every visit, and in every window. */
+const places = new Map<string, Partial<KeyImage>>();
+const byStudy = new Map<string, KeyImage[]>();
+let items: KeyImage[] = [];
+/** Studies whose flags the browser did not keep: this window's are the ones to go by. */
+const onlyHere = new Set<string>();
 let version = 0;
 
-function load(): KeyImage[] {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]');
-  } catch {
-    return [];
-  }
+/** One that names an image: a damaged entry must not stop a study from opening. */
+const whole = (k?: KeyImage) => !!k && [k.imageId, k.studyInstanceUid, k.sopInstanceUid].every(v => typeof v === 'string');
+const placeKey = (k: KeyImage) => `${k.studyInstanceUid} ${k.seriesInstanceUid} ${keyOf(k)}`;
+const placed = () => [...byStudy.values()].flat().map(k => (places.has(placeKey(k)) ? { ...k, ...places.get(placeKey(k)) } : k));
+
+function changed() {
+  items = placed();
+  version += 1;
+  listeners.forEach(l => l());
 }
 
-function commit(next: KeyImage[]) {
-  items = next.length > MAX_ITEMS ? next.slice(next.length - MAX_ITEMS) : next;
-  version += 1;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(items));
-  } catch {
-    /* storage full or private mode: keep in memory */
-  }
-  listeners.forEach(l => l());
+/** Changes the flags of a study as they are stored now, which another window may have changed since. */
+function update(studyUid: string, change: (now: KeyImage[]) => KeyImage[]) {
+  const now = change((onlyHere.has(studyUid) ? undefined : kept.read(studyUid)) ?? byStudy.get(studyUid) ?? []).slice(-MAX_ITEMS);
+  byStudy.set(studyUid, now);
+  if (kept.write(studyUid, now)) onlyHere.delete(studyUid);
+  else onlyHere.add(studyUid);
 }
 
 type Picture = Pick<KeyImage, 'sopInstanceUid' | 'imageId' | 'frame'>;
@@ -71,27 +77,32 @@ export const keyImageStore = {
   find: (picture: Picture) => items.find(k => sameImage(k, picture)),
   /** Adds the image, or removes it if already flagged. Returns true when now flagged. */
   toggle(entry: KeyImage): boolean {
-    if (items.some(k => sameImage(k, entry))) {
-      commit(items.filter(k => !sameImage(k, entry)));
-      return false;
-    }
-    commit([...items, entry]);
-    return true;
+    const was = items.some(k => sameImage(k, entry));
+    update(entry.studyInstanceUid, now => [...now.filter(k => !sameImage(k, entry)), ...(was ? [] : [entry])]);
+    changed();
+    return !was;
   },
   /** Adds entries that are not flagged yet (e.g. read from the archive). */
   add(entries: KeyImage[]) {
-    const fresh = entries.filter(e => !items.some(k => sameImage(k, e)));
-    if (fresh.length) commit([...items, ...fresh]);
+    for (const studyUid of new Set(entries.map(e => e.studyInstanceUid))) {
+      update(studyUid, now => [...now, ...entries.filter(e => e.studyInstanceUid === studyUid && !now.some(k => sameImage(k, e)))]);
+    }
+    if (entries.length) changed();
   },
   remove(picture: Picture) {
-    commit(items.filter(k => !sameImage(k, picture)));
+    items.filter(k => sameImage(k, picture)).forEach(k => update(k.studyInstanceUid, now => now.filter(o => !sameImage(o, picture))));
+    changed();
   },
-  /** What these pictures are called in this visit. */
+  /** What these pictures are called in this window, in this visit. */
   relocate(found: Map<KeyImage, Partial<KeyImage>>) {
-    if (found.size) commit(items.map(k => (found.has(k) ? { ...k, ...found.get(k) } : k)));
+    if (!found.size) return;
+    found.forEach((place, k) => places.set(placeKey(k), place));
+    changed();
   },
+  catchUp,
   clear(studyUids: string[]) {
-    commit(items.filter(k => !studyUids.includes(k.studyInstanceUid)));
+    studyUids.forEach(uid => update(uid, () => []));
+    changed();
   },
   subscribe(l: () => void) {
     listeners.add(l);
@@ -99,3 +110,28 @@ export const keyImageStore = {
   },
   getVersion: () => version,
 };
+
+kept.takeOver<KeyImage[]>('leniewer.keyImages.v1', old =>
+  [...new Set(old.filter(whole).map(k => k.studyInstanceUid))]
+    .map(uid => {
+      const own = old.filter(k => whole(k) && k.studyInstanceUid === uid);
+      if (kept.read(uid) || kept.write(uid, own)) return true;
+      byStudy.set(uid, own);
+      onlyHere.add(uid);
+      return false;
+    })
+    .every(Boolean)
+);
+function catchUp() {
+  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, (kept.read(uid) ?? []).filter(whole)));
+  const before = JSON.stringify(items);
+  items = placed();
+  if (JSON.stringify(items) !== before) changed();
+}
+catchUp();
+kept.follow((studyUid, now) => {
+  // What the browser did not keep is known to this window only.
+  if (onlyHere.has(studyUid)) return;
+  byStudy.set(studyUid, now.filter(whole));
+  changed();
+}, catchUp);

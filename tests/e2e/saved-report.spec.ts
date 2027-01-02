@@ -56,7 +56,7 @@ test('safety: a final report whose key image did not come does not print as comp
   await print(page);
   await expect(paper(page, 'status')).toHaveText('Final (not signed)');
 
-  const series = await page.evaluate(() => JSON.parse(localStorage['leniewer.keyImages.v1'])[0].seriesInstanceUid);
+  const series = await page.evaluate(() => JSON.parse(Object.entries<string>(localStorage).find(([k]) => k.startsWith('leniewer.keyImages.v2.'))![1])[0].seriesInstanceUid);
   archive.gone.add(series);
   await page.reload();
   await ready(page);
@@ -77,26 +77,43 @@ test('safety: a newer report of another reader is said where text here was not s
   await review(page).locator('[data-cy=lw-dialog-close]').click();
   await write(page, 'Mine');
   await page.evaluate(() => {
-    // As on a workstation that never read it.
-    const reports = JSON.parse(localStorage['leniewer.reports.v1']);
-    for (const r of Object.values<any>(reports)) ['savedSrUid', 'savedAt', 'savedText', 'savedFinal', 'savedImages'].forEach(k => delete r[k]);
-    localStorage['leniewer.reports.v1'] = JSON.stringify(reports);
-  });
-  // Text typed after a report was written stands; this one is dated ahead, so the clock here goes along.
-  await page.evaluate(() => {
-    const reports = JSON.parse(localStorage['leniewer.reports.v1']);
-    for (const r of Object.values<any>(reports)) r.updatedAt = Date.UTC(2100, 1, 1);
-    localStorage['leniewer.reports.v1'] = JSON.stringify(reports);
+    // As on a workstation that never read it. The other report is dated ahead.
+    const key = Object.keys(localStorage).find(k => k.startsWith('leniewer.report.v2.'))!;
+    const draft = JSON.parse(localStorage[key]);
+    delete draft.saved;
+    localStorage[key] = JSON.stringify(draft);
   });
   await page.reload();
   await ready(page);
   await look(page);
   await expect(review(page).locator('[data-cy=lw-review-findings]')).toContainText('Mine');
-  await expect(note(page, 'otherReport')).toContainText('The archive has a newer final report of this study, of 31 Dec 2099');
+  await expect(note(page, 'otherReport')).toContainText('The archive has another final report of this study, of 31 Dec 2099');
   await expect(note(page, 'otherReport')).toContainText('Saving adds a second report beside it.');
   await print(page);
   await expect(paper(page, 'status')).toHaveText('Draft, not saved to the archive');
-  await expect(paper(page, 'newer')).toContainText('The archive has a newer final report of this study');
+  await expect(paper(page, 'newer')).toContainText('The archive has another final report of this study, of 31-Dec-2099');
+
+  // It can be looked at, and the text here brought back.
+  await review(page).locator('[data-cy=lw-dialog-close]').click();
+  await page.locator('[data-cy=lw-report-show-other]').click();
+  await expect(field(page, 'findings')).toHaveValue('Newer');
+  await expect(page.locator('[data-cy=leniewer-report-status]')).toHaveText('Saved to the archive as final (not signed).');
+  await expect(page.locator('[data-cy=lw-report-other]')).toHaveCount(0);
+
+  // A still later report does not take away the text that was put aside.
+  archive.stored.push(copy(archive.stored[0], '1.2.3.5', 'Newest'));
+  archive.stored[1]['00080023'].Value = ['21000101'];
+  await page.reload();
+  await ready(page);
+  await openCard(page, 'report');
+  await expect(field(page, 'findings')).toHaveValue('Newer');
+  await expect(page.locator('[data-cy=lw-report-other]')).toContainText('of 01 Jan 2100');
+  await page.locator('[data-cy=lw-report-show-other]').click();
+  await expect(field(page, 'findings')).toHaveValue('Newest');
+  await page.locator('[data-cy=lw-draft-back]').click();
+  await expect(field(page, 'findings')).toHaveValue('Mine');
+  await finish(page, 'final');
+  await expect(note(page, 'otherReport')).toHaveCount(0);
 });
 
 test('safety: a report that could not be loaded is not passed over on paper', async ({ page, context }) => {
@@ -134,7 +151,7 @@ test('safety: a report that arrives while a print is prepared does not change wh
   await write(page, 'Old text');
   await finish(page, 'final');
   archive.stored.push(copy(archive.stored[0], '1.2.3.4', 'New text'));
-  const image = await page.evaluate(() => JSON.parse(localStorage['leniewer.keyImages.v1'])[0].sopInstanceUid);
+  const image = await page.evaluate(() => JSON.parse(Object.entries<string>(localStorage).find(([k]) => k.startsWith('leniewer.keyImages.v2.'))![1])[0].sopInstanceUid);
   let letPicture = () => {};
   const picture = new Promise<void>(r => (letPicture = r));
   let letReports = () => {};
@@ -157,7 +174,7 @@ test('safety: a report that arrives while a print is prepared does not change wh
   await finishReport(page, 'print');
   letReports();
   await expect(review(page).locator('[data-cy=lw-review-findings]')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => Object.values<any>(JSON.parse(localStorage['leniewer.reports.v1']))[0].findings)).toBe('New text');
+  await expect.poll(() => page.evaluate(() => JSON.parse(Object.entries<string>(localStorage).find(([k]) => k.startsWith('leniewer.report.v2.'))![1]).versions[0].findings)).toBe('New text');
   letPicture();
   await expect(paper(page, 'status')).toHaveText('Not checked against the saved report', { timeout: 15_000 });
   await expect(paper(page, 'not-open')).toContainText('The saved report was not read when this was printed.');

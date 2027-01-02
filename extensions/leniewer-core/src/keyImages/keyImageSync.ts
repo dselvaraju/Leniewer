@@ -2,6 +2,7 @@ import { frameOf, isLocal, pictureKey as imageKey, placeOf } from './frames';
 import { DicomMetadataStore } from '@ohif/core';
 import { notIn } from '../report/status';
 import { sendToArchive } from '../saving/send';
+import { studyStorage } from '../saving/studyStorage';
 import { tagsForSaving } from '../saving/whoseStudy';
 import { KeyImage, keyImageStore } from './keyImageStore';
 import {
@@ -21,32 +22,33 @@ import {
  * images it held, so a KOS is read only once (removing a flag here is not
  * undone on the next open) and the panel can tell whether there are unsaved changes.
  */
-const SYNC_KEY = 'leniewer.keyImages.synced.v1';
 /** time: when that KOS was written (ms since epoch, UTC). count: images it holds. */
-type SyncState = Record<string, { kosUid: string; signature: string; time: number; count: number }>;
+type Synced = { kosUid: string; signature: string; time: number; count: number };
+const kept = studyStorage<Synced>('leniewer.keyImages.synced.v2', 200, s => s?.time ?? 0);
 
 const listeners = new Set<() => void>();
-let synced: SyncState = loadSynced();
+const synced: Record<string, Synced> = {};
 let version = 0;
 
-function loadSynced(): SyncState {
-  try {
-    return JSON.parse(localStorage.getItem(SYNC_KEY) ?? '{}');
-  } catch {
-    return {};
-  }
+kept.takeOver<Record<string, Synced>>('leniewer.keyImages.synced.v1', old => Object.entries(old).map(([uid, s]) => !!kept.read(uid) || kept.write(uid, s)).every(Boolean));
+const catchUp = () =>
+  kept.studies().forEach(uid => {
+    const now = kept.read(uid);
+    if (now && JSON.stringify(now) !== JSON.stringify(synced[uid])) hear(uid, now);
+  });
+catchUp();
+kept.follow(hear, catchUp);
+
+function hear(studyUid: string, now: Synced) {
+  synced[studyUid] = now;
+  version += 1;
+  listeners.forEach(l => l());
 }
 
 function setSynced(studyUid: string, kosUid: string, time: number, refs: KosReference[]) {
-  const sig = refs.map(r => imageKey(r.sopInstanceUid, r.frameNumber)).sort().join('|');
-  synced = { ...synced, [studyUid]: { kosUid, signature: sig, time, count: refs.length } };
-  try {
-    localStorage.setItem(SYNC_KEY, JSON.stringify(synced));
-  } catch {
-    /* keep in memory */
-  }
-  version += 1;
-  listeners.forEach(l => l());
+  const now = { kosUid, signature: refs.map(r => imageKey(r.sopInstanceUid, r.frameNumber)).sort().join('|'), time, count: refs.length };
+  kept.write(studyUid, now);
+  hear(studyUid, now);
 }
 
 /** A study's key images by file and frame. */
@@ -208,6 +210,8 @@ export function startKeyImageImport({ servicesManager }) {
       resolve();
     }),
     displaySetService.subscribe(displaySetService.EVENTS.DISPLAY_SETS_ADDED, resolve),
+    // Flagged in another window, where the same file has another id.
+    { unsubscribe: keyImageStore.subscribe(follow) },
   ];
   // Series already in the store (e.g. the study was opened earlier in this session).
   DicomMetadataStore.getStudyInstanceUIDs?.().forEach((studyUid: string) =>

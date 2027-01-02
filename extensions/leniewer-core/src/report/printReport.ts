@@ -6,6 +6,7 @@ import { measurementText } from './reportSr';
 import { reportStore } from './reportStore';
 import { notOpenHere, otherReport, reportStatus, savedHere } from './reportSync';
 import { notOpenText, otherReportText } from './status';
+import { clock } from '../ui/dates';
 import { seriesNotLoaded } from '../errors/studyLoad';
 
 /**
@@ -75,7 +76,7 @@ export async function buildReportHtml({ servicesManager }, studyUid: string, reg
   ${people.length > 1 ? `<p data-cy="report-two-people"><strong>More than one patient in this study: ${esc(people.map(p => [name(p.name), date(p.birthDate)].filter(Boolean).join(', ')).join('; '))}. Check whose report this is.</strong></p>` : ''}
   ${others.length ? `<p data-cy="report-details-differ"><strong>Patient details differ between series. Printed as: ${esc(printedAs)}. Other series say: ${esc(others.join('; '))}.</strong></p>` : ''}
   ${notOpen === 'unknown' ? '<p data-cy="report-not-open"><strong>The saved report was not read when this was printed. It may have measurements and key images that are not on this page.</strong></p>' : ''}
-  ${newer ? `<p data-cy="report-newer"><strong>${esc(otherReportText(newer, d => date(d)))}</strong></p>` : ''}
+  ${newer ? `<p data-cy="report-newer"><strong>${esc(otherReportText(newer, (d, t) => [date(d), clock(t)].filter(Boolean).join(' ')))}</strong></p>` : ''}
   ${unread.length ? `<p data-cy="report-unread"><strong>${esc(unread.join(' '))} A saved report may be missing.</strong></p>` : ''}
   ${missing ? `<p data-cy="report-not-open"><strong>${esc(missing)}${savedLines.length ? ' The measurements are listed under "In the saved report".' : ''}</strong></p>` : ''}
   <dl>
