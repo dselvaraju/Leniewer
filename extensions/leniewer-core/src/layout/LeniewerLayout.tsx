@@ -15,6 +15,7 @@ import { FilmStrip } from './FilmStrip';
 import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
 import { scrollTogether } from '../scroll/follower';
+import { MatchBar } from '../scroll/MatchBar';
 import { PLANES_ON } from '../scroll/words';
 import { focusPanes } from './focus';
 import { IdentityLine } from './IdentityLine';
@@ -258,6 +259,7 @@ function LeniewerLayout({
         )}
       </div>
 
+      <MatchBar hotkeysManager={hotkeysManager} />
       {!focus && <CineBar servicesManager={servicesManager} />}
       {!focus && (
         <footer className="lw-band">
@@ -311,6 +313,16 @@ function LeniewerLayout({
             keywords: 'sync synchronize link panes series slices follow',
             off: () => (scrollTogether.isPlanes() ? PLANES_ON : undefined),
             run: () => commandsManager.run('leniewerScrollTogether'),
+          },
+          {
+            id: 'leniewer.matchSlices',
+            group: 'Compare',
+            label: 'Match slices',
+            icon: 'link',
+            hint: keyOf(hotkeysManager, 'leniewer.matchSlices'),
+            keywords: 'sync manual offset align panes scroll together prior',
+            off: () => (scrollTogether.isPlanes() ? PLANES_ON : undefined),
+            run: () => scrollTogether.openMatching(),
           },
           ...(canGoBack
             ? [{ id: 'worklist', group: 'Workspace', label: 'Back to the worklist', icon: 'chevron-left', run: () => goToWorklist() }]

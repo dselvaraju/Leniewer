@@ -71,7 +71,11 @@ export function says(panes: Pane[], leadId: string, matches: Matches): Map<strin
     const by = states.find(s => s.state === 'match') ?? states.find(s => s.state === 'position');
     const own = typeof lead.stack === 'string' ? lead.stack : undefined;
     if (by) out.set(lead.id, by);
-    else if (states.every(s => s.state === 'alone' || s.state === 'off')) out.set(lead.id, { state: 'alone', ...(lead.cine ? { why: 'cine' } : own ? { why: own } : {}) });
+    else if (states.every(s => s.state === 'alone' || s.state === 'off')) {
+      const unmatched = states.some(s => s.state === 'alone' && s.why === 'notMatched') && states.every(s => s.state === 'off' || (s.state === 'alone' && s.why === 'notMatched'));
+      const why = lead.cine ? 'cine' : (own ?? (unmatched ? 'notMatched' : undefined));
+      out.set(lead.id, { state: 'alone', ...(why ? { why } : {}) });
+    }
   }
   return out;
 }

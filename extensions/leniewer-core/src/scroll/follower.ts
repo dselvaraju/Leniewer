@@ -4,12 +4,15 @@ import { cineStore } from '../overlays/cine';
 import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged } from '../overlays/useStudyRelation';
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { activeProtocolId, isVolumeProtocol } from '../toolbar/volumeTools';
-import type { Matches } from './matches';
+import { RELATION_LABEL } from '../worklist/patientMatch';
+import { forget, match, Matches } from './matches';
 import { readPane } from './readPane';
-import { Pane, PaneSays, partner, says } from './together';
+import type { Stack } from './places';
+import { Pane, PaneSays, partner, says, Why, whyNot } from './together';
 
 /** An image that takes longer than this is said to be waited for. */
 const WAIT_MS = 500;
+const JOIN_MS = 50;
 
 let services: any;
 let on = false;
@@ -18,9 +21,14 @@ let forStudy: string | undefined;
 /** The pane last moved. */
 let leadId = '';
 let matches: Matches = [];
+/** What the reader matched last, in words: "current 49 with prior 52". */
+let matched = '';
+/** The bar for matching is open: until it closes, an earlier match counts for nothing. */
+let matching = false;
+const inForce = () => (matching ? [] : matches);
 const alone = new Set<string>();
 /** What each pane showed when it was last looked at, and which image it was sent to or taken to. */
-const known = new Map<string, { series: string; index: number }>();
+const known = new Map<string, { series: unknown; index: number }>();
 /** Since when a pane is waited for. */
 const since = new Map<string, number>();
 let timer = 0;
@@ -45,30 +53,32 @@ const personOf = (studyUid: string) => {
 };
 
 /** The panes that hold a series of slices, as they are now. */
-function panesNow(): (Pane & { series: string })[] {
+function panesNow(): (Pane & { series: unknown })[] {
   const { viewports } = services.viewportGridService.getState();
-  return [...(viewports?.entries() ?? [])].flatMap(([id, vp]: [string, any]) => {
-    const series = vp?.displaySetInstanceUIDs?.[0];
-    const ds = series && services.displaySetService.getDisplaySetByUID(series);
-    if (!ds) return [];
+  return [...(viewports?.keys() ?? [])].flatMap((id: string) => {
     try {
-      const read = readPane(viewportOf(id), series);
-      return read ? [{ id, series, studyUid: ds.StudyInstanceUID, ...personOf(ds.StudyInstanceUID), ...read, alone: alone.has(id) }] : [];
+      const read = readPane(viewportOf(id));
+      return read ? [{ id, ...personOf(read.studyUid), ...read, alone: alone.has(id) }] : [];
     } catch {
       return []; // between two series or layouts
     }
   });
 }
 
-function drive(panes: Pane[], only?: string) {
+function drive(panes: Pane[], only?: string, again = false) {
   const lead = panes.find(p => p.id === leadId);
   if (!lead || lead.cine) return;
   const index = indexNow(viewportOf(leadId));
   for (const p of panes) {
     if (p === lead || (only && p.id !== only)) continue;
-    const to = partner(lead, index, p, matches)?.index;
+    const to = partner(lead, index, p, inForce())?.index;
     const viewport = viewportOf(p.id);
-    if (to === undefined || !known.has(p.id) || to === indexNow(viewport)) continue;
+    if (to === undefined || !known.has(p.id)) continue;
+    if (to === indexNow(viewport)) {
+      // On its way, but the engine let go of it: as when a series was still being put in.
+      if (again && p.drawn !== to) Promise.resolve(viewport.setImageIdIndex?.(to)).catch(() => undefined);
+      continue;
+    }
     // Noted first: the pane tells of the move at once, and it is not the reader's.
     known.get(p.id)!.index = to;
     csUtils.jumpToSlice(viewport.element, { imageIndex: to, debounceLoading: true });
@@ -78,7 +88,7 @@ function drive(panes: Pane[], only?: string) {
 /** Says anew what is true of the images drawn now. */
 function speak(panes: Pane[]) {
   const now = performance.now();
-  const next = says(panes, leadId, matches);
+  const next = says(panes, leadId, inForce());
   window.clearTimeout(timer);
   for (const [id, s] of next) {
     if (s.state !== 'waiting') {
@@ -89,21 +99,25 @@ function speak(panes: Pane[]) {
     const left = since.get(id)! + WAIT_MS - now;
     if (left > 0) {
       next.delete(id);
-      timer = window.setTimeout(() => look(), left + 1);
+      timer = window.setTimeout(() => {
+        drive(panesNow(), undefined, true);
+        look();
+      }, left + 1);
     }
   }
   publish(next, panes.length);
 }
 
 function publish(next: Map<string, PaneSays>, panes: number) {
-  const nextText = JSON.stringify([on, panes, [...next], [...alone]]);
+  const nextText = JSON.stringify([on, panes, [...next], [...alone], matched, matching && matchNow()]);
   if (nextText === text) return;
   [said, count, text] = [next, panes, nextText];
   changed();
 }
 
 function reset() {
-  on = false;
+  on = matching = false;
+  matched = '';
   matches = [];
   leadId = '';
   [alone, known, since].forEach((kept: { clear(): void }) => kept.clear());
@@ -141,8 +155,38 @@ function look() {
     leadId = old.includes(active) ? active : (old[0] ?? (known.has(active) ? active : (came[0] ?? '')));
   }
   if (moved) drive(panes);
-  else came.filter(id => id !== leadId).forEach(id => drive(panes, id));
+  // The engine is not done with a series when it tells of its first picture.
+  else if (came.length) window.setTimeout(() => on && came.filter(id => id !== leadId).forEach(id => drive(panesNow(), id)), JOIN_MS);
   speak(moved || came.length ? panesNow() : panes);
+}
+
+export type MatchNow = { /** One for each frame of reference, as the panes stand. */ slices: { name: string; image: number }[]; left: { pane: number; why: Why }[]; ready: boolean };
+
+/** What a press on "Match these slices" would match. */
+function toMatch() {
+  const panes = panesNow();
+  const order = [...services.viewportGridService.getState().viewports.keys()];
+  const able = panes.filter(p => !p.alone && typeof p.stack !== 'string');
+  const lead = able.find(p => p.id === services.viewportGridService.getActiveViewportId()) ?? able[0];
+  const others: typeof panes = [];
+  const left: MatchNow['left'] = [];
+  for (const p of panes.filter(x => lead && x !== lead && !x.alone)) {
+    const why = whyNot(lead, p, []);
+    if (why && why !== 'notMatched') left.push({ pane: order.indexOf(p.id) + 1, why });
+    else if (why && !others.some(o => (o.stack as Stack).frame === (p.stack as Stack).frame)) others.push(p);
+  }
+  return { lead, others, left, order };
+}
+
+function matchNow(): MatchNow {
+  const { lead, others, left, order } = toMatch();
+  const all = (lead ? [lead, ...others] : []).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const sameName = new Set(all.map(p => p.relation)).size < all.length;
+  return {
+    slices: all.map(p => ({ name: sameName ? `Pane ${order.indexOf(p.id) + 1}` : RELATION_LABEL[p.relation], image: (p.drawn ?? indexNow(viewportOf(p.id))) + 1 })),
+    left,
+    ready: others.length > 0 && all.every(p => p.drawn !== undefined && p.drawn === indexNow(viewportOf(p.id))),
+  };
 }
 
 /** The panes come to one of them. */
@@ -163,7 +207,7 @@ export const scrollTogether = {
   toggle() {
     if (planesOn()) return;
     if (on) {
-      on = false;
+      on = matching = false;
       known.clear();
       since.clear();
       return look();
@@ -172,6 +216,38 @@ export const scrollTogether = {
     forStudy = currentStudyUid();
     known.clear();
     gather(services.viewportGridService.getActiveViewportId());
+    // Nothing tells where the one lies in the other: the reader does.
+    if ([...says(panesNow(), leadId, matches).values()].some(s => s.state === 'alone' && s.why === 'notMatched')) this.openMatching();
+  },
+  /** The bar for matching, or undefined while it is closed. */
+  matching: (): MatchNow | undefined => (on && matching && !planesOn() ? matchNow() : undefined),
+  matched: () => matched,
+  openMatching() {
+    if (planesOn()) return;
+    if (!on) [on, forStudy] = [true, currentStudyUid()];
+    matching = true;
+    look();
+  },
+  /** An earlier match is in force again. */
+  cancelMatching() {
+    matching = false;
+    gather(leadId);
+  },
+  match() {
+    const now = matchNow();
+    if (!matching || !now.ready) return;
+    const { lead, others } = toMatch();
+    const shown = (p: Pane) => ({ stack: p.stack as Stack, index: p.drawn! });
+    matches = match(matches, shown(lead), others.map(shown));
+    const [first, ...rest] = now.slices.map(s => `${s.name.toLowerCase()} ${s.image}`);
+    matched = `${first} with ${rest.join(' and ')}`;
+    matching = false;
+    gather(lead.id);
+  },
+  forget() {
+    matches = forget(matches, panesNow().flatMap(p => (typeof p.stack === 'string' ? [] : [p.stack])));
+    matched = '';
+    look();
   },
   /** Takes a pane out of it, or back in: then it comes to the others. */
   toggleAlone(viewportId: string) {

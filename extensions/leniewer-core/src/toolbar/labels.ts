@@ -41,6 +41,7 @@ const KEYED: Record<string, { commandName: string; toolName?: string }> = {
   'leniewer.card': { commandName: 'leniewerToggleCard' },
   'leniewer.focus': { commandName: 'leniewerToggleFocus' },
   'leniewer.scrollTogether': { commandName: 'leniewerScrollTogether' },
+  'leniewer.matchSlices': { commandName: 'leniewerMatchSlices' },
   'leniewer.scrollAlone': { commandName: 'leniewerScrollAlone' },
   'leniewer.review': { commandName: 'leniewerReviewReport' },
   nextStage: { commandName: 'nextStage' },

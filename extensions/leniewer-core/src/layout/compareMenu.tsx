@@ -20,6 +20,12 @@ function scrollEntries(servicesManager: any, commandsManager: any, hotkeysManage
   return [
     line('leniewer.scrollTogether', switchWords(on, scrollTogether.says(), scrollTogether.panes()), on && !planes, 'leniewerScrollTogether'),
     ...(on && !planes && scrollTogether.saysOf(active) ? [line('leniewer.scrollAlone', 'This pane scrolls alone', scrollTogether.isAlone(active), 'leniewerScrollAlone')] : []),
+    ...(on && !planes
+      ? [
+          { id: 'leniewer.matchSlices', label: scrollTogether.matched() ? 'Match again' : 'Match slices', hint: keyOf(hotkeysManager, 'leniewer.matchSlices'), run: () => scrollTogether.openMatching() },
+          ...(scrollTogether.matched() ? [{ id: 'leniewer.forgetMatch', label: 'Forget the match', run: () => scrollTogether.forget() }] : []),
+        ]
+      : []),
   ];
 }
 
@@ -37,6 +43,6 @@ export function compareSections({ servicesManager, commandsManager, hotkeysManag
     ...(stages
       ? [{ title: `Arrangement: ${stage?.name ?? 'as hung'}`, entries: [step('nextStage', 'Next arrangement', 'chevron-right'), step('previousStage', 'Previous arrangement', 'chevron-left')] }]
       : []),
-    { entries: scrollEntries(servicesManager, commandsManager, hotkeysManager) },
+    { title: scrollTogether.on() && scrollTogether.matched() ? `Matched: ${scrollTogether.matched()}` : undefined, entries: scrollEntries(servicesManager, commandsManager, hotkeysManager) },
   ];
 }

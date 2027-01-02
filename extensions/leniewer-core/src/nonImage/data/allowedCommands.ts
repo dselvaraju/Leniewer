@@ -24,6 +24,7 @@ const ALLOWED = new Set([
   'leniewerToggleStrip',
   'leniewerToggleCard',
   'leniewerScrollTogether',
+  'leniewerMatchSlices',
   'leniewerScrollAlone',
   'leniewerToggleFocus',
   'leniewerSaveKeyImages',

@@ -159,6 +159,9 @@ ${B} .lw-dock-menu .lw-menu-item[aria-disabled='true'] { opacity: .45; cursor: n
 ${B} .lw-menu-tick + .lw-menu-hint { margin-left: 0; }
 ${B} .lw-menu-tick { margin-left: auto; }
 ${B} .lw-cine { display: flex; align-items: center; justify-content: center; gap: 16px; flex: none; height: 40px; padding: 0 12px; background: #000; color: var(--lw-i-mid); font: 500 13px/18px var(--lw-font-ui); }
+${B} .lw-match-bar { display: flex; align-items: center; justify-content: center; gap: 12px; flex: none; min-height: 40px; padding: 2px 12px; background: var(--lw-surface-1); color: var(--lw-text-high); font: 500 13px/18px var(--lw-font-ui); }
+${B} .lw-match-bar small { color: var(--lw-text-mid); font-size: 12px; }
+${B} .lw-match-bar .lw-btn { min-height: 32px; }
 ${B} .lw-cine-rate { display: flex; align-items: center; gap: 10px; }
 ${B} .lw-cine-rate input { width: min(200px, 24vw); accent-color: var(--lw-i-accent); }
 ${B} .lw-cine .lw-btn { color: var(--lw-i-text); }

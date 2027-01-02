@@ -1,4 +1,4 @@
-import { metaData, utilities as csUtils } from '@cornerstonejs/core';
+import { cache, metaData, utilities as csUtils } from '@cornerstonejs/core';
 import { cineStore } from '../overlays/cine';
 import { plus, NoStack, Plane, Stack, stackOf, Vec } from './places';
 import type { Pane } from './together';
@@ -44,18 +44,24 @@ function stackOfVolume(viewport: any, own: string): { stack: Stack; drawn: numbe
   return { stack: { frame: viewport.getFrameOfReferenceUID() || own, normal, middles, step }, drawn: slices.imageIndex };
 }
 
-export type Read = { stack: Pane['stack']; drawn?: number; cine: boolean };
+export type Read = Pick<Pane, 'studyUid' | 'stack' | 'drawn'> & { cine: boolean; /** Another one for every series given to the pane. */ series: unknown };
 
 /** What an image pane shows now. Undefined for a single image, a 3D view, or before its images are known. */
-export function readPane(viewport: any, seriesUid: string): Read | undefined {
+export function readPane(viewport: any): Read | undefined {
   if (!viewport || viewport.type === 'volume3d') return undefined;
-  const cine = !!cineStore.get(viewport.id)?.isPlaying;
-  if (viewport.getAllVolumeIds) {
-    const read = stackOfVolume(viewport, `series ${seriesUid}`);
-    return read && { ...read, cine };
-  }
-  const ids: string[] = viewport.getImageIds?.() ?? [];
+  const isVolume = !!viewport.getAllVolumeIds;
+  const volumeId = isVolume ? viewport.getAllVolumeIds()[0] : undefined;
+  const ids: string[] = (isVolume ? (cache.getVolume(volumeId) as any)?.imageIds : viewport.getImageIds?.()) ?? [];
   if (ids.length < 2) return undefined;
+  // Whose the images are is asked of the images: the layout knows of a new series before the pane has it.
+  const { StudyInstanceUID: studyUid, SeriesInstanceUID }: any = metaData.get('instance', ids[0]) ?? {};
+  if (!studyUid) return undefined;
+  const own = `series ${SeriesInstanceUID}`;
+  const all = { studyUid, cine: !!cineStore.get(viewport.id)?.isPlaying };
+  if (isVolume) {
+    const read = stackOfVolume(viewport, own);
+    return read && { ...all, ...read, series: volumeId };
+  }
   const drawn = ids.indexOf(viewport.getCornerstoneImage?.()?.imageId);
-  return { stack: stackOfImages(ids, `series ${seriesUid}`), ...(drawn >= 0 ? { drawn } : {}), cine };
+  return { ...all, stack: stackOfImages(ids, own), ...(drawn >= 0 ? { drawn } : {}), series: ids };
 }

@@ -23,6 +23,8 @@ export function getLeniewerViewingActions({ servicesManager, commandsManager }) 
     leniewerToggleCard: () => toggleCard(),
     /** The panes scroll together, where they can (scroll/). */
     leniewerScrollTogether: () => scrollTogether.toggle(),
+    /** Opens the bar, and matches when it is open. */
+    leniewerMatchSlices: () => (scrollTogether.matching() ? scrollTogether.match() : scrollTogether.openMatching()),
     leniewerScrollAlone: () => scrollTogether.toggleAlone(servicesManager.services.viewportGridService.getActiveViewportId()),
     leniewerToggleFocus: () => toggleFocus(),
 

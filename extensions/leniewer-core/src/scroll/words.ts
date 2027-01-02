@@ -1,6 +1,6 @@
 import type { PaneSays, Why } from './together';
 
-const REASON: Record<Why, string> = {
+export const REASON: Record<Why, string> = {
   different: 'different patient',
   unconfirmed: 'patient not confirmed',
   twoPeople: 'more than one patient in this study',

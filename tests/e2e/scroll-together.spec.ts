@@ -28,7 +28,9 @@ async function hang(page: Page, by: { modality?: string; study?: string }[]) {
     const sets = displaySetService.getActiveDisplaySets();
     const ids = [...grid.getState().viewports.keys()];
     const found = list.map(w => sets.find((d: any) => (!w.modality || d.Modality === w.modality) && (!w.study || d.StudyInstanceUID === w.study) && d.numImageFrames > 1));
-    grid.setDisplaySetsForViewports(found.map((d: any, i: number) => ({ viewportId: ids[i], displaySetInstanceUIDs: [d.displaySetInstanceUID] })));
+    const now = [...grid.getState().viewports.values()].map((v: any) => v.displaySetInstanceUIDs[0]);
+    const change = found.map((d: any, i: number) => ({ viewportId: ids[i], displaySetInstanceUIDs: [d.displaySetInstanceUID] }));
+    grid.setDisplaySetsForViewports(change.filter((c: any, i: number) => c.displaySetInstanceUIDs[0] !== now[i]));
     grid.setActiveViewportId(ids[0]);
   }, by);
   for (let i = 0; i < by.length; i++) await expect(panes(page).nth(i)).toContainText(/\d+ \/ \d+/, { timeout: 20_000 });
@@ -109,6 +111,50 @@ test('safety: nothing follows across patients, or without a match, and the panes
   await expect(words(page, 1)).toContainText('Scrolls alone: slices not matched');
   await page.locator('[data-cy=lw-dock-compare]').click();
   await expect(page.getByText('On, no pane can follow: slices not matched')).toBeVisible();
+});
+
+test('M: slices matched by hand hold for the two scans, and Cancel keeps the earlier match', async ({ page }) => {
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  const bar = page.locator('[data-cy=lw-match-bar]');
+  await expect(bar).toBeVisible();
+  await wheel(page, 0, 9);
+  await wheel(page, 1, 4);
+  await expect(page.locator('[data-cy=lw-match-slices]')).toHaveText('Current 10 · Prior 5');
+  const image = (n: number) => panes(page).nth(n).locator('[data-part=n]');
+  await page.keyboard.press('m');
+  await expect(bar).toHaveCount(0);
+  for (const i of [0, 1]) await expect(words(page, i)).toContainText('Scrolling together from the slices you matched');
+  await wheel(page, 0, 6);
+  await expect(image(1)).toHaveText(/^11 \//);
+  await wheel(page, 1, -3);
+  await expect(image(0)).toHaveText(/^13 \//);
+
+  // Past the end of the prior it says so, and joins again by itself.
+  await wheel(page, 0, -12);
+  await expect(image(0)).toHaveText(/^1 \//);
+  await expect(words(page, 1)).toContainText('Not together: no slice at this place');
+  await wheel(page, 0, 12);
+  await expect(words(page, 1)).toContainText('from the slices you matched');
+  await expect(image(1)).toHaveText(/^8 \//);
+
+  // Match again: free while the bar is open, as before after Cancel.
+  await page.keyboard.press('m');
+  await expect(bar).toBeVisible();
+  await wheel(page, 1, 5);
+  await expect(image(0)).toHaveText(/^13 \//);
+  await page.keyboard.press('Escape');
+  await expect(bar).toHaveCount(0);
+  await expect(image(0)).toHaveText(/^18 \//);
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await expect(page.getByText('Matched: current 10 with prior 5')).toBeVisible();
+  await page.getByText('Forget the match').click();
+  await expect(words(page, 1)).toContainText('slices not matched');
+  // Another visit knows nothing of it.
+  await open(page, `${current},${prior}`);
+  await expect(words(page, 0)).toHaveCount(0);
 });
 
 test('safety: the words go when a series changes, and the pane that gets one comes to the others', async ({ page }) => {
