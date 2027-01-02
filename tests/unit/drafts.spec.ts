@@ -104,7 +104,11 @@ test('a damaged draft opens with what is whole in it', () => {
   for (const bad of [{}, [], { versions: [null, {}, 3] }, { versions: {}, seen: 4, saved: {} }]) expect(soundDraft(bad)).toEqual(NOTHING);
   const v = { ...text('kept'), window: 'a', n: 2, at: 1 };
   // An early build kept one text aside, not a list.
-  expect(soundDraft({ versions: [{ ...v, aside: text('old') }] })).toEqual({ versions: [v], seen: { a: 2 } });
+  expect(soundDraft({ versions: [{ ...v, aside: text('old') }] })).toEqual({ versions: [{ ...v, aside: [text('old')] }], seen: { a: 2 } });
+  // Words that can be read are never dropped, whatever else is damaged.
+  const torn = soundDraft({ versions: [{ ...text('one'), window: 4, n: 'x' }, { ...text('two'), window: 'a', n: null, at: 9 }, { findings: 3 }] })!;
+  expect(all(torn)).toEqual(['one', 'two']);
+  expect(textsIn(merge(torn, write(torn, 'b', text('new'), 20))).map(t => t.findings).sort()).toEqual(expect.arrayContaining(['new']));
   const whole = choose(merge(write(NOTHING, 'a', text('x'), 1), write(NOTHING, 'b', text('y'), 2)), 'a', text('x'), 3);
   expect(JSON.stringify(soundDraft(JSON.parse(JSON.stringify(whole))))).toBe(JSON.stringify(whole));
 });

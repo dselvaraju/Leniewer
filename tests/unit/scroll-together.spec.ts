@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { between, forget, match, Matches } from '../../extensions/leniewer-core/src/scroll/matches';
+import { between, forget, inForceFor, match, Matches } from '../../extensions/leniewer-core/src/scroll/matches';
 import { NoStack, Plane, sliceAt, Stack, stackOf, Vec } from '../../extensions/leniewer-core/src/scroll/places';
 import { Pane, partner, says, whyNot } from '../../extensions/leniewer-core/src/scroll/together';
 
@@ -141,4 +141,37 @@ test('the middle counts for slices that lie at a small angle', () => {
   const i = partner(a, 50, b, [])!.index!;
   const middle = (p: Pane, n: number) => (p.stack as Stack).middles[n] as Vec;
   expect(Math.abs(middle(b, i)[2] - middle(a, 50)[2])).toBeLessThan(0.6);
+});
+
+test('safety: the slices matched stay a pair, also when the scans are at an angle and lie apart, whichever pane leads', () => {
+  for (const degrees of [-9, -5, 0, 3, 8]) {
+    for (const aside of [-90, -30, 0, 60]) {
+      const a = (degrees * Math.PI) / 180;
+      const now = stack(range(60, 3));
+      const turned = stackOf(range(60).map(i => axial(0, { frame: 'G', origin: [aside, aside - Math.sin(a) * i * 3, 700 + Math.cos(a) * i * 3], column: [0, Math.cos(a), Math.sin(a)] })), 's') as Stack;
+      const m = match([], { stack: now, index: 31 }, [{ stack: turned, index: 20 }]);
+      const [p, q] = [pane('a', now), pane('b', turned, prior)];
+      expect(partner(p, 31, q, m)!.index).toBe(20);
+      expect(partner(q, 20, p, m)!.index).toBe(31);
+      // And so in steps of ten on either side.
+      for (const by of [-10, 10]) expect(Math.abs(partner(p, 31 + by, q, m)!.index! - (20 + by))).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test('safety: the words of a match are those of the match in force between the series shown', () => {
+  const [f, g, h] = ['F', 'G', 'H'].map(frame => stack(range(100), { frame }));
+  const words = (m: Matches, ...s: Stack[]) => inForceFor(m, s).map(x => x.words);
+  let m = match([], { stack: f, index: 1 }, [{ stack: g, index: 2 }, { stack: h, index: 3 }], 'one');
+  expect([words(m, f, g), words(m, g, h), words(m, f), words(m, f, stack([0, 1], { frame: 'K' }))]).toEqual([['one'], ['one'], [], []]);
+  m = forget(m, [h]);
+  expect(words(m, f, g)).toEqual([undefined]);
+  expect(words(m, f, h)).toEqual([]);
+});
+
+test('a pane that has its image waits for the other pane, and says so', () => {
+  const s = stack(range(10));
+  const out = says([pane('a', s, { drawn: 3, at: 7 }), pane('b', s, { ...prior, drawn: 7, at: 7 })], 'a', []);
+  expect(out.get('b')).toEqual({ state: 'otherWaits' });
+  expect(says([pane('a', s, { drawn: 7, at: 7 }), pane('b', s, { ...prior, drawn: 3, at: 7 })], 'a', []).get('b')).toEqual({ state: 'waiting' });
 });

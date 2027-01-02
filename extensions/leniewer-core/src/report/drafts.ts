@@ -97,13 +97,14 @@ export function together(texts: Text[]): Text {
 }
 
 const isText = (t: any): t is Text => typeof t?.findings === 'string' && typeof t.impression === 'string';
-const textsOf = (list: unknown) => (Array.isArray(list) ? list.filter(isText) : []);
+/** Every text that can be read, in a list or alone. */
+const textsOf = (value: unknown): any[] => (Array.isArray(value) ? value : [value]).filter(isText);
 
-/** A draft as it was read from storage: what is damaged is left out, so that the study opens and typing works. */
+/** A draft as it was read from storage: what is damaged is left out or put right, so that the study opens, typing works and no text that can be read is lost. */
 export function soundDraft(value: any): Draft | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const versions = textsOf(value.versions)
-    .filter((v: any) => typeof v.window === 'string' && Number.isFinite(v.n) && Number.isFinite(v.at))
+    .map((v: any, i) => ({ ...v, window: typeof v.window === 'string' ? v.window : `damaged ${i}`, n: Number.isFinite(v.n) ? v.n : 1, at: Number.isFinite(v.at) ? v.at : 0 }))
     .map((v: any) => withAside(v, textsOf(v.aside)));
   const seen: Draft['seen'] = Object.fromEntries(Object.entries(value.seen ?? {}).filter((e): e is [string, number] => Number.isFinite(e[1])));
   versions.forEach(v => (seen[v.window] = Math.max(seen[v.window] ?? 0, v.n)));

@@ -17,6 +17,7 @@ import { IdentityCapsule } from './IdentityCapsule';
 import { currentPrior } from './currentPrior';
 import { scrollTogether } from '../scroll/follower';
 import { MatchBar } from '../scroll/MatchBar';
+import { TogetherAloud } from '../scroll/PaneLink';
 import { PLANES_ON } from '../scroll/words';
 import { focusPanes } from './focus';
 import { IdentityLine } from './IdentityLine';
@@ -261,6 +262,7 @@ function LeniewerLayout({
       </div>
 
       <MatchBar hotkeysManager={hotkeysManager} />
+      <TogetherAloud />
       {!focus && <CineBar servicesManager={servicesManager} />}
       {!focus && (
         <footer className="lw-band">

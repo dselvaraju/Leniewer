@@ -54,7 +54,7 @@ If the switch is pressed and some panes need a match, a 40 px bar comes between 
 - While it is open, panes that share a position stay together; the rest are free. Numbers follow the scrolling. One press matches every frame of reference on screen with that of the active pane. Two panes of one frame: the active one counts, else the first.
 - The button is off with "Waiting for the images" until all those shown have been drawn.
 - Left out, in the bar: "Not matched: pane 3, other plane."
-- **What is kept:** the shift across the slices between two frames of reference, for that plane. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
+- **What is kept:** the way from the middle of one matched slice to the middle of the other, between two frames of reference, for that plane. All of it, not only the part across the slices: two scans at a small angle would else leave the slices that were matched. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
 - **Compare menu, under the switch:** "Matched: current 49 with prior 52", **Match again**, **Forget the match**. Match again opens the bar; Cancel or Esc keeps the earlier match.
 
 | From one pane beside the prior | Keys | Clicks |
@@ -76,6 +76,7 @@ Bottom right, above the image number, in corner text style with the link icon. L
 | By a match | "Scrolling together from the slices you matched" | "Together: matched" |
 | No slice there: past the end, or slices missing | "Not together: no slice at this place" (warning colour) | "Not together" |
 | Its image has not come after 0.5 s | "Waiting for its image" | "Waiting" |
+| It has its image, the pane that leads has not | "Waiting for the image of the other pane" | "Waiting" |
 | Switched off by the reader | "Scrolls alone" | "Alone" |
 | Cannot | "Scrolls alone: {reason}" | "Alone" |
 
@@ -300,6 +301,11 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 - If the reader goes on to another layout while a prior is being opened, that layout stays and the prior is in the series list.
 - "Waiting for its image" stands only where a pane is behind the other. If both are late, both show their earlier slices, which do lie together, and the words say that.
 - Pressing a part of "Not in this report" is not built.
+- "Matched: ..." and "Forget the match" stand in the menu only while a match is in force between the series shown.
+- The prior that is hung is the newest one of a shared modality, open or not, by the same ranking as the series list.
+- An X-ray is not paired with one whose file names another part of the body.
+
+Open, minor, for the designer: two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. For mammograms the entry goes to the CC step, also from an MLO pane. At 1280 px the dock covers 22 px of the Findings button; this was so before.
 - "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
 
 ## Gate records
@@ -319,3 +325,7 @@ Left open, and closed in the next part (step A1): a damaged or early-build draft
 
 Still open, minor:
 - A save during a put-aside can ask for a choice that is not needed. After Esc closes the review the keyboard is on the page. Find, opened while another window is closing, closes with it.
+
+**Gate 4, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** Two scans up to 10° apart left the slices just matched, by up to 11 mm, while the words said "from the slices you matched" (safety). "Forget the match" could leave a match in force for series out of sight (safety). Minor: a series hung while the prior was being opened was replaced; "Waiting for its image" on the wrong pane after a failed image; words not read aloud.
+
+**Gate 5, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** The same fault of tilted matches (high); an older open prior was preferred to a newer one in the archive; the replaced series; readable text in a damaged draft could be dropped (low); body part of X-rays (low). All fixed in the next commit, with tests.

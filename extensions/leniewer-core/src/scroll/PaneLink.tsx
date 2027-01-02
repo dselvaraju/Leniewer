@@ -20,6 +20,13 @@ export function TogetherText({ viewportId }: { viewportId: string }) {
   );
 }
 
+/** For a screen reader: the words of the active pane, when they change. */
+export function TogetherAloud() {
+  useScroll();
+  const says = scrollTogether.saysOfActive();
+  return <span className="lw-sr-only" role="status" data-cy="lw-together-aloud">{says ? paneWords(says)[0] : ''}</span>;
+}
+
 /** At the foot of the rail, outside the image: this pane scrolls with the others, or alone. */
 export function LinkButton({ viewportId, number }: { viewportId: string; number: number }) {
   useScroll();

@@ -5,7 +5,7 @@ import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged } from '../ov
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { activeProtocolId, isVolumeProtocol } from '../toolbar/volumeTools';
 import { RELATION_LABEL } from '../worklist/patientMatch';
-import { forget, match, Matches } from './matches';
+import { forget, inForceFor, match, Matches } from './matches';
 import { readPane } from './readPane';
 import type { Stack } from './places';
 import { Pane, PaneSays, partner, says, Why, whyNot } from './together';
@@ -21,8 +21,6 @@ let forStudy: string | undefined;
 /** The pane last moved. */
 let leadId = '';
 let matches: Matches = [];
-/** What the reader matched last, in words: "current 49 with prior 52". */
-let matched = '';
 /** The bar for matching is open: until it closes, an earlier match counts for nothing. */
 let matching = false;
 const inForce = () => (matching ? [] : matches);
@@ -58,7 +56,7 @@ function panesNow(): (Pane & { series: unknown })[] {
   return [...(viewports?.keys() ?? [])].flatMap((id: string) => {
     try {
       const read = readPane(viewportOf(id));
-      return read ? [{ id, ...personOf(read.studyUid), ...read, alone: alone.has(id) }] : [];
+      return read ? [{ id, ...personOf(read.studyUid), ...read, at: indexNow(viewportOf(id)), alone: alone.has(id) }] : [];
     } catch {
       return []; // between two series or layouts
     }
@@ -91,7 +89,7 @@ function speak(panes: Pane[]) {
   const next = says(panes, leadId, inForce());
   window.clearTimeout(timer);
   for (const [id, s] of next) {
-    if (s.state !== 'waiting') {
+    if (s.state !== 'waiting' && s.state !== 'otherWaits') {
       since.delete(id);
       continue;
     }
@@ -109,15 +107,18 @@ function speak(panes: Pane[]) {
 }
 
 function publish(next: Map<string, PaneSays>, panes: number) {
-  const nextText = JSON.stringify([on, panes, [...next], [...alone], matched, matching && matchNow()]);
+  const nextText = JSON.stringify([on, panes, [...next], [...alone], matchedNow(), matching && matchNow()]);
   if (nextText === text) return;
   [said, count, text] = [next, panes, nextText];
   changed();
 }
 
+const stacksNow = () => panesNow().flatMap(p => (typeof p.stack === 'string' ? [] : [p.stack]));
+/** The match in force between the panes, in words: "current 49 with prior 52". Empty where there is none. */
+const matchedNow = () => (matches.length ? inForceFor(matches, stacksNow()).map(m => m.words ?? 'by hand').join('; ') : '');
+
 function reset() {
   on = matching = false;
-  matched = '';
   matches = [];
   leadId = '';
   [alone, known, since].forEach((kept: { clear(): void }) => kept.clear());
@@ -202,6 +203,7 @@ export const scrollTogether = {
   isPlanes: () => !!services && planesOn(),
   saysOf: (viewportId: string) => said.get(viewportId),
   says: () => [...said.values()],
+  saysOfActive: () => (services ? said.get(services.viewportGridService.getActiveViewportId()) : undefined),
   panes: () => count,
   isAlone: (viewportId: string) => alone.has(viewportId),
   toggle() {
@@ -221,7 +223,7 @@ export const scrollTogether = {
   },
   /** The bar for matching, or undefined while it is closed. */
   matching: (): MatchNow | undefined => (on && matching && !planesOn() ? matchNow() : undefined),
-  matched: () => matched,
+  matched: () => (on ? matchedNow() : ''),
   openMatching() {
     if (planesOn()) return;
     if (!on) [on, forStudy] = [true, currentStudyUid()];
@@ -238,15 +240,13 @@ export const scrollTogether = {
     if (!matching || !now.ready) return;
     const { lead, others } = toMatch();
     const shown = (p: Pane) => ({ stack: p.stack as Stack, index: p.drawn! });
-    matches = match(matches, shown(lead), others.map(shown));
     const [first, ...rest] = now.slices.map(s => `${s.name.toLowerCase()} ${s.image}`);
-    matched = `${first} with ${rest.join(' and ')}`;
+    matches = match(matches, shown(lead), others.map(shown), `${first} with ${rest.join(' and ')}`);
     matching = false;
     gather(lead.id);
   },
   forget() {
-    matches = forget(matches, panesNow().flatMap(p => (typeof p.stack === 'string' ? [] : [p.stack])));
-    matched = '';
+    matches = forget(matches, stacksNow());
     look();
   },
   /** Takes a pane out of it, or back in: then it comes to the others. */

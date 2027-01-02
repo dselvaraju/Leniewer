@@ -12,13 +12,15 @@ export type Pane = {
   stack: Stack | NoStack;
   /** The image drawn, not the one asked for. */
   drawn?: number;
+  /** The image it is going to, or already at. */
+  at?: number;
   cine?: boolean;
   /** Switched off by the reader for this pane. */
   alone?: boolean;
 };
 export type Why = 'different' | 'unconfirmed' | 'twoPeople' | 'cine' | NoStack | 'notMatched';
 export type PaneSays =
-  | { state: 'position' | 'match' | 'noSlice' | 'waiting' | 'off' }
+  | { state: 'position' | 'match' | 'noSlice' | 'waiting' | 'otherWaits' | 'off' }
   | { state: 'alone'; why?: Why };
 
 const CONFIRMED = new Set<StudyRelation>(['current', 'prior', 'newer', 'same-day', 'undated']);
@@ -59,6 +61,8 @@ export function says(panes: Pane[], leadId: string, matches: Matches): Map<strin
       const why = whyNot(lead, p, matches);
       const to = lead.drawn === undefined ? undefined : partner(lead, lead.drawn, p, matches);
       if (why) said = { state: 'alone', why };
+      // It has drawn what it was sent to, and the pane that leads has not.
+      else if (p.at !== undefined && p.at === p.drawn && lead.at !== undefined && lead.at !== lead.drawn && to?.index !== p.drawn) said = { state: 'otherWaits' };
       else if (!to) said = { state: 'waiting' };
       else if (to.index === undefined) said = { state: 'noSlice' };
       else said = { state: to.index === p.drawn ? to.by : 'waiting' };

@@ -4,7 +4,7 @@ import { currentStudyUid, matchOf, openStudy, openStudyUids } from '../overlays/
 import { cross, Vec } from '../scroll/places';
 import { isVolumeProtocol } from '../toolbar/volumeTools';
 import { day } from '../ui/dates';
-import { emptySlotText, firstInstances, holdsTwoPeople, matchRecords, needsCheck, rankPriors, recordsOf, studyOrder } from '../worklist/patientMatch';
+import { emptySlotText, firstInstances, holdsTwoPeople, matchRecords, modalitiesOf, needsCheck, rankPriors, recordsOf, studyOrder } from '../worklist/patientMatch';
 import { openFromArchive, openingWords } from '../worklist/openPrior';
 import { sameIdStudies } from '../worklist/sameIdStudies';
 import { Candidate, partnerSeries } from './partnerSeries';
@@ -22,6 +22,7 @@ function describe(ds: any): Candidate {
     uid: ds.displaySetInstanceUID,
     modality: ds.Modality,
     view: ds.Modality === 'MG' ? [breastLaterality(ds), breastView(ds)].filter(Boolean).join(' ') : { PA: 'front', AP: 'front', LAT: 'side' }[xrayView(ds) ?? ''],
+    body: ['CR', 'DX'].includes(ds.Modality) ? i.BodyPartExamined : undefined,
     normal: o.length === 6 && o.every(Number.isFinite) ? cross(o.slice(0, 3) as Vec, o.slice(3) as Vec) : undefined,
     description: ds.SeriesDescription,
     thickness: number(i.SliceThickness),
@@ -38,15 +39,18 @@ function findPrior({ displaySetService }: any): { uid: string; isOpen: boolean; 
   const openUids = openStudyUids(displaySetService);
   const archive = sameIdStudies();
   const mixed = holdsTwoPeople(records);
-  const all = openUids.map(uid => openStudy(displaySetService, uid));
   const hintOf = (date?: string, gap?: string) => [day(date), gap].filter(Boolean).join(' · ');
   if (study && !mixed) {
-    const first = openUids.find(uid => studyOrder(openStudy(displaySetService, uid), all) === 1);
-    if (first) return { uid: first, isOpen: true, hint: hintOf(firstInstances(openStudy(displaySetService, first)).map(i => i.StudyDate).find(Boolean), matchOf(displaySetService, first).gap) };
     const listed = archive.studies.filter(o => !openUids.includes(o.studyInstanceUid)).map(o => ({ ...o, match: matchRecords(records, [o.study]) }));
     const modalities = [...new Set(displaySetService.getActiveDisplaySets().filter((d: any) => d.StudyInstanceUID === study.StudyInstanceUID).map((d: any) => d.Modality))].join('\\');
-    const [best] = rankPriors({ modalities } as any, listed as any[], o => o.match?.relation ?? 'unknown');
-    if (best && !needsCheck(best.match.relation)) return { uid: best.studyInstanceUid, isOpen: false, hint: hintOf(best.date, best.match.gap) };
+    const open = openUids.map(uid => {
+      const theirs = openStudy(displaySetService, uid);
+      const [first] = firstInstances(theirs);
+      return { studyInstanceUid: uid, date: first?.StudyDate, time: first?.StudyTime, modalities: modalitiesOf(theirs), match: matchOf(displaySetService, uid) };
+    });
+    // Open or not: an older prior that happens to be open does not stand for a newer one. Of equals, the open one.
+    const [best] = rankPriors({ modalities } as any, [...open, ...listed] as any[], o => o.match?.relation ?? 'unknown');
+    if (best && !needsCheck(best.match.relation)) return { uid: best.studyInstanceUid, isOpen: openUids.includes(best.studyInstanceUid), hint: hintOf(best.date, best.match.gap) };
   }
   const open = openUids.map(uid => matchOf(displaySetService, uid).relation);
   const listed = archive.studies.filter(o => !openUids.includes(o.studyInstanceUid)).flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
@@ -102,10 +106,14 @@ export async function toggleCurrentPrior(managers: any) {
   const prior = findPrior(services);
   if ('off' in prior) return;
   const sets = (uid?: string): any[] => displaySetService.getActiveDisplaySets().filter((d: any) => d.StudyInstanceUID === uid);
-  const active = panesOf(services).find(v => v.viewportId === viewportGridService.getActiveViewportId());
-  const mine = sets(study).map(describe).filter(c => c.images);
-  const inPane = mine.find(c => c.uid === active?.displaySetInstanceUIDs?.[0]) ?? mine.find(c => panesOf(services).some(v => v.displaySetInstanceUIDs?.[0] === c.uid));
-  const left = inPane ?? [...mine].sort((a, b) => Number(a.modality === 'PT') - Number(b.modality === 'PT') || b.images - a.images)[0];
+  /** The series of the current study that the reader looks at. */
+  const mineNow = () => {
+    const active = panesOf(services).find(v => v.viewportId === viewportGridService.getActiveViewportId());
+    const mine = sets(study).map(describe).filter(c => c.images);
+    const inPane = mine.find(c => c.uid === active?.displaySetInstanceUIDs?.[0]) ?? mine.find(c => panesOf(services).some(v => v.displaySetInstanceUIDs?.[0] === c.uid));
+    return inPane ?? [...mine].sort((a, b) => Number(a.modality === 'PT') - Number(b.modality === 'PT') || b.images - a.images)[0];
+  };
+  let left = mineNow();
   if (!left) return;
   if (prior.isOpen && isShown(services, prior.uid)) return layOut(services, [left.uid]);
   if (!prior.isOpen) {
@@ -113,14 +121,23 @@ export async function toggleCurrentPrior(managers: any) {
     if (!(await openFromArchive(managers, prior.uid)) || currentStudyUid() !== study) return;
     // The reader went on to something else meanwhile: that stays.
     if (!isShown(services, prior.uid)) return;
+    left = mineNow() ?? left;
   }
   // Mammograms, X-rays and MR have a step of their own, where it can be filled.
-  if (['MG', 'CR', 'DX', 'MR'].includes(left.modality ?? '')) {
+  const studies = openStudyUids(displaySetService).map(uid => openStudy(displaySetService, uid));
+  if (['MG', 'CR', 'DX', 'MR'].includes(left.modality ?? '') && studyOrder(openStudy(displaySetService, prior.uid), studies) === 1) {
     // Which steps can be filled is worked out anew: the prior may have come just now.
     arrangeAfresh(managers.servicesManager);
     const { protocol, stageIndex } = hangingProtocolService.getActiveProtocol();
     const step = protocol?.stages?.findIndex((s: any) => OWN_STEP.test(s.name) && s.status === 'enabled') ?? -1;
     if (step >= 0) return step === stageIndex ? undefined : hangingProtocolService.setProtocol(protocol.id, { stageIndex: step });
   }
-  layOut(services, [left.uid, partnerSeries(left, sets(prior.uid).map(describe))]);
+  const partner = partnerSeries(left, sets(prior.uid).map(describe));
+  const [leftPane, rightPane] = panesOf(services);
+  if (!prior.isOpen && isShown(services, prior.uid) && leftPane.displaySetInstanceUIDs[0] === left.uid) {
+    // The left pane stays as the reader has it.
+    if (partner) viewportGridService.setDisplaySetsForViewports([{ viewportId: rightPane.viewportId, displaySetInstanceUIDs: [partner], displaySetOptions: [{ id: 'priorDisplaySetId' }] }]);
+    return;
+  }
+  layOut(services, [left.uid, partner]);
 }

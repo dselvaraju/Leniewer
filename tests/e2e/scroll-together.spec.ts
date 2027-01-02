@@ -308,3 +308,118 @@ test('a prior that is only in the archive: its pane says that it opens, that it 
   await page.waitForTimeout(1500);
   await expect(panes(page)).toHaveCount(1);
 });
+
+const inMenu = (page: Page, text: string) => page.locator('[data-cy=lw-dock-menu-compare] [data-menu-item]', { hasText: text });
+const number = (page: Page, n: number) => panes(page).nth(n).locator('[data-part=n]');
+
+test('safety: after a match both panes stay on the slices matched, also when the scans are turned by 8 degrees and lie apart', async ({ page }) => {
+  const a = (8 * Math.PI) / 180;
+  await rewrite(page, prior!, (row, i) => {
+    const s = (i - 199) * 2.5;
+    return { [TURNED]: ds(1, 0, 0, 0, Math.cos(a), Math.sin(a)), [PLACE]: ds(row[PLACE].Value[0], row[PLACE].Value[1] + 60 - Math.sin(a) * s, Math.cos(a) * s) };
+  });
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await wheel(page, 0, 40);
+  await wheel(page, 1, 60);
+  await expect(number(page, 0)).toHaveText(/^41 \//);
+  await expect(number(page, 1)).toHaveText(/^61 \//);
+  await page.keyboard.press('j');
+  await expect(page.locator('[data-cy=lw-match-do]')).toBeEnabled();
+  await page.keyboard.press('m');
+  await expect(words(page, 0)).toContainText('from the slices you matched');
+  await page.waitForTimeout(700);
+  await expect(number(page, 0)).toHaveText(/^41 \//);
+  await expect(number(page, 1)).toHaveText(/^61 \//);
+  // Forgotten: the menu names only a match that is in force, and none comes back.
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await expect(page.locator('[data-cy=lw-dock-menu-compare]')).toContainText(/Matched: .*41.* with .*61/);
+  await inMenu(page, 'Forget the match').click();
+  await expect(words(page, 1)).toContainText('slices not matched');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await expect(inMenu(page, 'Forget the match')).toHaveCount(0);
+  await expect(page.locator('[data-cy=lw-dock-menu-compare]')).not.toContainText('Matched:');
+});
+
+test('safety: when the prior proves not to be the same person, "together" goes and nothing follows; cine plays alone', async ({ page }) => {
+  for (const uid of [current!, prior!]) await rewrite(page, uid, () => ({ [FRAME]: ui('1.2.3.4') }));
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  for (const i of [0, 1]) await expect(words(page, i)).toContainText(BY_POSITION);
+  await expect(page.locator('[data-cy=lw-together-aloud]')).toHaveText(BY_POSITION);
+
+  const cine = (isPlaying: boolean) =>
+    page.evaluate(play => {
+      const { cineService, viewportGridService } = (window as any).services;
+      cineService.setIsCineEnabled(true);
+      cineService.setCine({ id: viewportGridService.getActiveViewportId(), isPlaying: play, frameRate: 10 });
+    }, isPlaying);
+  await cine(true);
+  await expect(words(page, 1)).toContainText('Scrolls alone: cine is playing');
+  await page.waitForTimeout(700);
+  await cine(false);
+  for (const i of [0, 1]) await expect(words(page, i)).toContainText(BY_POSITION);
+  expect((await place(page, 0)).z).toBe((await place(page, 1)).z);
+
+  await page.evaluate(uid => {
+    const { displaySetService } = (window as any).services;
+    const sets = displaySetService.getActiveDisplaySets().filter((d: any) => d.StudyInstanceUID === uid);
+    for (const d of sets) for (const i of d.instances) Object.assign(i, { PatientName: [{ Alphabetic: 'Somebody^Else' }], PatientBirthDate: '19310203' });
+    displaySetService._broadcastEvent(displaySetService.EVENTS.DISPLAY_SETS_CHANGED, displaySetService.getActiveDisplaySets());
+  }, prior);
+  await expect(page.locator('[data-cy=lw-together]', { hasText: /together/i })).toHaveCount(0);
+});
+
+test('an image that fails in the leading pane: the other pane does not say that it waits for its own', async ({ page }) => {
+  for (const uid of [current!, prior!]) await rewrite(page, uid, () => ({ [FRAME]: ui('1.2.3.4') }));
+  await open(page, `${current},${prior}`);
+  await hang(page, [{ study: current }, { study: prior }]);
+  await page.route(url => url.href.includes(current!) && url.href.includes('/frames/'), r => r.fulfill({ status: 500, body: '' }));
+  await page.evaluate(() => (window as any).cornerstone.cache.purgeCache());
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await page.keyboard.press('j');
+  await wheel(page, 0, 120);
+  await expect(words(page, 1)).toContainText('Waiting for the image of the other pane', { timeout: 15_000 });
+});
+
+test('"Current beside prior" goes to the newest prior, also when an older one is open', async ({ page }) => {
+  const text = (vr: string, v: unknown) => ({ vr, Value: [v] });
+  await rewrite(page, other!, () => ({
+    '00100010': text('PN', { Alphabetic: 'Synthetic^Leniewer' }),
+    '00100020': text('LO', 'LENIEWER-SYN-001'),
+    '00100030': text('DA', '19700101'),
+    '00100040': text('CS', 'O'),
+  }));
+  await open(page, `${current},${other}`);
+  await expect(page.locator('[data-cy=lw-strip], body').last()).toContainText('01 Jul 2026');
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await expect(inMenu(page, 'Current beside prior')).toContainText('01 Jul 2026');
+  await inMenu(page, 'Current beside prior').click();
+  await expect(page.locator('[data-cy=lw-viewport-study-tag]')).toHaveText([/^Current$/, /^Prior · 5 mo earlier$/], { timeout: 15_000 });
+});
+
+test('a series the reader hangs on the left while the prior is opened stays, and the prior is paired with it', async ({ page }) => {
+  await page.route(/\/studies\/[^/]+\/(series\/[^/]+\/)?metadata/, async r => {
+    if (!r.request().url().includes(petct!)) await new Promise(f => setTimeout(f, 3000));
+    await r.continue();
+  });
+  await open(page, petct!);
+  await hang(page, [{ modality: 'CT' }]);
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await inMenu(page, 'Current beside prior').click();
+  await expect(page.locator('[data-cy=lw-empty-slot]')).toHaveText('Opening the prior…');
+  await page.evaluate(() => {
+    const { viewportGridService: grid, displaySetService } = (window as any).services;
+    const pt = displaySetService.getActiveDisplaySets().find((d: any) => d.Modality === 'PT');
+    grid.setDisplaySetsForViewports([{ viewportId: [...grid.getState().viewports.keys()][0], displaySetInstanceUIDs: [pt.displaySetInstanceUID] }]);
+  });
+  await wheel(page, 0, 5);
+  const before = await number(page, 0).innerText();
+  // The prior has CT only: nothing of it goes beside a PET.
+  await expect(page.locator('[data-cy=lw-empty-slot]')).toHaveText('No matching series in prior', { timeout: 15_000 });
+  await expect(panes(page).first()).toContainText('PT Se');
+  await expect(number(page, 0)).toHaveText(before);
+});

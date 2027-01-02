@@ -15,6 +15,11 @@ test('beside a series goes the one of the same modality and plane, then the same
   expect(partnerSeries(breast('now', 'R CC'), [breast('l', 'L CC'), breast('m', 'R MLO')])).toBeUndefined();
   expect(partnerSeries(breast('now', 'R CC'), [breast('l', 'L CC'), breast('r', 'R CC')])).toBe('r');
   expect(partnerSeries(of, [ct('report', { images: 0 })])).toBeUndefined();
+  // A hand is no partner for a chest, whatever the view.
+  const film = (uid: string, body?: string) => ct(uid, { modality: 'DX', normal: undefined, images: 1, view: 'front', body });
+  expect(partnerSeries(film('now', 'CHEST'), [film('h', 'HAND')])).toBeUndefined();
+  expect(partnerSeries(film('now', 'CHEST'), [film('h', 'HAND'), film('c', 'Chest PA')])).toBe('c');
+  expect(partnerSeries(film('now', 'CHEST'), [film('x')])).toBe('x');
   // Filed the other way round is the same plane.
   expect(partnerSeries(of, [ct('turned', { normal: [0, 0, -1] })])).toBe('turned');
 });
