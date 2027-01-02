@@ -1,6 +1,6 @@
 import type { StudyRelation } from '../worklist/patientMatch';
-import { between, Matches } from './matches';
-import { NoStack, plus, samePlane, sliceAt, Stack } from './places';
+import { linkedBy, Matches, placeIn } from './matches';
+import { NoStack, samePlane, sliceAt, Stack } from './places';
 
 /** What a pane holds, as far as scrolling together goes by it. */
 export type Pane = {
@@ -36,16 +36,15 @@ export function whyNot(a: Pane, b: Pane, matches: Matches): Why | undefined {
   for (const { stack } of [b, a]) if (typeof stack === 'string') return stack;
   const [s, t] = [a.stack as Stack, b.stack as Stack];
   if (!samePlane(s.normal, t.normal)) return 'otherPlane';
-  return between(matches, s, t) ? undefined : 'notMatched';
+  return linkedBy(matches, s, t) ? undefined : 'notMatched';
 }
 
 /** Which image of `pane` belongs to the one `lead` shows, and by what. */
 export function partner(lead: Pane, index: number, pane: Pane, matches: Matches): { index?: number; by: 'position' | 'match' } | undefined {
   if (lead.alone || pane.alone || whyNot(lead, pane, matches)) return undefined;
   const [from, to] = [lead.stack as Stack, pane.stack as Stack];
-  const { shift, by } = between(matches, from, to)!;
-  const middle = from.middles[index];
-  return middle && { index: sliceAt(to, plus(middle, shift)), by };
+  const place = placeIn(matches, from, index, to);
+  return place && { index: sliceAt(to, place), by: linkedBy(matches, from, to)! };
 }
 
 /** What each pane may say of itself now. It rests on the images drawn, never on the switch. */

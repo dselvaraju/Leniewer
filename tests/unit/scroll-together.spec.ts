@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { between, forget, inForceFor, match, Matches } from '../../extensions/leniewer-core/src/scroll/matches';
+import { forget, linkedBy, match, matchedWords, Matches } from '../../extensions/leniewer-core/src/scroll/matches';
 import { NoStack, Plane, sliceAt, Stack, stackOf, Vec } from '../../extensions/leniewer-core/src/scroll/places';
 import { Pane, partner, says, whyNot } from '../../extensions/leniewer-core/src/scroll/together';
 
@@ -61,7 +61,7 @@ test('safety: the patient comes before anything else, also with one frame of ref
   const x = { studyUid: 'x', relation: 'unconfirmed' } as const;
   expect(whyNot(pane('a', s, x), pane('b', s, x), [])).toBeUndefined();
   expect(whyNot(pane('a', s, { twoPeople: true }), pane('b', s, { twoPeople: true }), [])).toBe('twoPeople');
-  const matched = match([], { stack: s, index: 0 }, [{ stack: stack(range(10), { frame: 'G' }), index: 3 }]);
+  const matched = match([], [{ stack: s, index: 0 }, { stack: stack(range(10), { frame: 'G' }), index: 3 }]);
   expect(whyNot(a, pane('b', stack(range(10), { frame: 'G' }), { studyUid: 'x', relation: 'different' }), matched)).toBe('different');
 });
 
@@ -80,7 +80,7 @@ test('safety: a match holds for the two frames and the plane it was made for', (
   const now = stack(range(100));
   const then = stack(range(50, 2, -500), { frame: 'G' });
   const thenBone = stack(range(100, 1, -500), { frame: 'G' });
-  const m = match([], { stack: now, index: 49 }, [{ stack: then, index: 20 }]);
+  const m = match([], [{ stack: now, index: 49 }, { stack: then, index: 20 }]);
   const [a, b] = [pane('a', now), pane('b', then, prior)];
   expect(partner(a, 49, b, m)).toEqual({ index: 20, by: 'match' });
   expect(partner(a, 59, b, m)).toEqual({ index: 25, by: 'match' });
@@ -89,30 +89,23 @@ test('safety: a match holds for the two frames and the plane it was made for', (
   expect(partner(a, 59, pane('c', thenBone, prior), m)!.index).toBe(50);
   const side: Partial<Plane> = { row: [0, 1, 0], column: [0, 0, 1] };
   const sagittal = (frame: string) => stackOf(range(10).map(x => axial(0, { ...side, origin: [x, 0, 0], frame })), 's') as Stack;
-  expect(between(m, sagittal('F'), sagittal('G'))).toBeUndefined();
-  expect(between(m, now, stack(range(10), { frame: 'H' }))).toBeUndefined();
-  expect(forget(m, [then])).toEqual([]);
+  expect(linkedBy(m, sagittal('F'), sagittal('G'))).toBeUndefined();
+  expect(linkedBy(m, now, stack(range(10), { frame: 'H' }))).toBeUndefined();
+  expect(forget(m, [now, then])).toEqual([]);
 });
 
 test('safety: matching again leaves no older match that says otherwise', () => {
   const [f, g, h] = ['F', 'G', 'H'].map(frame => stack(range(100), { frame }));
   const where = (m: Matches, from: Stack, i: number, to: Stack) => partner(pane('a', from), i, pane('b', to, prior), m)?.index;
-  let m = match([], { stack: f, index: 50 }, [{ stack: g, index: 40 }, { stack: h, index: 30 }, { stack: g, index: 1 }]);
+  let m = match([], [{ stack: f, index: 50 }, { stack: g, index: 40 }, { stack: h, index: 30 }, { stack: g, index: 1 }]);
   expect([where(m, f, 50, g), where(m, f, 50, h), where(m, g, 40, h)]).toEqual([40, 30, 30]);
-  // With H out of sight, G alone is matched again: H stays with F, and agrees with G by way of F.
-  m = match(m, { stack: f, index: 50 }, [{ stack: g, index: 45 }]);
-  expect([where(m, f, 50, g), where(m, f, 50, h), where(m, g, 45, h)]).toEqual([45, 30, 30]);
-  // From H, with F out of sight: G goes with H, and H with F.
-  m = match(m, { stack: h, index: 30 }, [{ stack: g, index: 20 }]);
-  expect([where(m, h, 30, g), where(m, f, 50, h), where(m, f, 50, g)]).toEqual([20, 30, 20]);
-  expect(m).toHaveLength(1);
-  // Two groups: a frame taken over leaves the other, which ends when one is left.
-  const k = stack(range(100), { frame: 'K' });
-  m = match(match([], { stack: f, index: 1 }, [{ stack: g, index: 2 }]), { stack: h, index: 1 }, [{ stack: k, index: 2 }]);
-  expect(m).toHaveLength(2);
-  m = match(m, { stack: f, index: 1 }, [{ stack: k, index: 9 }]);
-  expect(m).toHaveLength(1);
-  expect([where(m, f, 1, k), where(m, f, 1, g), where(m, h, 1, k)]).toEqual([9, 2, undefined]);
+  // With H out of sight, G is matched again: what was matched with it in that press no longer counts.
+  m = match(m, [{ stack: f, index: 50 }, { stack: g, index: 45 }]);
+  expect([where(m, f, 50, g), where(m, f, 50, h), where(m, g, 45, h)]).toEqual([45, undefined, undefined]);
+  // A pair of another press is not touched, whichever of the two is given first, and nothing is worked out from two pairs.
+  m = match(m, [{ stack: h, index: 30 }, { stack: f, index: 51 }]);
+  m = match(m, [{ stack: g, index: 65 }, { stack: f, index: 50 }]);
+  expect([where(m, f, 51, h), where(m, h, 30, f), where(m, f, 50, g), where(m, g, 65, h)]).toEqual([30, 51, 65, undefined]);
 });
 
 test('safety: a pane says together only for the images drawn', () => {
@@ -130,7 +123,7 @@ test('safety: a pane says together only for the images drawn', () => {
   expect(both({ drawn: 3 }, { drawn: 3, alone: true })).toEqual([{ state: 'alone' }, { state: 'off' }]);
   expect(both({ drawn: 3, alone: true }, { drawn: 3 })).toEqual([{ state: 'off' }, { state: 'alone' }]);
   const then = stack(range(10), { frame: 'G' });
-  const m = match([], { stack: s, index: 3 }, [{ stack: then, index: 5 }]);
+  const m = match([], [{ stack: s, index: 3 }, { stack: then, index: 5 }]);
   expect(both({ drawn: 4 }, { drawn: 6, stack: then }, m)).toEqual([{ state: 'match' }, { state: 'match' }]);
   expect(both({ drawn: 4 }, { drawn: 6, stack: then })[1]).toEqual({ state: 'alone', why: 'notMatched' });
 });
@@ -149,7 +142,7 @@ test('safety: the slices matched stay a pair, also when the scans are at an angl
       const a = (degrees * Math.PI) / 180;
       const now = stack(range(60, 3));
       const turned = stackOf(range(60).map(i => axial(0, { frame: 'G', origin: [aside, aside - Math.sin(a) * i * 3, 700 + Math.cos(a) * i * 3], column: [0, Math.cos(a), Math.sin(a)] })), 's') as Stack;
-      const m = match([], { stack: now, index: 31 }, [{ stack: turned, index: 20 }]);
+      const m = match([], [{ stack: now, index: 31 }, { stack: turned, index: 20 }]);
       const [p, q] = [pane('a', now), pane('b', turned, prior)];
       expect(partner(p, 31, q, m)!.index).toBe(20);
       expect(partner(q, 20, p, m)!.index).toBe(31);
@@ -161,12 +154,42 @@ test('safety: the slices matched stay a pair, also when the scans are at an angl
 
 test('safety: the words of a match are those of the match in force between the series shown', () => {
   const [f, g, h] = ['F', 'G', 'H'].map(frame => stack(range(100), { frame }));
-  const words = (m: Matches, ...s: Stack[]) => inForceFor(m, s).map(x => x.words);
-  let m = match([], { stack: f, index: 1 }, [{ stack: g, index: 2 }, { stack: h, index: 3 }], 'one');
-  expect([words(m, f, g), words(m, g, h), words(m, f), words(m, f, stack([0, 1], { frame: 'K' }))]).toEqual([['one'], ['one'], [], []]);
-  m = forget(m, [h]);
-  expect(words(m, f, g)).toEqual([undefined]);
-  expect(words(m, f, h)).toEqual([]);
+  const at = (s: Stack, index: number, name: string) => ({ stack: s, index, name });
+  let m = match([], [at(g, 60, 'prior'), at(f, 40, 'current')]);
+  expect(matchedWords(m, [f, g])).toBe('current 41 with prior 61');
+  m = match(m, [at(f, 20, 'current'), at(h, 5, 'prior')]);
+  // Each pair keeps its own numbers.
+  expect([matchedWords(m, [f, g]), matchedWords(m, [f, h]), matchedWords(m, [g, h]), matchedWords(m, [f])]).toEqual(['current 41 with prior 61', 'current 21 with prior 6', '', '']);
+  // Another series of the scan has other numbers.
+  expect(matchedWords(m, [f, stack(range(50, 2), { frame: 'G' })])).toBe('by hand');
+  expect(matchedWords(match([], [at(f, 1, 'current'), at(g, 2, 'prior'), at(h, 3, 'prior')]), [f, g, h])).toBe('current 2 with prior 3 and prior 4');
+  m = forget(m, [f, g]);
+  expect([matchedWords(m, [f, g]), matchedWords(m, [f, h])]).toEqual(['', 'current 21 with prior 6']);
+});
+
+test('safety: at an angle, another field of view keeps the slice matched, and changing the leading pane moves nothing', () => {
+  for (const frame of ['F', 'G']) {
+    for (const degrees of [-9, 8]) {
+      const a = (degrees * Math.PI) / 180;
+      const turn = (v: Vec): Vec => [v[0], Math.cos(a) * v[1] - Math.sin(a) * v[2], Math.sin(a) * v[1] + Math.cos(a) * v[2]];
+      const now = stack(range(200, 2.5));
+      const wide = stackOf(range(200, 2.5).map(z => axial(0, { origin: [0, 80, z] })), 's') as Stack;
+      const then = stackOf(range(200, 2.5).map(z => axial(0, { frame, origin: turn([0, 30, z]), column: turn([0, 1, 0]) })), 's') as Stack;
+      const m = match([], [{ stack: now, index: 80 }, { stack: then, index: 90 }]);
+      if (frame === 'G') expect(partner(pane('a', wide), 80, pane('b', then, prior), m)!.index).toBe(90);
+      for (const s of [now, wide]) {
+        const [p, q] = [pane('a', s), pane('b', then, prior)];
+        let [i, j] = [100, 0];
+        j = partner(p, i, q, m)!.index!;
+        const first = [i, j];
+        for (let n = 0; n < 20; n++) {
+          j = partner(p, i, q, m)!.index!;
+          i = partner(q, j, p, m)!.index!;
+        }
+        expect(Math.abs(i - first[0]) + Math.abs(j - first[1])).toBeLessThanOrEqual(1);
+      }
+    }
+  }
 });
 
 test('a pane that has its image waits for the other pane, and says so', () => {

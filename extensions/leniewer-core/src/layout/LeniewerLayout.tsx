@@ -16,6 +16,7 @@ import { Grip } from './Grip';
 import { IdentityCapsule } from './IdentityCapsule';
 import { currentPrior } from './currentPrior';
 import { scrollTogether } from '../scroll/follower';
+import { SameIdSearch } from '../worklist/sameIdStudies';
 import { MatchBar } from '../scroll/MatchBar';
 import { TogetherAloud } from '../scroll/PaneLink';
 import { PLANES_ON } from '../scroll/words';
@@ -263,6 +264,7 @@ function LeniewerLayout({
 
       <MatchBar hotkeysManager={hotkeysManager} />
       <TogetherAloud />
+      <SameIdSearch servicesManager={servicesManager} extensionManager={extensionManager} />
       {!focus && <CineBar servicesManager={servicesManager} />}
       {!focus && (
         <footer className="lw-band">

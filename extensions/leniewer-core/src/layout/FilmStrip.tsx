@@ -10,7 +10,7 @@ import { onCannotShowChanged } from '../nonImage/item';
 import { openFromArchive } from '../worklist/openPrior';
 import { focusPanes, keepFromImage } from './focus';
 import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged, openStudy } from '../overlays/useStudyRelation';
-import { useSameIdSearch, useSameIdStudies } from '../worklist/sameIdStudies';
+import { useSameIdStudies } from '../worklist/sameIdStudies';
 import { WorklistStudy } from '../worklist/archiveSearch';
 import { matchRecords, needsCheck, reasonText, recordsOf, RELATION_LABEL, relationText, strangeSeries, StudyMatch, whoText } from '../worklist/patientMatch';
 
@@ -290,7 +290,6 @@ export function FilmStrip({ servicesManager, commandsManager, extensionManager, 
   const dataSource = extensionManager.getActiveDataSource()?.[0];
   const groups = useStudyGroups(servicesManager, dataSource);
   const { shown, active } = useShown(servicesManager);
-  useSameIdSearch(servicesManager, dataSource);
   const archive = useSameIdStudies();
 
   const getImageSrc = useMemo(() => {

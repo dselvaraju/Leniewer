@@ -5,7 +5,7 @@ import { currentStudyUid, matchOf, onGridChanged, onStudiesChanged } from '../ov
 import { namesTwoPeople } from '../saving/whoseStudy';
 import { activeProtocolId, isVolumeProtocol } from '../toolbar/volumeTools';
 import { RELATION_LABEL } from '../worklist/patientMatch';
-import { forget, inForceFor, match, Matches } from './matches';
+import { forget, match, matchedWords, Matches } from './matches';
 import { readPane } from './readPane';
 import type { Stack } from './places';
 import { Pane, PaneSays, partner, says, Why, whyNot } from './together';
@@ -114,8 +114,8 @@ function publish(next: Map<string, PaneSays>, panes: number) {
 }
 
 const stacksNow = () => panesNow().flatMap(p => (typeof p.stack === 'string' ? [] : [p.stack]));
-/** The match in force between the panes, in words: "current 49 with prior 52". Empty where there is none. */
-const matchedNow = () => (matches.length ? inForceFor(matches, stacksNow()).map(m => m.words ?? 'by hand').join('; ') : '');
+/** The matches in force between the panes, in words. Empty where there is none. */
+const matchedNow = () => (matches.length ? matchedWords(matches, stacksNow()) : '');
 
 function reset() {
   on = matching = false;
@@ -239,9 +239,8 @@ export const scrollTogether = {
     const now = matchNow();
     if (!matching || !now.ready) return;
     const { lead, others } = toMatch();
-    const shown = (p: Pane) => ({ stack: p.stack as Stack, index: p.drawn! });
-    const [first, ...rest] = now.slices.map(s => `${s.name.toLowerCase()} ${s.image}`);
-    matches = match(matches, shown(lead), others.map(shown), `${first} with ${rest.join(' and ')}`);
+    const shown = (p: Pane) => ({ stack: p.stack as Stack, index: p.drawn!, name: RELATION_LABEL[p.relation].toLowerCase() });
+    matches = match(matches, [lead, ...others].map(shown));
     matching = false;
     gather(lead.id);
   },

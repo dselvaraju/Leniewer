@@ -10,7 +10,7 @@ import { sameIdStudies } from '../worklist/sameIdStudies';
 import { Candidate, partnerSeries } from './partnerSeries';
 
 const PROTOCOL = '@leniewer/hp-current-prior';
-/** Arrangements that have a step of their own for it. */
+/** Mammograms and MR have steps of their own for it, with more than two panes. */
 const OWN_STEP = /current vs prior/i;
 
 const number = (v: unknown) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : undefined);
@@ -122,19 +122,23 @@ export async function toggleCurrentPrior(managers: any) {
     // The reader went on to something else meanwhile: that stays.
     if (!isShown(services, prior.uid)) return;
     left = mineNow() ?? left;
+    // The list of the archive said that it is the same patient. Its images decide.
+    if (needsCheck(matchOf(displaySetService, prior.uid).relation)) return layOut(services, [left.uid, undefined]);
   }
-  // Mammograms, X-rays and MR have a step of their own, where it can be filled.
+  const partner = partnerSeries(left, sets(prior.uid).map(describe));
   const studies = openStudyUids(displaySetService).map(uid => openStudy(displaySetService, uid));
-  if (['MG', 'CR', 'DX', 'MR'].includes(left.modality ?? '') && studyOrder(openStudy(displaySetService, prior.uid), studies) === 1) {
+  // Their step compares with the prior that comes first for an arrangement, which may be another one.
+  if (partner && ['MG', 'MR'].includes(left.modality ?? '') && studyOrder(openStudy(displaySetService, prior.uid), studies) === 1) {
     // Which steps can be filled is worked out anew: the prior may have come just now.
     arrangeAfresh(managers.servicesManager);
     const { protocol, stageIndex } = hangingProtocolService.getActiveProtocol();
-    const step = protocol?.stages?.findIndex((s: any) => OWN_STEP.test(s.name) && s.status === 'enabled') ?? -1;
+    const view = left.modality === 'MG' ? left.view?.split(' ').at(-1) : undefined;
+    const step = protocol?.stages?.findIndex((s: any) => OWN_STEP.test(s.name) && (!view || s.name.startsWith(view)) && s.status === 'enabled') ?? -1;
     if (step >= 0) return step === stageIndex ? undefined : hangingProtocolService.setProtocol(protocol.id, { stageIndex: step });
+    return layOut(services, [left.uid, partner]);
   }
-  const partner = partnerSeries(left, sets(prior.uid).map(describe));
   const [leftPane, rightPane] = panesOf(services);
-  if (!prior.isOpen && isShown(services, prior.uid) && leftPane.displaySetInstanceUIDs[0] === left.uid) {
+  if (!prior.isOpen && leftPane.displaySetInstanceUIDs[0] === left.uid) {
     // The left pane stays as the reader has it.
     if (partner) viewportGridService.setDisplaySetsForViewports([{ viewportId: rightPane.viewportId, displaySetInstanceUIDs: [partner], displaySetOptions: [{ id: 'priorDisplaySetId' }] }]);
     return;

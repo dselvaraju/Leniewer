@@ -1,6 +1,6 @@
 import { cache, metaData, utilities as csUtils } from '@cornerstonejs/core';
 import { cineStore } from '../overlays/cine';
-import { plus, NoStack, Plane, Stack, stackOf, Vec } from './places';
+import { centreOf, plus, NoStack, Plane, Stack, stackOf, Vec } from './places';
 import type { Pane } from './together';
 
 const numbers = (v: unknown, n: number): number[] | undefined => {
@@ -41,7 +41,7 @@ function stackOfVolume(viewport: any, own: string): { stack: Stack; drawn: numbe
   const { spacingInNormalDirection: step } = csUtils.getTargetVolumeAndSpacingInNormalDir(viewport, viewport.getCamera());
   const normal = [...viewPlaneNormal] as Vec;
   const middles = Array.from({ length: slices.numberOfSlices }, (_, i) => plus([...focalPoint] as Vec, normal, (i - slices.imageIndex) * step));
-  return { stack: { frame: viewport.getFrameOfReferenceUID() || own, normal, middles, step }, drawn: slices.imageIndex };
+  return { stack: { frame: viewport.getFrameOfReferenceUID() || own, normal, middles, centre: centreOf(middles), step }, drawn: slices.imageIndex };
 }
 
 export type Read = Pick<Pane, 'studyUid' | 'stack' | 'drawn'> & { cine: boolean; /** Another one for every series given to the pane. */ series: unknown };

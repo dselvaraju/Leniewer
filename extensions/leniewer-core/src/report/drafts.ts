@@ -96,9 +96,11 @@ export function together(texts: Text[]): Text {
   return { findings: join('findings'), impression: join('impression') };
 }
 
-const isText = (t: any): t is Text => typeof t?.findings === 'string' && typeof t.impression === 'string';
+const isString = (v: unknown) => (typeof v === 'string' ? v : '');
 /** Every text that can be read, in a list or alone. */
-const textsOf = (value: unknown): any[] => (Array.isArray(value) ? value : [value]).filter(isText);
+const textsOf = (value: unknown): any[] => (Array.isArray(value) ? value : [value])
+    .filter((t: any) => typeof t?.findings === 'string' || typeof t?.impression === 'string')
+    .map((t: any) => ({ ...t, findings: isString(t.findings), impression: isString(t.impression) }));
 
 /** A draft as it was read from storage: what is damaged is left out or put right, so that the study opens, typing works and no text that can be read is lost. */
 export function soundDraft(value: any): Draft | undefined {

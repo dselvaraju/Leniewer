@@ -12,6 +12,8 @@ export type Stack = {
   normal: Vec;
   /** The middle of each image, in the order of the pane. */
   middles: Vec[];
+  /** The middle of them all. */
+  centre: Vec;
   /** The usual distance from one slice to the next. */
   step: number;
 };
@@ -31,6 +33,8 @@ const isVec = (v: unknown): v is Vec => Array.isArray(v) && v.length === 3 && v.
 
 export const samePlane = (a: Vec, b: Vec) => Math.abs(dot(a, b)) >= SAME_PLANE;
 
+export const centreOf = (middles: Vec[]): Vec => middles.reduce<Vec>((sum, m) => plus(sum, m, 1 / middles.length), [0, 0, 0]);
+
 /** The places of a series, or why its images have none to go by. `own` stands for a missing frame of reference. */
 export function stackOf(planes: (Plane | undefined)[], own: string): Stack | NoStack {
   const all = planes.filter((p): p is Plane => !!p && [p.origin, p.row, p.column].every(isVec) && p.size.every(Number.isFinite));
@@ -47,7 +51,7 @@ export function stackOf(planes: (Plane | undefined)[], own: string): Stack | NoS
   steps.sort((a, b) => a - b);
   const frames = new Set(all.map(p => p.frame));
   const [frame] = frames;
-  return { frame: frames.size === 1 && frame ? frame : own, normal, middles, step: steps[Math.floor((steps.length - 1) / 2)] ?? 0 };
+  return { frame: frames.size === 1 && frame ? frame : own, normal, middles, centre: centreOf(middles), step: steps[Math.floor((steps.length - 1) / 2)] ?? 0 };
 }
 
 /** The slice that lies nearest to a point, or undefined where the series has none: past its end, or in a gap. */

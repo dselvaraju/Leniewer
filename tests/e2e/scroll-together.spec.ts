@@ -423,3 +423,80 @@ test('a series the reader hangs on the left while the prior is opened stays, and
   await expect(panes(page).first()).toContainText('PT Se');
   await expect(number(page, 0)).toHaveText(before);
 });
+
+const pressBeside = async (page: Page) => {
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await inMenu(page, 'Current beside prior').click();
+};
+const studyTags = (page: Page) => page.locator('[data-cy=lw-viewport-study-tag]');
+const tag = (vr: string, v: unknown) => ({ vr, Value: [v] });
+
+test('safety: correcting the match of one pair leaves that of another pair, and its numbers, as they were made', async ({ page }) => {
+  await rewrite(page, other!, () => ({
+    '00100010': tag('PN', { Alphabetic: 'Synthetic^Leniewer' }),
+    '00100020': tag('LO', 'LENIEWER-SYN-001'),
+    '00100030': tag('DA', '19700101'),
+    '00100040': tag('CS', 'O'),
+  }));
+  await open(page, `${current},${prior},${other}`);
+  await hang(page, [{ study: current }, { study: other }]);
+  const to = async (n: number, image: number) => {
+    await wheel(page, n, image - Number.parseInt(await number(page, n).innerText()));
+    await expect(number(page, n)).toHaveText(new RegExp(`^${image} /`));
+  };
+  const matched = async () => {
+    await expect(page.locator('[data-cy=lw-match-do]')).toBeEnabled();
+    await page.keyboard.press('m');
+    await expect(words(page, 1)).toContainText('from the slices you matched');
+  };
+  await panes(page).first().click({ position: { x: 200, y: 300 } });
+  await to(0, 21);
+  await to(1, 6);
+  await page.keyboard.press('j');
+  await matched();
+  await hang(page, [{ study: current }, { study: prior }]);
+  await page.keyboard.press('m');
+  await to(0, 21);
+  await to(1, 16);
+  await matched();
+  // Corrected from the other pane.
+  await page.keyboard.press('m');
+  await panes(page).nth(1).click({ position: { x: 200, y: 300 } });
+  await to(1, 31);
+  await matched();
+  await hang(page, [{ study: current }, { study: other }]);
+  await wheel(page, 0, 1);
+  await to(0, 21);
+  await expect(number(page, 1)).toHaveText(/^6 \//);
+  await page.locator('[data-cy=lw-dock-compare]').click();
+  await expect(page.locator('[data-cy=lw-dock-menu-compare]')).toContainText('Matched: current 21 with prior 6');
+});
+
+test('safety: a prior whose images name another patient is not hung', async ({ page }) => {
+  await rewrite(page, prior!, () => ({ '00100010': tag('PN', { Alphabetic: 'Somebody^Else' }), '00100030': tag('DA', '19310203'), '00100040': tag('CS', 'F') }));
+  await open(page, current!);
+  const came = page.waitForResponse(r => r.url().includes(prior!) && r.url().includes('/metadata'));
+  await pressBeside(page);
+  await came;
+  await expect(page.locator('[data-cy=lw-empty-slot]')).toHaveText('No prior found');
+  await page.waitForTimeout(1500);
+  await expect(studyTags(page)).toHaveText([/^Current$/]);
+});
+
+test('a mammogram prior of one breast that comes from the archive is hung beside the same view', async ({ page }) => {
+  await page.route(new RegExp(`/studies/${process.env.LENIEWER_MG_PRIOR_STUDY}/(series/[^/]+/)?metadata`), async r => {
+    const response = await r.fetch();
+    const rows: any[] = await response.json();
+    await r.fulfill({ response, json: rows.filter(x => (x['00200062'] ?? x['00200060'])?.Value?.[0] === 'R') });
+  });
+  await open(page, process.env.LENIEWER_MG_STUDY!);
+  await pressBeside(page);
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior/], { timeout: 10_000 });
+});
+
+test('in a narrow window, without the series list, the prior is found as well', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 768 });
+  await open(page, current!);
+  await page.evaluate(() => (window as any).commandsManager.run('leniewerCurrentPrior'));
+  await expect(studyTags(page)).toHaveText([/Current/, /Prior/], { timeout: 15_000 });
+});

@@ -37,7 +37,7 @@ One switch for the screen, **Scroll together**, replaces Sync. It is off when a 
 4. **Link.** Either the frame of reference is the same: *by position*. Or the reader matched the two frames: *by matched slices*.
 5. **Slice.** The slice shown is the nearest to the wanted place and not further off than half the usual step of its series.
 
-Place means the middle of the image, measured across the slices, in mm. Never the image number: stacks may run in opposite directions or have other steps. A missing slice is therefore a missing place, not a shift of all that follow.
+Place means the middle of the image, measured across the slices, in mm. Where two series of one frame lie at a small angle, it is measured on one line through the middle of both, so that it is the same whichever pane leads. Never the image number: stacks may run in opposite directions or have other steps. A missing slice is therefore a missing place, not a shift of all that follow.
 
 Our own follower does this (`scroll/`, a pure part with the rules and a part that moves panes). The engine's linking is not used at all: its memory of a match hangs on the pane and not on the series.
 
@@ -54,7 +54,7 @@ If the switch is pressed and some panes need a match, a 40 px bar comes between 
 - While it is open, panes that share a position stay together; the rest are free. Numbers follow the scrolling. One press matches every frame of reference on screen with that of the active pane. Two panes of one frame: the active one counts, else the first.
 - The button is off with "Waiting for the images" until all those shown have been drawn.
 - Left out, in the bar: "Not matched: pane 3, other plane."
-- **What is kept:** the way from the middle of one matched slice to the middle of the other, between two frames of reference, for that plane. All of it, not only the part across the slices: two scans at a small angle would else leave the slices that were matched. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
+- **What is kept:** pairs of slices, each for two frames of reference and one plane. From there each scan is measured across its own slices, so two scans at a small angle keep the slices that were matched, whichever pane leads and whatever the field of view. Nothing is worked out from two pairs: a third study is matched by itself or in the same press. When a pair is matched again, the rest of its earlier press goes with it. So a lung and a soft tissue series of one scan need one match. Without a frame of reference it holds for the two series only. In memory; gone when the study closes or the page is loaded again.
 - **Compare menu, under the switch:** "Matched: current 49 with prior 52", **Match again**, **Forget the match**. Match again opens the bar; Cancel or Esc keeps the earlier match.
 
 | From one pane beside the prior | Keys | Clicks |
@@ -301,11 +301,13 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 - If the reader goes on to another layout while a prior is being opened, that layout stays and the prior is in the series list.
 - "Waiting for its image" stands only where a pane is behind the other. If both are late, both show their earlier slices, which do lie together, and the words say that.
 - Pressing a part of "Not in this report" is not built.
-- "Matched: ..." and "Forget the match" stand in the menu only while a match is in force between the series shown.
+- "Matched: ..." and "Forget the match" stand in the menu only while a match is in force between the series shown. The numbers are those of that match; for another series of a matched scan it says "Matched: by hand".
 - The prior that is hung is the newest one of a shared modality, open or not, by the same ranking as the series list.
-- An X-ray is not paired with one whose file names another part of the body.
+- "Current beside prior" does not pair an X-ray with one whose file names another part of the body. The automatic arrangement of X-rays does not look at it yet, as before.
+- Mammograms go to the CC or the MLO step, after the view in the active pane, if all four panes can be filled; else the view stands beside its partner.
+- The images of a prior are checked once more when they arrive: a study that proves to be another patient's is not hung.
 
-Open, minor, for the designer: two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. For mammograms the entry goes to the CC step, also from an MLO pane. At 1280 px the dock covers 22 px of the Findings button; this was so before.
+Open, minor, for the designer: two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. At 1280 px the dock covers 22 px of the Findings button; this was so before.
 - "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
 
 ## Gate records
@@ -329,3 +331,7 @@ Still open, minor:
 **Gate 4, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** Two scans up to 10° apart left the slices just matched, by up to 11 mm, while the words said "from the slices you matched" (safety). "Forget the match" could leave a match in force for series out of sight (safety). Minor: a series hung while the prior was being opened was replaced; "Waiting for its image" on the wrong pane after a failed image; words not read aloud.
 
 **Gate 5, 2 Jan 2027. Commit 5f0f4ee (A). Decision: RETURN.** The same fault of tilted matches (high); an older open prior was preferred to a newer one in the archive; the replaced series; readable text in a damaged draft could be dropped (low); body part of X-rays (low). All fixed in the next commit, with tests.
+
+**Gate 4, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). Correcting one pair's match moved a third study's match (safety); at an angle, another field of view left the matched slice (safety); a prior whose images name another patient than the archive's list was hung, tagged "Different patient" (safety, older); a mammogram or MR prior from the archive that cannot fill its step showed nothing (blocker). Minor: the pair crept at each change of the leading pane, wrong numbers in the menu, a draft without an impression, no prior found in a narrow window.
+
+**Gate 5, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). The menu could name another prior's slices; the body part was not looked at where an X-ray used its own step. All fixed in the next commit, with tests: matches are now kept pair by pair.
