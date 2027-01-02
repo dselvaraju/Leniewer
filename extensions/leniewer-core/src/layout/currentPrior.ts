@@ -5,7 +5,7 @@ import { cross, Vec } from '../scroll/places';
 import { isVolumeProtocol } from '../toolbar/volumeTools';
 import { day } from '../ui/dates';
 import { emptySlotText, firstInstances, holdsTwoPeople, matchRecords, needsCheck, rankPriors, recordsOf, studyOrder } from '../worklist/patientMatch';
-import { openFromArchive } from '../worklist/openPrior';
+import { openFromArchive, openingWords } from '../worklist/openPrior';
 import { sameIdStudies } from '../worklist/sameIdStudies';
 import { Candidate, partnerSeries } from './partnerSeries';
 
@@ -54,7 +54,10 @@ function findPrior({ displaySetService }: any): { uid: string; isOpen: boolean; 
 }
 
 const panesOf = (services: any) => [...(services.viewportGridService.getState().viewports?.values() ?? [])] as any[];
-const studyOf = (services: any, pane: any) => services.displaySetService.getDisplaySetByUID(pane?.displaySetInstanceUIDs?.[0])?.StudyInstanceUID;
+const studyOf = (services: any, pane: any) => {
+  const uid = pane?.displaySetInstanceUIDs?.[0]; // the engine throws without one
+  return uid && services.displaySetService.getDisplaySetByUID(uid)?.StudyInstanceUID;
+};
 
 /** Two panes, the current study in the left one and the prior, or its empty place, in the right one; or the step that an arrangement has for it. */
 function isShown(services: any, priorUid: string) {
@@ -69,7 +72,7 @@ function isShown(services: any, priorUid: string) {
 export function currentPrior(services: any): CurrentPrior {
   const prior = findPrior(services);
   if ('off' in prior) return { off: prior.off, hint: '', on: false };
-  return { hint: prior.hint, on: prior.isOpen && isShown(services, prior.uid) };
+  return { hint: openingWords(prior.uid) ?? prior.hint, on: prior.isOpen && isShown(services, prior.uid) };
 }
 
 function layOut(services: any, uids: (string | undefined)[]) {
@@ -108,6 +111,8 @@ export async function toggleCurrentPrior(managers: any) {
   if (!prior.isOpen) {
     layOut(services, [left.uid, undefined]);
     if (!(await openFromArchive(managers, prior.uid)) || currentStudyUid() !== study) return;
+    // The reader went on to something else meanwhile: that stays.
+    if (!isShown(services, prior.uid)) return;
   }
   // Mammograms, X-rays and MR have a step of their own, where it can be filled.
   if (['MG', 'CR', 'DX', 'MR'].includes(left.modality ?? '')) {

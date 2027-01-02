@@ -28,7 +28,7 @@ export function StudyTag({ instance, servicesManager }: { instance: any; service
       <Icon name={RELATION_ICON[relation]} size={13} />
       <span>
         {RELATION_LABEL[relation]}
-        {gap && <span className="lw-vp-gap"> · {gap}</span>}
+        {gap && <span className="lw-vp-gap"><span> · </span>{gap}</span>}
       </span>
     </span>
   );

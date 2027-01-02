@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { currentStudyUid, matchOf, onGridChanged, openStudy, openStudyUids, useOpenStudies } from '../overlays/useStudyRelation';
 import { emptySlotText, holdsTwoPeople, matchRecords, recordsOf } from '../worklist/patientMatch';
 import { isVolumeProtocol, UNEVEN_VOLUME } from '../toolbar/volumeTools';
+import { openingWords, useOpening } from '../worklist/openPrior';
 import { useSameIdStudies } from '../worklist/sameIdStudies';
 
 /**
@@ -34,6 +35,7 @@ export function EmptySlots({ servicesManager }) {
   const { viewportGridService, hangingProtocolService, displaySetService } = servicesManager.services;
   useOpenStudies(displaySetService);
   const archive = useSameIdStudies();
+  useOpening();
   const [slots, setSlots] = useState<Slot[]>([]);
 
   useEffect(() => {
@@ -74,15 +76,18 @@ export function EmptySlots({ servicesManager }) {
   const openUids = openStudyUids(displaySetService);
   const records = recordsOf(current);
   const open = openUids.map(uid => matchOf(displaySetService, uid).relation);
-  const listed = archive.studies
+  const notOpen = archive.studies
     .filter(o => !openUids.includes(o.studyInstanceUid))
-    .flatMap(o => matchRecords(records, [o.study])?.relation ?? []);
+    .flatMap(o => (matchRecords(records, [o.study]) ? [{ uid: o.studyInstanceUid, relation: matchRecords(records, [o.study])!.relation }] : []));
+  const listed = notOpen.map(o => o.relation);
+  // A prior that was asked for; one that is open already is not waited for.
+  const asked = open.includes('prior') || holdsTwoPeople(records) ? undefined : notOpen.flatMap(o => (o.relation === 'prior' ? (openingWords(o.uid) ?? []) : []))[0];
   // Planes asked for by a link, of a study that can't be a volume: say why they stay empty.
   const { protocolId } = hangingProtocolService.getState();
   const uneven = isVolumeProtocol(hangingProtocolService, protocolId) && displaySetService.getActiveDisplaySets().some((ds: any) => ds.unevenSlices);
   const reason = (text: string) => (uneven && text === NOT_MATCHED ? UNEVEN_VOLUME : text);
   const label = (id?: string) =>
-    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
+    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (

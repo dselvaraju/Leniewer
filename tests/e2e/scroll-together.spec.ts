@@ -277,3 +277,34 @@ test('"Current beside prior" puts them side by side, whatever was shown, and a s
   await press();
   await expect(tags).toHaveCount(1);
 });
+
+test('a prior that is only in the archive: its pane says that it opens, that it failed, and what the reader does meanwhile stays', async ({ page }) => {
+  let answer: 'slow' | 'fail' = 'fail';
+  await page.route(new RegExp(`/studies/${prior}/(series/[^/]+/)?metadata`), async r => {
+    await new Promise(f => setTimeout(f, 1500));
+    await (answer === 'fail' ? r.fulfill({ status: 500, body: '' }) : r.continue());
+  });
+  await open(page, current!);
+  const press = async () => {
+    await page.locator('[data-cy=lw-dock-compare]').click();
+    await page.locator('[data-cy=lw-dock-menu-compare] [data-menu-item]', { hasText: 'Current beside prior' }).click();
+  };
+  const slot = page.locator('[data-cy=lw-empty-slot]');
+  const tags = page.locator('[data-cy=lw-viewport-study-tag]');
+  await press();
+  await expect(slot).toHaveText('Opening the prior…');
+  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  answer = 'slow';
+  await press();
+  await expect(slot).toHaveText('Opening the prior…');
+  await expect(tags).toHaveText([/^Current$/, /^Prior · .+ earlier$/], { timeout: 15_000 });
+  await expect(slot).toHaveCount(0);
+
+  await open(page, current!);
+  await press();
+  await expect(slot).toHaveText('Opening the prior…');
+  await page.evaluate(() => (window as any).commandsManager.run('setViewportGridLayout', { numRows: 1, numCols: 1 }));
+  await page.waitForFunction(uid => (window as any).services.displaySetService.getActiveDisplaySets().some((d: any) => d.StudyInstanceUID === uid), prior);
+  await page.waitForTimeout(1500);
+  await expect(panes(page)).toHaveCount(1);
+});

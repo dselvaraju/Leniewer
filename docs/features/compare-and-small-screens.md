@@ -294,6 +294,14 @@ The choice takes the place of the fields only when the keyboard has left the Rep
 
 Open, minor: key images that the browser does not keep are not said to be (before this change too); text kept in one window only is asked about at closing only while its study is open; choosing a tab does not move the keyboard to the choice. Where another reader's clock is ahead, a report saved here is replaced on screen by theirs when the study is opened again. Both stay in the archive.
 
+**A, current and prior, and scrolling together.** As designed, with these differences:
+- The join waits 50 ms after a series is put in, and a jump that the engine let go of is asked for again after 0.5 s. Which images a pane shows is read from the images, not from the grid.
+- Side or view must be the same for a mammogram or X-ray beside its prior; AP and PA count as one view.
+- If the reader goes on to another layout while a prior is being opened, that layout stays and the prior is in the series list.
+- "Waiting for its image" stands only where a pane is behind the other. If both are late, both show their earlier slices, which do lie together, and the words say that.
+- Pressing a part of "Not in this report" is not built.
+- "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
+
 ## Gate records
 **Gate 4, 2 Jan 2027. Commit 24f1c9b (C1). Decision: RETURN.** When the choice appeared while the reader typed, the rest of the words was lost and the letters ran as shortcuts (safety). Also: a window that missed the news could send old text; letters being put together were not stored; a failed take-over hid old drafts; a local key image from the other window was reported as not loadable.
 
