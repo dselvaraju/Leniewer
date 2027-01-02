@@ -68,16 +68,8 @@ export function TwoTextsSoon({ onChoose }: { onChoose: () => void }) {
 export function TwoTexts({ studyUid }: { studyUid: string }) {
   const texts = reportStore.texts(studyUid);
   const mineFirst = [...texts].sort((a, b) => Number(b.mine) - Number(a.mine));
-  const ref = useRef<HTMLElement>(null);
-  // Chosen, here or in the other window: the keyboard goes on in the text, and no key falls through to the images.
-  useLayoutEffect(() => {
-    const group = ref.current;
-    return () => {
-      if (group?.contains(document.activeElement)) window.setTimeout(() => document.querySelector<HTMLElement>('[data-cy=leniewer-report-findings]')?.focus());
-    };
-  }, []);
   return (
-    <section ref={ref} className="lw-two-texts" role="group" aria-label="Two texts" data-cy="lw-two-texts" onKeyDown={e => e.stopPropagation()}>
+    <section className="lw-two-texts" role="group" aria-label="Two texts" data-cy="lw-two-texts" onKeyDown={e => e.stopPropagation()}>
       <h3 className="lw-two-texts-head" tabIndex={-1} role="alert">
         <Icon name="warning" size={17} />
         <span>{TWO_TEXTS}</span>
@@ -89,12 +81,12 @@ export function TwoTexts({ studyUid }: { studyUid: string }) {
           <p>{t.findings || 'None.'}</p>
           <span>Impression</span>
           <p>{t.impression || 'None.'}</p>
-          <Button variant="secondary" onClick={() => reportStore.choose(studyUid, t, mineFirst.filter(o => o !== t))} data-cy="lw-two-texts-keep">
+          <Button variant="secondary" onClick={() => reportStore.choose(studyUid, t)} data-cy="lw-two-texts-keep">
             {t.mine ? 'Keep the text of this window' : texts.some(o => o.mine) ? 'Take the other text' : `Take the text of ${whenOf(t.at)}`}
           </Button>
         </div>
       ))}
-      <Button variant="secondary" onClick={() => reportStore.choose(studyUid, together(mineFirst))} data-cy="lw-two-texts-both">
+      <Button variant="secondary" onClick={() => reportStore.choose(studyUid, together(mineFirst), mineFirst)} data-cy="lw-two-texts-both">
         Put both together
       </Button>
     </section>
@@ -103,9 +95,9 @@ export function TwoTexts({ studyUid }: { studyUid: string }) {
 
 /** What became of the text through another window, or the browser. */
 export function DraftNews({ studyUid }: { studyUid: string }) {
-  const aside = reportStore.aside(studyUid);
+  // While two texts are open, they are what to choose from.
+  const aside = !reportStore.texts(studyUid).length && reportStore.aside(studyUid).length > 0;
   const changed = reportStore.changedElsewhere(studyUid);
-  const now = reportStore.get(studyUid);
   return (
     <>
       {changed !== undefined && !aside && (
@@ -116,7 +108,7 @@ export function DraftNews({ studyUid }: { studyUid: string }) {
       {aside && (
         <p className="lw-set-hint" data-cy="lw-draft-aside">
           The other text was put aside.{' '}
-          <Button onClick={() => reportStore.choose(studyUid, aside, [now])} data-cy="lw-draft-back">
+          <Button onClick={() => reportStore.bringBack(studyUid)} data-cy="lw-draft-back">
             Bring it back
           </Button>
         </p>

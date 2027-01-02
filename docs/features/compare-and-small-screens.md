@@ -289,7 +289,7 @@ C1 to C6 are the safety cases.
 ## Built so far
 **C1, drafts and key images by study.** As designed, with these differences: the two texts stand in the Report tab only, and the review says so with "Choose the text", which goes there; a text put aside stays until the report is saved. Added, as they lose text in the same way: unsaved text here is no longer replaced by another reader's later report, whatever its age; the Report tab names that report with "Show it", which puts the text here aside. That note now reads "The archive has another final report of this study, of 31 Dec 2026 14:05, that is not shown here.", on paper too.
 
-The choice takes the place of the fields only when the caret has left them, or at "Choose the text", so that no letter goes astray; the keyboard returns to Findings afterwards. A window reads storage again when it comes to the front, when a study opens and before anything is sent.
+The choice takes the place of the fields only when the keyboard has left the Report tab, or at "Choose the text", so that no letter goes astray; the keyboard goes on in Findings afterwards. What another window writes waits until 0.8 s after the last key. Whatever a choice, "Bring it back" or "Show it" is made of, every other text is put aside, also one that the reader did not see. A window reads storage again when it comes to the front, when a study opens and before anything is sent.
 
 Open, minor: key images that the browser does not keep are not said to be (before this change too); text kept in one window only is asked about at closing only while its study is open; choosing a tab does not move the keyboard to the choice. Where another reader's clock is ahead, a report saved here is replaced on screen by theirs when the study is opened again. Both stay in the archive.
 
@@ -297,3 +297,7 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 **Gate 4, 2 Jan 2027. Commit 24f1c9b (C1). Decision: RETURN.** When the choice appeared while the reader typed, the rest of the words was lost and the letters ran as shortcuts (safety). Also: a window that missed the news could send old text; letters being put together were not stored; a failed take-over hid old drafts; a local key image from the other window was reported as not loadable.
 
 **Gate 5, 2 Jan 2027. Commit 24f1c9b (C1). Decision: RETURN.** A text put aside was deleted when a later report arrived (high); the typing fault above; two windows could write to each other without end on a tie (low). All fixed in the next commit, with tests.
+
+**Gate 4, 2 Jan 2027. Commit 5084b53 (C1). Decision: RETURN** (second). "Bring it back" during a second conflict deleted the other window's text; the keyboard fell through to the images at "Choose the text" and "Show it" (safety).
+
+**Gate 5, 2 Jan 2027. Commit 5084b53 (C1). Decision: RETURN** (second). "Show it" deleted the other window's text where this window had missed the news. Fixed in the next commit at the root: putting aside is no longer left to the button.

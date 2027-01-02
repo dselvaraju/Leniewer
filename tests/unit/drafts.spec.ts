@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { Draft, merge, NOTHING, shownIn, together, write } from '../../extensions/leniewer-core/src/report/drafts';
+import { choose, Draft, merge, NOTHING, shownIn, together, write } from '../../extensions/leniewer-core/src/report/drafts';
 
 const text = (findings: string, impression = '') => ({ findings, impression });
 const all = (d: Draft) => d.versions.map(v => v.findings);
@@ -27,9 +27,9 @@ test('safety: texts written without knowing of each other both stay, and every w
   expect(shownIn(ab, 'later')!.findings).toBe('a2');
 
   // A choice made in one window holds in the other, which had seen both.
-  const chosen = write(ab, 'b', text('b1'), 6, { all: true, aside: text('a2') });
+  const chosen = choose(ab, 'b', text('b1'), 6);
   expect(all(merge(ab, chosen))).toEqual(['b1']);
-  expect(merge(ab, chosen).versions[0].aside).toEqual(text('a2'));
+  expect(merge(ab, chosen).versions[0].aside).toEqual([text('a2')]);
   // But not over what was typed meanwhile.
   expect(all(merge(write(a, 'a', text('a3'), 7), chosen))).toEqual(['b1', 'a3']);
 });
@@ -47,6 +47,19 @@ test('the same report saved here and read there is settled the same way from bot
   const [a, b] = [{ ...NOTHING, saved }, { ...NOTHING, saved: { ...saved, images: ['i#'] } }];
   expect(JSON.stringify(merge(a, b))).toBe(JSON.stringify(merge(b, a)));
   expect(merge(a, b).saved!.images).toEqual(['i#']);
+});
+
+test('safety: whatever a choice is made of, every other text is put aside, and two that say the same keep both', () => {
+  const ab = merge(write(NOTHING, 'a', text('a1'), 1), write(NOTHING, 'b', text('b1'), 2));
+  const both = choose(ab, 'a', text('a1 b1'), 3, ab.versions);
+  expect(both.versions[0].aside).toBeUndefined();
+  const back = choose(merge(choose(ab, 'a', text('a1'), 3), write(ab, 'b', text('b2'), 4)), 'a', text('old'), 5, [text('b1')]);
+  expect(back.versions[0].aside).toEqual([text('a1'), text('b2')]);
+  // Both windows take the same words, each with another text put aside.
+  const [x, y] = [choose(write(NOTHING, 'a', text('x'), 1), 'a', text('same'), 2), choose(write(NOTHING, 'b', text('y'), 1), 'b', text('same'), 3)];
+  expect(merge(x, y).versions.map(v => v.aside)).toEqual([[text('x'), text('y')]]);
+  expect(JSON.stringify(merge(x, y))).toBe(JSON.stringify(merge(y, x)));
+  expect(merge(merge(x, y), x)).toEqual(merge(x, y));
 });
 
 test('both together: each field for itself, equal ones once', () => {

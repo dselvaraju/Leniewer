@@ -184,7 +184,11 @@ async function loadTimes(page: Page) {
   await page.locator('[data-cy=lw-command-input]').fill('About Leniewer');
   await page.keyboard.press('Enter');
   const text = await page.locator('[data-cy=settings-load-times]').innerText();
+  // A window listens for Esc a moment after it is drawn. Find asked for while it closes went with it in 1 of 10 runs.
+  await page.waitForTimeout(200);
   await page.keyboard.press('Escape');
+  await expect(page.locator('[data-cy=settings-load-times]')).toHaveCount(0);
+  await page.waitForTimeout(200);
   return text;
 }
 

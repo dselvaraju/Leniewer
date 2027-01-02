@@ -36,7 +36,10 @@ let items: KeyImage[] = [];
 const onlyHere = new Set<string>();
 let version = 0;
 
-const placed = () => [...byStudy.values()].flat().map(k => (places.has(keyOf(k)) ? { ...k, ...places.get(keyOf(k)) } : k));
+/** One that names an image: a damaged entry must not stop a study from opening. */
+const whole = (k?: KeyImage) => !!k && [k.imageId, k.studyInstanceUid, k.sopInstanceUid].every(v => typeof v === 'string');
+const placeKey = (k: KeyImage) => `${k.studyInstanceUid} ${k.seriesInstanceUid} ${keyOf(k)}`;
+const placed = () => [...byStudy.values()].flat().map(k => (places.has(placeKey(k)) ? { ...k, ...places.get(placeKey(k)) } : k));
 
 function changed() {
   items = placed();
@@ -93,7 +96,7 @@ export const keyImageStore = {
   /** What these pictures are called in this window, in this visit. */
   relocate(found: Map<KeyImage, Partial<KeyImage>>) {
     if (!found.size) return;
-    found.forEach((place, k) => places.set(keyOf(k), place));
+    found.forEach((place, k) => places.set(placeKey(k), place));
     changed();
   },
   catchUp,
@@ -109,9 +112,9 @@ export const keyImageStore = {
 };
 
 kept.takeOver<KeyImage[]>('leniewer.keyImages.v1', old =>
-  [...new Set(old.filter(Boolean).map(k => k.studyInstanceUid))]
+  [...new Set(old.filter(whole).map(k => k.studyInstanceUid))]
     .map(uid => {
-      const own = old.filter(k => k?.studyInstanceUid === uid);
+      const own = old.filter(k => whole(k) && k.studyInstanceUid === uid);
       if (kept.read(uid) || kept.write(uid, own)) return true;
       byStudy.set(uid, own);
       onlyHere.add(uid);
@@ -120,13 +123,15 @@ kept.takeOver<KeyImage[]>('leniewer.keyImages.v1', old =>
     .every(Boolean)
 );
 function catchUp() {
-  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, kept.read(uid) ?? []));
+  kept.studies().filter(uid => !onlyHere.has(uid)).forEach(uid => byStudy.set(uid, (kept.read(uid) ?? []).filter(whole)));
   const before = JSON.stringify(items);
   items = placed();
   if (JSON.stringify(items) !== before) changed();
 }
 catchUp();
 kept.follow((studyUid, now) => {
-  byStudy.set(studyUid, now);
+  // What the browser did not keep is known to this window only.
+  if (onlyHere.has(studyUid)) return;
+  byStudy.set(studyUid, now.filter(whole));
   changed();
 }, catchUp);

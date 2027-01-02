@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useSystem } from '@ohif/core';
 import { Button } from '../ui';
 import { keyImageStore } from '../keyImages/keyImageStore';
@@ -40,46 +40,44 @@ export function ReportPanel() {
   useSyncExternalStore(reportStore.subscribe, reportStore.getVersion);
   useSyncExternalStore(keyImageStore.subscribe, keyImageStore.getVersion);
 
-  /** The caret is in a field. */
-  const [typing, setTyping] = useState(false);
-  const left = useRef(0);
+  /** The keyboard is in this panel: nothing is taken away under the reader's hands. */
+  const [here, setHere] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setTyping(false);
+    setHere(!!panel.current?.contains(document.activeElement));
     if (studyUid) catchUp(studyUid);
-    return () => window.clearTimeout(left.current);
   }, [studyUid]);
-  const fields = {
-    onFocus: () => {
-      window.clearTimeout(left.current);
-      setTyping(true);
-    },
-    onBlur: (e: React.FocusEvent) => {
-      // Another window in front, not another place in this one.
-      if (document.activeElement === e.target) return;
-      // After the press that took the caret away, which must not find the buttons moved.
-      left.current = window.setTimeout(() => setTyping(false), 250);
-    },
-  };
+  // What had the keyboard may go at a press, here or in another window. It goes on in the text, and no key falls through to the images.
+  const hadKeys = !!panel.current?.contains(document.activeElement);
+  useLayoutEffect(() => {
+    if (!hadKeys || panel.current?.contains(document.activeElement)) return;
+    const next = panel.current?.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3, [data-cy=leniewer-report-findings]');
+    next?.focus();
+    if (next instanceof HTMLTextAreaElement) next.setSelectionRange(next.value.length, next.value.length);
+  });
 
   if (!studyUid) return <div className="lw-keys" data-cy="leniewer-report-panel" />;
   const another = otherReport(studyUid);
   const isTwo = reportStore.texts(studyUid).length > 0;
-  /** The choice takes the place of the fields once the reader has left them. */
-  const twoTexts = isTwo && !typing;
-  const chooseNow = () => {
-    window.clearTimeout(left.current);
-    setTyping(false);
-    window.setTimeout(() => document.querySelector<HTMLElement>('[data-cy=lw-two-texts] h3')?.focus());
-  };
+  /** The choice takes the place of the fields once the reader has left them, or asks for it. */
+  const twoTexts = isTwo && !here;
   const status = reportStatus(services, studyUid);
   const { measurements, keyImages, leftOut } = reportContents(services, studyUid);
   const notOpen = notOpenHere(services, studyUid);
   const canSave = keyImageSync.canSave(extensionManager);
 
   return (
-    <div className="lw-keys" data-cy="leniewer-report-panel" style={{ overflowY: 'auto' }}>
+    <div
+      ref={panel}
+      className="lw-keys"
+      data-cy="leniewer-report-panel"
+      style={{ overflowY: 'auto' }}
+      // The choice itself is not a place that it would have to wait for.
+      onFocus={e => !(e.target as HTMLElement).closest('[data-cy=lw-two-texts]') && setHere(true)}
+      onBlur={e => document.activeElement !== e.target && !panel.current?.contains(e.relatedTarget) && e.target.isConnected && setHere(false)}
+    >
       <DraftNews studyUid={studyUid} />
-      {isTwo && typing && <TwoTextsSoon onChoose={chooseNow} />}
+      {isTwo && here && <TwoTextsSoon onChoose={() => setHere(false)} />}
       {another && !isTwo && (
         <p className="lw-match-note" data-cy="lw-report-other">
           {otherReportText(another, (date, time) => [day(date), clock(time)].filter(Boolean).join(' '))}{' '}
@@ -93,9 +91,7 @@ export function ReportPanel() {
           <div className="lw-keys-head">
             <span className="lw-keys-title">Findings</span>
           </div>
-          <div {...fields}>
-            <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
-          </div>
+          <DraftText key={studyUid} studyUid={studyUid} field="findings" label="Findings" rows={5} placeholder="Describe the findings." />
         </>
       )}
 
@@ -125,9 +121,7 @@ export function ReportPanel() {
           <div className="lw-keys-head" style={{ marginTop: 12 }}>
             <span className="lw-keys-title">Impression</span>
           </div>
-          <div {...fields}>
-            <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
-          </div>
+          <DraftText key={`${studyUid} impression`} studyUid={studyUid} field="impression" label="Impression" rows={3} placeholder="Conclusion and recommendation." />
         </>
       )}
       <p className="lw-set-hint" data-cy="leniewer-report-keyimages">

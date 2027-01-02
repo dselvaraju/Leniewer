@@ -190,6 +190,57 @@ test('safety: a window that missed the news does not send the old text', async (
   expect(archive.stored).toHaveLength(0);
 });
 
+test('safety: "Bring it back" and "Show it" drop no text that the other window wrote meanwhile', async ({ page, context }) => {
+  const archive = new PretendArchive();
+  await archive.on(page);
+  await page.addInitScript(() => window.addEventListener('storage', e => (window as any).asleep && e.stopImmediatePropagation(), true));
+  await open(page, study!);
+  const there = await window2(context, study!);
+  const conflict = async (a: string, b: string) => {
+    for (const p of [page, there]) await sleep(p, true);
+    await field(page).fill(a);
+    await field(there).fill(b);
+    for (const p of [page, there]) await sleep(p, false);
+  };
+  await conflict('First of a', 'First of b');
+  await page.locator('[data-cy=lw-two-texts-choose]').press('Enter');
+  await expect(two(page).locator('h3')).toBeFocused();
+  await two(page).locator('[data-cy=lw-two-texts-one]', { hasText: 'First of a' }).locator('button').press('Enter');
+  await expect(field(page)).toHaveValue('First of a');
+  await expect(field(there)).toHaveValue('First of a');
+  await expect(page.locator('[data-cy=lw-draft-back]')).toBeVisible();
+  await conflict('Second of a', 'Second of b');
+  await expect(page.locator('[data-cy=lw-two-texts-soon]')).toBeVisible();
+  await expect(page.locator('[data-cy=lw-draft-back]')).toHaveCount(0);
+  await page.locator('[data-cy=lw-two-texts-choose]').press('Enter');
+  await two(page).locator('[data-cy=lw-two-texts-one]', { hasText: 'Second of a' }).locator('button').press('Enter');
+
+  // This window misses what the other one writes, and brings back.
+  await expect(field(there)).toHaveValue('Second of a');
+  await sleep(page, true);
+  await field(there).fill('Third of b');
+  await page.locator('[data-cy=lw-draft-back]').press('Enter');
+  await expect(field(page)).toHaveValue(/First of b[\s\S]*Second of b/);
+  await page.locator('[data-cy=lw-draft-back]').press('Enter');
+  await expect(field(page)).toHaveValue(/Third of b/);
+});
+
+test('safety: the keyboard stays in the report while the choice waits', async ({ page, context }) => {
+  await open(page, study!);
+  const there = await window2(context, study!);
+  await sleep(there, true);
+  await field(page).fill('Mine');
+  await field(there).fill('Theirs');
+  await expect(there.locator('[data-cy=lw-two-texts-soon]')).toBeVisible();
+  await field(there).press('Shift+Tab');
+  await expect(there.locator('[data-cy=lw-two-texts-choose]')).toBeFocused();
+  await there.waitForTimeout(600);
+  await there.keyboard.press('k');
+  await expect(there.locator('[data-cy=leniewer-report-keyimages]')).toHaveText('Flag key images with K to attach them.');
+  await there.keyboard.press('Enter');
+  await expect(two(there).locator('h3')).toBeFocused();
+});
+
 test('safety: letters that are being put together are kept at every step', async ({ page }) => {
   await new PretendArchive().on(page);
   await open(page, study!);

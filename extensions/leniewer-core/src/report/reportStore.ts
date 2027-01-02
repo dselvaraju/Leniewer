@@ -1,5 +1,5 @@
 import { studyStorage } from '../saving/studyStorage';
-import { Draft, merge, NOTHING, sameText, shownIn, together, Text, Version, write } from './drafts';
+import { choose, Draft, dropAside, merge, NOTHING, shownIn, Text, together, Version, write } from './drafts';
 import { textOf } from './status';
 
 const EMPTY: Text = { findings: '', impression: '' };
@@ -27,7 +27,7 @@ export interface StudyReport {
   savedImages?: string[];
 }
 
-type Saving = Text & { srUid: string; at: number; final: boolean; images?: string[] };
+type Saving = Text & { srUid: string; at: number; final: boolean; images?: string[]; /** What was put aside when saving began, which goes now. */ done?: Text[] };
 
 const kept = studyStorage<Draft>('leniewer.report.v2', 200, draft => Math.max(...draft.versions.map(v => v.at), draft.saved?.at ?? 0));
 /** This window, by when it was opened. */
@@ -40,8 +40,10 @@ const onlyHere = new Set<string>();
 /** When another window last changed the text shown here. */
 const news = new Map<string, number>();
 let version = 0;
-/** While letters are being put together, what other windows write waits. */
+/** While letters are being put together, or keys follow each other, what other windows write waits. */
 let held = false;
+let typing = 0;
+const TYPING_MS = 800;
 const waiting = new Set<string>();
 /** Studies whose report is on its way to the archive, and as what. */
 const saving = new Map<string, 'draft' | 'final'>();
@@ -63,7 +65,7 @@ function commit(studyUid: string, draft: Draft) {
   const isKept = JSON.stringify(now) === JSON.stringify(stored) || kept.write(studyUid, now);
   if (isKept) onlyHere.delete(studyUid);
   else onlyHere.add(studyUid);
-  if (held) {
+  if (held || typing) {
     drafts.set(studyUid, draft);
     waiting.add(studyUid);
   } else {
@@ -73,6 +75,19 @@ function commit(studyUid: string, draft: Draft) {
     drafts.set(studyUid, now);
   }
   changed();
+}
+
+function release() {
+  if (held) return;
+  const due = [...waiting];
+  waiting.clear();
+  due.forEach(studyUid => commit(studyUid, draftOf(studyUid)));
+}
+/** The keys have come to rest. */
+function settle() {
+  window.clearTimeout(typing);
+  typing = 0;
+  release();
 }
 
 /** Takes up what other windows stored, also where the news of it did not come. */
@@ -118,41 +133,53 @@ export const reportStore = {
   edit(studyUid: string, change: Partial<Text>) {
     const { findings, impression } = this.get(studyUid);
     news.delete(studyUid);
-    const aside = shownIn(draftOf(studyUid), ME)?.aside;
-    commit(studyUid, write(draftOf(studyUid), ME, { findings, impression, ...change }, Date.now(), { aside }));
+    window.clearTimeout(typing);
+    typing = window.setTimeout(settle, TYPING_MS);
+    commit(studyUid, write(draftOf(studyUid), ME, { findings, impression, ...change }, Date.now()));
   },
   /** Texts written in two windows without knowing of each other, oldest first; empty when there is one. `mine`: of this window. */
   texts(studyUid: string): (Version & { mine: boolean })[] {
     const { versions } = draftOf(studyUid);
     return versions.length > 1 ? versions.map(v => ({ ...v, mine: v.window === ME })) : [];
   },
-  /** The reader's choice between them. What was not chosen is put aside, with what was before. */
-  choose(studyUid: string, text: Text, others: Text[] = []) {
+  /** The reader's choice between them, made of the texts `used`. All others are put aside. */
+  choose(studyUid: string, text: Text, used: Text[] = []) {
+    this.catchUp(studyUid);
     news.delete(studyUid);
-    const aside = [...others, ...draftOf(studyUid).versions.flatMap(v => v.aside ?? [])].filter(t => !sameText(t, text) && textOf(t) !== textOf(EMPTY));
-    commit(studyUid, write(draftOf(studyUid), ME, text, Date.now(), { all: true, aside: aside.length ? together(aside) : undefined }));
+    commit(studyUid, choose(draftOf(studyUid), ME, text, Date.now(), used));
   },
-  /** The text put aside in the last choice, until the report is saved. */
-  aside: (studyUid: string): Text | undefined => shownIn(draftOf(studyUid), ME)?.aside,
+  /** The texts put aside, until the report is saved. */
+  aside: (studyUid: string): Text[] => shownIn(draftOf(studyUid), ME)?.aside ?? [],
+  /** Shows what was put aside. The text here takes its place. */
+  bringBack(studyUid: string) {
+    settle();
+    const aside = this.aside(studyUid);
+    if (aside.length) this.choose(studyUid, together(aside), aside);
+  },
   /** When another window changed the text shown here, if nothing was typed here since. */
   changedElsewhere: (studyUid: string) => news.get(studyUid),
   /** The browser did not keep the text. */
   onlyHere: (studyUid: string) => onlyHere.has(studyUid),
-  catchUp,
+  /** All that other windows stored, before something is done with the text. */
+  catchUp(studyUid: string) {
+    settle();
+    catchUp(studyUid);
+  },
   /** Letters are being put together here: until they are, the text must not change under the reader. */
   hold(on: boolean) {
     held = on;
-    if (on) return;
-    const due = [...waiting];
-    waiting.clear();
-    due.forEach(studyUid => commit(studyUid, draftOf(studyUid)));
+    if (!on && !typing) release();
   },
   /** `saved` is what was sent or read, which need not be what is here by now. `take`: it replaces the text here. */
-  markSaved(studyUid: string, { srUid, at, final, images, ...text }: Saving, take = false) {
+  markSaved(studyUid: string, { srUid, at, final, images, done = [], ...text }: Saving, take = false) {
+    if (take) this.catchUp(studyUid);
     let draft = draftOf(studyUid);
     const shown = shownIn(draft, ME);
-    if (take && textOf(shown ?? EMPTY) !== textOf(text)) draft = write(draft, ME, text, shown?.at || at);
-    else if (shown?.aside) draft = write(draft, ME, shown, shown.at);
+    if (take && textOf(shown ?? EMPTY) !== textOf(text)) {
+      // What the archive has needs no keeping here; unsaved text is put aside.
+      const saved = draft.versions.filter(v => textOf(v) === draft.saved?.text);
+      draft = choose(draft, ME, text, shown?.at || at, saved);
+    } else draft = dropAside(draft, ME, done);
     news.delete(studyUid);
     commit(studyUid, { ...draft, saved: { n: (draft.saved?.n ?? 0) + 1, srUid, at, final, text: textOf(text), images } });
   },

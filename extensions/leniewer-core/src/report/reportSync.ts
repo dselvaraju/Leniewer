@@ -10,7 +10,6 @@ import { readFindings } from '../findings/findings';
 import { ReportImage, reportContents } from './collect';
 import { displayName, NO_NAME, savedTags } from '../worklist/patientMatch';
 import { buildReportSr, isLeniewerReport, measurementText, readReportSr } from './reportSr';
-import type { Text } from './drafts';
 import { reportStore } from './reportStore';
 import { notIn, NotOpen, OtherReport, ReportStatus, statusOf, Stored, textOf } from './status';
 
@@ -59,15 +58,12 @@ export function otherReport(studyUid: string): OtherReport | undefined {
 
 /** Shows that report. The text here is put aside, and can be brought back. */
 export function showOtherReport(studyUid: string) {
+  reportStore.catchUp(studyUid);
   const newest = newestInArchive.get(studyUid);
   if (!newest || !otherReport(studyUid) || reportStore.texts(studyUid).length) return;
   const { srUid, at, final, findings, impression } = newest;
-  const mine = reportStore.get(studyUid);
-  // What the archive has needs no keeping here.
-  const unsaved = [textOf(mine) !== mine.savedText && mine, reportStore.aside(studyUid)].filter((t): t is Text => !!t);
   shownHere.add(srUid);
   reportStore.markSaved(studyUid, { srUid, at, final, findings, impression }, true);
-  reportStore.choose(studyUid, { findings, impression }, unsaved);
 }
 
 /** Why the report of a study that names two people is not saved, and what of one that already was. */
@@ -136,13 +132,14 @@ export async function saveReport({ servicesManager, extensionManager }, studyUid
     if (reportStore.texts(studyUid).length || !sameReport(now, shown)) return 'changed';
     const { tags, findings, impression, measurements, keyImages } = now;
     const images = keysOf(studyUid);
+    const done = reportStore.aside(studyUid);
     const dataset = buildReportSr({ ...tags, StudyInstanceUID: studyUid }, { findings, impression, final, measurements, keyImages });
     const srUid = dataset.SOPInstanceUID;
     const opening = visit;
     await sendToArchive(dataSource, dataset);
     storedNames.set(srUid, displayName(dataset.PatientName) || NO_NAME);
     stored.set(srUid, { lines: measurements.map(measurementText), images: imagesOf(keyImages), here: opening === visit });
-    reportStore.markSaved(studyUid, { srUid, at: kosTime(dataset), final, findings, impression, images });
+    reportStore.markSaved(studyUid, { srUid, at: kosTime(dataset), final, findings, impression, images, done });
     return 'saved';
   } finally {
     end();
@@ -166,6 +163,7 @@ export function startReportImport() {
     if (!newest) return;
     const { lines, images, ...read } = readReportSr(newest);
     if (!stored.has(newest.SOPInstanceUID)) stored.set(newest.SOPInstanceUID, { lines, images, here: false });
+    reportStore.catchUp(studyUid);
     const local = reportStore.get(studyUid);
     const at = kosTime(newest);
     if (at >= (newestInArchive.get(studyUid)?.at ?? 0)) {
@@ -175,7 +173,7 @@ export function startReportImport() {
     if (local.savedSrUid === newest.SOPInstanceUID) return reportStore.touch();
     if (local.savedAt && at <= local.savedAt) return;
     // However old: text that nobody saved is not replaced by another reader's.
-    const unsavedLocalEdits = !!reportStore.aside(studyUid) || textOf(local) !== (local.savedText ?? textOf({ findings: '', impression: '' }));
+    const unsavedLocalEdits = reportStore.aside(studyUid).length > 0 || textOf(local) !== (local.savedText ?? textOf({ findings: '', impression: '' }));
     if (unsavedLocalEdits || reportStore.texts(studyUid).length) return reportStore.touch();
     shownHere.add(newest.SOPInstanceUID);
     reportStore.markSaved(studyUid, { srUid: newest.SOPInstanceUID, at, ...read }, true);
