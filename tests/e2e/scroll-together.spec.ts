@@ -440,10 +440,12 @@ test('safety: correcting the match of one pair leaves that of another pair, and 
   }));
   await open(page, `${current},${prior},${other}`);
   await hang(page, [{ study: current }, { study: other }]);
-  const to = async (n: number, image: number) => {
-    await wheel(page, n, image - Number.parseInt(await number(page, n).innerText()));
-    await expect(number(page, n)).toHaveText(new RegExp(`^${image} /`));
-  };
+  // A late image can swallow a notch, so the rest is scrolled until it is there.
+  const to = async (n: number, image: number) =>
+    expect(async () => {
+      await wheel(page, n, image - Number.parseInt(await number(page, n).innerText()));
+      await expect(number(page, n)).toHaveText(new RegExp(`^${image} /`), { timeout: 2000 });
+    }).toPass();
   const matched = async () => {
     await expect(page.locator('[data-cy=lw-match-do]')).toBeEnabled();
     await page.keyboard.press('m');
@@ -499,4 +501,26 @@ test('in a narrow window, without the series list, the prior is found as well', 
   await open(page, current!);
   await page.evaluate(() => (window as any).commandsManager.run('leniewerCurrentPrior'));
   await expect(studyTags(page)).toHaveText([/Current/, /Prior/], { timeout: 15_000 });
+});
+
+test('safety: with an older prior open, the pane says that the newest one opens or failed; if it is somebody else, the older one is hung', async ({ page }) => {
+  const same = { '00100010': tag('PN', { Alphabetic: 'Synthetic^Leniewer' }), '00100020': tag('LO', 'LENIEWER-SYN-001'), '00100030': tag('DA', '19700101'), '00100040': tag('CS', 'O') };
+  let answer: 'fail' | 'else' = 'fail';
+  await rewrite(page, other!, () => same); // open, of Nov 2025; the one of Jul 2026 is in the archive
+  await page.route(new RegExp(`/studies/${prior}/(series/[^/]+/)?metadata`), async r => {
+    await new Promise(f => setTimeout(f, 1500));
+    if (answer === 'fail') return r.fulfill({ status: 503, body: '' });
+    const response = await r.fetch();
+    const rows: any[] = await response.json();
+    return r.fulfill({ response, json: rows.map(x => ({ ...x, '00100010': tag('PN', { Alphabetic: 'Somebody^Else' }), '00100030': tag('DA', '19310203') })) });
+  });
+  await open(page, `${current},${other}`);
+  const slot = page.locator('[data-cy=lw-empty-slot]');
+  await pressBeside(page);
+  await expect(slot).toHaveText('Opening the prior…');
+  await expect(slot).toHaveText('The prior could not be loaded. Try again.', { timeout: 15_000 });
+  answer = 'else';
+  await pressBeside(page);
+  await expect(slot).toHaveText('Opening the prior…');
+  await expect(studyTags(page)).toHaveText([/^Current$/, /^Prior · 13 mo earlier$/], { timeout: 15_000 });
 });

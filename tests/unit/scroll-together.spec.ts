@@ -198,3 +198,16 @@ test('a pane that has its image waits for the other pane, and says so', () => {
   expect(out.get('b')).toEqual({ state: 'otherWaits' });
   expect(says([pane('a', s, { drawn: 7, at: 7 }), pane('b', s, { ...prior, drawn: 3, at: 7 })], 'a', []).get('b')).toEqual({ state: 'waiting' });
 });
+
+test('a pair half a step apart does not creep when the leading pane changes', () => {
+  for (const row of [[1, 0, 0], [-1, 0, 0]] as Vec[]) {
+    for (const back of [false, true]) {
+      const [a, b] = [stack(range(100, 2.5)), stack(back ? range(100, 2.5, 1.25).reverse() : range(100, 2.5, 1.25), { row })];
+      const [p, q] = [pane('a', a), pane('b', b, prior)];
+      let i = 50;
+      const first = partner(p, i, q, [])!.index!;
+      for (let n = 0; n < 10; n++) i = partner(q, partner(p, i, q, [])!.index!, p, [])!.index!;
+      expect([i, partner(p, i, q, [])!.index]).toEqual([50, first]);
+    }
+  }
+});

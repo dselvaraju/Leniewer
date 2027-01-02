@@ -307,7 +307,12 @@ Open, minor: key images that the browser does not keep are not said to be (befor
 - Mammograms go to the CC or the MLO step, after the view in the active pane, if all four panes can be filled; else the view stands beside its partner.
 - The images of a prior are checked once more when they arrive: a study that proves to be another patient's is not hung.
 
-Open, minor, for the designer: two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. At 1280 px the dock covers 22 px of the Findings button; this was so before.
+- A pane that is kept for a prior says what becomes of that one, also while an older prior is open. If its images prove to be another patient's, the next prior is hung.
+- Of two slices that lie as near, one way the further counts and the other way the nearer, so that a pair half a step apart stays.
+
+For a radiologist: in one frame, at an angle near 10° and with series of very different length, the slices called together can lie about 6 mm apart in the middle of the image.
+
+Open, minor, for the designer: "Forget the match" on two of three panes keeps the other pairs of that press, matching two of them again does not; if pairs matched one by one disagree, all follow the pane that leads. two panes of one study of another patient follow each other when one is scrolled, and say "different patient" when the current study is. At 1280 px the dock covers 22 px of the Findings button; this was so before.
 - "Prior · 5 mo earlier" is now in the tag of every pane, also outside this comparison.
 
 ## Gate records
@@ -335,3 +340,7 @@ Still open, minor:
 **Gate 4, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). Correcting one pair's match moved a third study's match (safety); at an angle, another field of view left the matched slice (safety); a prior whose images name another patient than the archive's list was hung, tagged "Different patient" (safety, older); a mammogram or MR prior from the archive that cannot fill its step showed nothing (blocker). Minor: the pair crept at each change of the leading pane, wrong numbers in the menu, a draft without an impression, no prior found in a narrow window.
 
 **Gate 5, 2 Jan 2027. Commit 439e5d0 (A). Decision: RETURN** (second). The menu could name another prior's slices; the body part was not looked at where an X-ray used its own step. All fixed in the next commit, with tests: matches are now kept pair by pair.
+
+**Gate 5, 2 Jan 2027. Commit 7480b75 (A). Decision: APPROVE** (third round), if gate 4 passes and the GitHub checks are green. Low: a test that a late image can upset; a series of another plane hung from the planes view; a late image could move the leading pane back one slice (reasoned, not provoked, open).
+
+**Gate 4, 2 Jan 2027. Commit 7480b75 (A). Decision: RETURN** (third). With an older prior open, the pane said "No matching series in prior" while the newest one was being opened, failed, or proved to be another patient's. Minor: a pair half a step apart crept. Fixed in the next commit, with tests. After three returns the owner is asked before a fourth round.

@@ -29,7 +29,7 @@ const viewOf = (selectorId?: string) => {
   return m?.[2] ? `${m[1]} ${m[2]}` : undefined;
 };
 
-type Slot = { id: string; x: number; y: number; w: number; h: number; selectorId?: string };
+type Slot = { id: string; x: number; y: number; w: number; h: number; selectorId?: string; /** The study this pane was kept for. */ study?: string };
 
 export function EmptySlots({ servicesManager }) {
   const { viewportGridService, hangingProtocolService, displaySetService } = servicesManager.services;
@@ -56,6 +56,7 @@ export function EmptySlots({ servicesManager }) {
             w: vp.width ?? 1,
             h: vp.height ?? 1,
             selectorId,
+            study: vp?.displaySetOptions?.[0]?.leniewerStudy,
           });
         }
         i++;
@@ -86,8 +87,8 @@ export function EmptySlots({ servicesManager }) {
   const { protocolId } = hangingProtocolService.getState();
   const uneven = isVolumeProtocol(hangingProtocolService, protocolId) && displaySetService.getActiveDisplaySets().some((ds: any) => ds.unevenSlices);
   const reason = (text: string) => (uneven && text === NOT_MATCHED ? UNEVEN_VOLUME : text);
-  const label = (id?: string) =>
-    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
+  const label = (id?: string, study?: string) =>
+    reason(currentSlotLabel(id, !!current || !currentStudyUid()) ?? (current ? (study && openingWords(study)) ?? asked ?? emptySlotText({ view: viewOf(id), open, listed, archive: archive.check, mixed: holdsTwoPeople(records) }) : 'Current study not loaded'));
   // Grid positions are fractions of the grid (0–1); some versions use percent.
   const pct = (v: number) => (v > 1 ? v : v * 100);
   return (
@@ -99,7 +100,7 @@ export function EmptySlots({ servicesManager }) {
           data-cy="lw-empty-slot"
           style={{ left: `${pct(s.x)}%`, top: `${pct(s.y)}%`, width: `${pct(s.w)}%`, height: `${pct(s.h)}%` }}
         >
-          <span>{label(s.selectorId)}</span>
+          <span>{label(s.selectorId, s.study)}</span>
         </div>
       ))}
     </div>

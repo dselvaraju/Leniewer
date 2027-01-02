@@ -1,5 +1,5 @@
 import type { StudyRelation } from '../worklist/patientMatch';
-import { linkedBy, Matches, placeIn } from './matches';
+import { backAtTie, linkedBy, Matches, placeIn } from './matches';
 import { NoStack, samePlane, sliceAt, Stack } from './places';
 
 /** What a pane holds, as far as scrolling together goes by it. */
@@ -44,7 +44,7 @@ export function partner(lead: Pane, index: number, pane: Pane, matches: Matches)
   if (lead.alone || pane.alone || whyNot(lead, pane, matches)) return undefined;
   const [from, to] = [lead.stack as Stack, pane.stack as Stack];
   const place = placeIn(matches, from, index, to);
-  return place && { index: sliceAt(to, place), by: linkedBy(matches, from, to)! };
+  return place && { index: sliceAt(to, place, backAtTie(from, to)), by: linkedBy(matches, from, to)! };
 }
 
 /** What each pane may say of itself now. It rests on the images drawn, never on the switch. */

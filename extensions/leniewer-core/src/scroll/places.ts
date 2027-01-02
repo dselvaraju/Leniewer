@@ -54,14 +54,15 @@ export function stackOf(planes: (Plane | undefined)[], own: string): Stack | NoS
   return { frame: frames.size === 1 && frame ? frame : own, normal, middles, centre: centreOf(middles), step: steps[Math.floor((steps.length - 1) / 2)] ?? 0 };
 }
 
-/** The slice that lies nearest to a point, or undefined where the series has none: past its end, or in a gap. */
-export function sliceAt(stack: Stack, point: Vec): number | undefined {
+/** The slice that lies nearest to a point, or undefined where the series has none: past its end, or in a gap. Of two as near, the one further along the normal, or the other with `back`. */
+export function sliceAt(stack: Stack, point: Vec, back = false): number | undefined {
   const wanted = dot(point, stack.normal);
   let best = 0;
   let off = Infinity;
   stack.middles.forEach((m, i) => {
-    const d = Math.abs(dot(m, stack.normal) - wanted);
-    if (d < off - 1e-6) [best, off] = [i, d];
+    const far = dot(m, stack.normal) - wanted;
+    const d = Math.abs(far);
+    if (d < off - 1e-6 || (d < off + 1e-6 && far > 0 !== back)) [best, off] = [i, d];
   });
   return off <= stack.step / 2 + 1e-3 ? best : undefined;
 }

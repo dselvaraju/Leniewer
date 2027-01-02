@@ -44,6 +44,16 @@ export function placeIn(matches: Matches, from: Stack, index: number, to: Stack)
   return pair && plus(pair[1].point, to.normal, turned * dot(plus(middle, pair[0].point, -1), from.normal));
 }
 
+/**
+ * Which of two slices as near counts: one way the further one, the other way
+ * the nearer. Else a pair half a step apart would creep at each change of the
+ * leading pane.
+ */
+export function backAtTie(from: Stack, to: Stack): boolean {
+  const key = (s: Stack) => `${s.frame} ${s.centre} ${s.middles.length}`;
+  return key(from) < key(to) ? dot(from.normal, to.normal) < 0 : true;
+}
+
 export type Shown = { stack: Stack; index: number; /** Whose slice it is, for the words. */ name?: string };
 
 /** The slices shown lie at the same place. The first slice of a frame counts. */
